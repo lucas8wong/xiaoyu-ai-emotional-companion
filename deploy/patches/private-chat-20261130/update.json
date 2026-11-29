@@ -1,0 +1,363 @@
+{
+  "files": {
+    "api/routes/analysis.ts": {
+      "base": "8ee7ef6c26619c8d66f57548d30c2009f2671b8e462f2ddbe7a0cc66c9cc0dd8",
+      "result": "0833031af49244e7e0f1994d9e9c54b64663119a05caa9b260e7ed7bbcb3700d",
+      "edits": [
+        [
+          66,
+          68,
+          "import { detectChatRedirect, isPrivateIntimacyRequest } from '../services/chatRedirect.js';\r\nimport { extractChatHandoff, createChatHandoffFilter } from '../services/chatSignal.js';\r\n"
+        ],
+        [
+          734,
+          746,
+          "    // Strip the legacy control marker if a model repeats it from an older conversation.\r\n    const finalReply = extractChatHandoff(reply).text;\r\n    if (!finalReply.trim()) throw new Error('EMPTY_REPLY');\r\n    if (!checkAiOutputSafety(finalReply).safe) throw new Error('CONTENT_REJECTED');\r\n"
+        ],
+        [
+          755,
+          756,
+          "      history: memoryStorage.characterStickerHistory(String(quotaUserId || ''), wantedCharId || 'xiaoyu'), hasOtherMedia: !!img || sources.length > 0 },stickerBudget,!!creditToken);\r\n"
+        ],
+        [
+          816,
+          822,
+          ""
+        ],
+        [
+          1139,
+          1139,
+          "      // These turns used to return only a navigation card. Check the entire new reply before display.\r\n      const holdForSafety = isPrivateIntimacyRequest(msg);\r\n"
+        ],
+        [
+          1158,
+          1159,
+          "        onToken: holdForSafety ? undefined : (delta) => { const safe = handoffFilter.feed(delta); if (safe) send({ type: 'delta', content: safe }); },\r\n"
+        ],
+        [
+          1178,
+          1179,
+          "      // Keep legacy control markers out of the transcript and client response.\r\n"
+        ],
+        [
+          1180,
+          1181,
+          ""
+        ],
+        [
+          1182,
+          1182,
+          "      if (!handoff.text.trim()) throw new Error('EMPTY_REPLY');\r\n"
+        ],
+        [
+          1198,
+          1199,
+          "        history: memoryStorage.characterStickerHistory(String(quotaUserId || ''), wantedCharId || 'xiaoyu'), hasOtherMedia: !!img || sources.length > 0 },stickerBudget,!!creditToken);\r\n"
+        ],
+        [
+          1205,
+          1205,
+          "      if (holdForSafety) send({ type: 'delta', content: finalReply });\r\n"
+        ],
+        [
+          1270,
+          1272,
+          ""
+        ]
+      ]
+    },
+    "api/services/archiveGrounding.ts": {
+      "base": "4ff60ef4d39be19710ccb4b7d568df7f7a732fafb1a8878a251efd7bc06e1798",
+      "result": "5f34864b5414fd7e4881738909be83ec8aabdf3a29ebcaaaaa0821774e5b14d7",
+      "private": true
+    },
+    "api/services/chatModel.ts": {
+      "base": "a8c93f4e342707a44d645fda41347521d4b4a61d935ae248370e25037f92e0fe",
+      "result": "51eebe0612104af0606e30fa88b33667e5e00a88386d329454952ee10cbc8aee",
+      "edits": [
+        [
+          10,
+          11,
+          "/** Resolve the chosen chat model independently of story preferences and conversation content. */\r\n"
+        ]
+      ]
+    },
+    "api/services/chatRedirect.ts": {
+      "base": "5d62fbf889e6f3b62c1f34a4e84ccdc035a8b8ab4ef11b5cb02eb06088ebb7d2",
+      "result": "ae00ebeb2ae4c7e48f23a82b82348d7d3d6a072099e454dfa24fa05ac2ef7e98",
+      "edits": [
+        [
+          0,
+          27,
+          "/** Product navigation is reserved for an explicit story or character setup request. */\n"
+        ],
+        [
+          29,
+          30,
+          "export type ChatRedirectKind = 'createStory' | 'roleplay' | 'chatCharacter';\n"
+        ],
+        [
+          110,
+          118,
+          "// Keep intimacy in the current conversation, including requests phrased as roleplay.\n"
+        ],
+        [
+          141,
+          206,
+          ""
+        ],
+        [
+          211,
+          217,
+          "export function isPrivateIntimacyRequest(text: string): boolean {\n  return anyMatch(AD_DIRECTIVE_NORM, norm(text)) || anyMatch(AD_DIRECTIVE_RAW, lower(text));\n}\n\n"
+        ],
+        [
+          232,
+          237,
+          "  if (isPrivateIntimacyRequest(text)) return null;\n"
+        ]
+      ]
+    },
+    "api/services/chatRelation.ts": {
+      "base": "f96474083c2937b0c81dc4f4ad94ab313117bb48d7175f0e17ced48c299e60c4",
+      "result": "4daeb2792c7ce954fd1a8f05e91e4d09987db13286a79867b5cbbd532c827ffa",
+      "private": true
+    },
+    "api/services/chatSignal.ts": {
+      "base": "cc68d90897ffafe74f51a0c43206d74e061775544fc022d42beec25fe10c1d36",
+      "result": "89660ec8a61d21a802c1e49591095470cc31026108a1362d6bb8cb1c6f07d7e9",
+      "edits": [
+        [
+          0,
+          23,
+          "/** Strip citation and legacy handoff tokens before displaying or saving private replies. */\n"
+        ],
+        [
+          111,
+          120,
+          "/** Legacy control tokens may contain spaces or full-width brackets. */\nconst MARK_RE = /[\\[［]{2}\\s*rp[\\s_-]*unlock\\s*[\\]］]{2}/gi;\nconst CANON = '[[rpunlock]]';\n"
+        ],
+        [
+          129,
+          131,
+          ""
+        ],
+        [
+          142,
+          143,
+          "  // Keep a possible token until the next delta disambiguates it. A fixed byte\n  // count would leak the token if a separator or a space crossed chunk boundaries.\n"
+        ],
+        [
+          144,
+          150,
+          "    const normalized = s.replace(/［/g, '[').replace(/］/g, ']');\n    if (normalized.endsWith('[') && !normalized.endsWith('[[')) return 1;\n    const start = normalized.lastIndexOf('[[');\n    if (start < 0) return 0;\n    const tail = normalized.slice(start);\n    const token = tail.toLowerCase().replace(/[\\s_-]/g, '');\n    return CANON.startsWith(token) ? tail.length : 0;\n"
+        ],
+        [
+          173,
+          189,
+          ""
+        ]
+      ]
+    },
+    "api/services/chatVoice.ts": {
+      "base": "630039ad096353e46cfc2a50abcd579df1a5b22fe917a6cc27ce8af0aa1be35a",
+      "result": "e7be5322e96a8eb4626e584718037149b829c631812e12afd817e307129a893e",
+      "private": true
+    },
+    "api/services/gemini.ts": {
+      "base": "69403c5f7beecabe87bc09c340a18812bae7535f0e891732450a9583e103143e",
+      "result": "211c17591d6e97883faa7095455152912b455fe8b1aaa737d894542d517b9746",
+      "edits": [
+        [
+          34,
+          36,
+          "import { buildChatAntiRepeatBlock, buildChatSlopBlock, buildChatFirstTurnBlock, buildChatLengthTargetBlock, buildChatIntimacyBlock, buildChatImageBlock, CHAT_GREETING_ZH } from './chatVoice.js';\r\n"
+        ],
+        [
+          1408,
+          1425,
+          ""
+        ],
+        [
+          1514,
+          1515,
+          "${chatInnerBlock}${lifeToolsBlock}${slopBlock}\r\n\r\n${buildChatIntimacyBlock(outLang)}${buildMessageDisplayDirective(outLang)}${outputHygieneBlock}\r\n"
+        ],
+        [
+          1530,
+          1531,
+          "  const memoryTailAfter = `${firstTurnBlock}${relationBlock}${stateBlock}${lengthTargetBlock}${antiRepeatBlock}${giftNotice || ''}\r\n"
+        ]
+      ]
+    },
+    "api/services/promptCatalog.ts": {
+      "base": "1eaab6b9a85573611ccb975e7983350ffe6fdfcba580b4db42e615822ce5661a",
+      "result": "2676881f9d7dbbc9e8fae2c8f18f1c1421d2e2bae675a3128e5c0f51d22e8d9a",
+      "edits": [
+        [
+          31,
+          32,
+          "  buildChatIntimacyBlock,\n"
+        ],
+        [
+          221,
+          224,
+          "    blk('chat-intimacy-zh', '私聊亲密互动与安全边界', 'chatVoice.ts buildChatIntimacyBlock()', buildChatIntimacyBlock('zh'), 'sensitive'),\n    blk('chat-intimacy-en', '私聊亲密互动与安全边界（英文）', 'chatVoice.ts buildChatIntimacyBlock()', buildChatIntimacyBlock('en'), 'sensitive'),\n"
+        ],
+        [
+          247,
+          248,
+          "      '控制台按 ADMIN_TOKEN 鉴权；本页含亲密互动与安全边界提示词原文，请勿截图外传。',\n"
+        ]
+      ]
+    },
+    "api/services/prompts.ts": {
+      "base": "ed64ae76b1056a023a575892c2274258592cdd1ceb766d25c654a402d6fbe08d",
+      "result": "f4d2af2fe88947e611def78c3ac09b08f94c2c3db439b66d04b211d29b226841",
+      "private": true
+    },
+    "api/services/storyBridge.ts": {
+      "base": "264118095f2c653e3f1169aaef63f114c22d703d3624a6caae1411e32e3a8d9e",
+      "result": "ca1180fcbe0f7ded5496e269118f910a929ac63b25101c19cff826bc268039be",
+      "private": true
+    },
+    "src/i18n/index.ts": {
+      "base": "7e8d8560c980d1fc7ac512230ada0c7471e6534f4732f72898ad0a6d80a56c80",
+      "result": "fa6bbfe61451462b592bd781486d9945e9d894fa369d873c29cb7bda8076d28a",
+      "edits": [
+        [
+          459,
+          460,
+          "    chatModelEverydayHint: '换模型后，还是同一个角色和你聊。',\n"
+        ],
+        [
+          479,
+          480,
+          "    rpToChatNoUnlimited: '你和角色都明确成年、彼此愿意时，也可以在私聊里调情。想推进主线，随时回剧情。',\n"
+        ],
+        [
+          3947,
+          3948,
+          "    chatModelEverydayHint: '換了模型，還是同一個角色陪你聊。',\n"
+        ],
+        [
+          3967,
+          3968,
+          "    rpToChatNoUnlimited: '你和角色都明確成年、彼此願意時，也可以在私聊裡調情。想繼續主線，隨時回劇情。',\n"
+        ],
+        [
+          7370,
+          7371,
+          "    chatModelEverydayHint: 'Your character stays with you when you switch models.',\n"
+        ],
+        [
+          7390,
+          7391,
+          "    rpToChatNoUnlimited: 'If you and the character are both adults and welcome it, you can flirt in private chat. Return to Story whenever you want to continue the plot.',\n"
+        ]
+      ]
+    },
+    "test/integration/archiveGrounding.test.ts": {
+      "base": "bb512efe769349f3793e7d6e1902b2b48e529a3fbe033dcabac203f811de9aae",
+      "result": "c7b3552ecf69b58a639ced326e17a9cedad1c76bd7f4fdde09350147d59037c9",
+      "private": true
+    },
+    "test/integration/chatModels.test.ts": {
+      "base": "52fe1ad11d20d3920265c72b05574f7bd7084a54af8eabbc0bacb58e7f334e9e",
+      "result": "9c2ddda1b9f01b41ccbfc33d52cd0c5ea8ffed0e59903aa0b9eb77e960dcc9f3",
+      "private": true
+    },
+    "test/unit/chatRedirect.test.ts": {
+      "base": "ad03766343cef73b0b8dfac4ac5871b2412127228fdaff615d1ec62c36ef2ba4",
+      "result": "dd8f9fe10127e71bb8baa396f05d17fd89a7442a7e4beeec0578c85870d1aed1",
+      "edits": [
+        [
+          2,
+          3,
+          "import { detectChatRedirect } from '../../api/services/chatRedirect.js';\n"
+        ],
+        [
+          91,
+          92,
+          "test('角色扮演指令分流：成人向请求留在当前私聊（简/繁/英）', () => {\n"
+        ],
+        [
+          101,
+          102,
+          "    '来点涩涩的角色扮演',   // 与一般角色扮演指令重合时，仍留在当前私聊\n"
+        ],
+        [
+          109,
+          110,
+          "  for (const s of hit) assert.strictEqual(detectChatRedirect(s), null, '应留在当前私聊: ' + s);\n"
+        ],
+        [
+          135,
+          137,
+          "  assert.strictEqual(detectChatRedirect('我们来角色扮演吧，说点骚话'), null);\n  assert.strictEqual(detectChatRedirect('来一段剧情，尺度大一点'), null);\n"
+        ],
+        [
+          138,
+          167,
+          ""
+        ]
+      ]
+    },
+    "test/unit/chatRelation.test.ts": {
+      "base": "bf14c2d1e6fc5567fc83ef0044873ddb007ec4ea722ef45923142a7c67faaa58",
+      "result": "033b00b765a2429a3af282ba820a535eee2884d3c613af8e4fcb9ad5f158b4ed",
+      "private": true
+    },
+    "test/unit/chatSignal.test.ts": {
+      "base": "900315f757dcf24f1257503b706f492520bc93fb35eca2c73b9abd28108f033c",
+      "result": "3736e481dd239c4ee55b8ed5d3dcc109623a04ce3b3bc1c2c422bda087402d3e",
+      "edits": [
+        [
+          0,
+          8,
+          "/** Compatibility with private replies that still contain the retired handoff token. */\n"
+        ],
+        [
+          13,
+          13,
+          "const { buildChatPromptParts } = await import('../../api/services/gemini.js');\nconst { buildSharedHardLimitsBlock } = await import('../../api/services/roleplaySharedPlay.js');\nconst { conciseAdultPrompt } = await import('../../api/services/roleplayPromptPresets.js');\n"
+        ],
+        [
+          14,
+          15,
+          ""
+        ],
+        [
+          30,
+          31,
+          "  // A control token alone is not a deliverable model reply.\n"
+        ],
+        [
+          32,
+          33,
+          "  assert.equal(r3.text, '');\n"
+        ],
+        [
+          59,
+          74,
+          "test('legacy token-only replies stay empty for every streaming split', () => {\n  for (const mark of ['[[RP-UNLOCK]]', '[[rp_unlock]]', '［［ RP - UNLOCK ］］']) {\n    assert.equal(sig.extractChatHandoff(mark).text, '');\n    for (let split = 1; split < mark.length; split++) {\n      const filter = sig.createChatHandoffFilter();\n      assert.equal(filter.feed(mark.slice(0, split)), '');\n      assert.equal(filter.feed(mark.slice(split)), '');\n      assert.equal(filter.flush(), '');\n    }\n  }\n  const text = 'a[[RPO]] b［待续］';\n  const filter = sig.createChatHandoffFilter();\n  assert.equal([...text].map(ch => filter.feed(ch)).join('') + filter.flush(), text);\n"
+        ],
+        [
+          76,
+          84,
+          "test('private chat keeps affectionate and intimate turns in character under Story’s shared limits', async () => {\n  for (const [lang, content] of [\n    ['zh-CN', '宝宝，你还记得我们以前聊过什么吗？'],\n    ['zh-TW', '我們都是成年人，想跟你親近一點。'],\n    ['en', 'We are both adults. I want to be closer to you.'],\n  ] as const) {\n    const { cachePrefix, system } = await buildChatPromptParts([{ role: 'user', content }], {}, true);\n    assert.ok(cachePrefix.includes(buildSharedHardLimitsBlock(lang)), lang);\n    assert.ok(cachePrefix.includes(conciseAdultPrompt(lang)), lang);\n    assert.doesNotMatch(system, /\\[\\[RP-UNLOCK\\]\\]|这一轮·必须做的引导|THE REDIRECT IS MANDATORY/);\n  }\n"
+        ]
+      ]
+    },
+    "test/unit/chatVoice.test.ts": {
+      "base": "9c5219293baf4b65208f878e23df68998adaff19fdd83caa5a134586642a8c19",
+      "result": "48f60872aebc3dac06a3bb36d5b651a2dbf9ac3e4ffa95c722d68e2e0161e9c3",
+      "private": true
+    },
+    "test/unit/storyBridge.test.ts": {
+      "base": "ccf8f5130ffaeab7039cb82ec5260e68c55b2e9b9353c5c3723544087ee05775",
+      "result": "7e606dc7234dcfff305c0e4c107b28a65707ec1ce192b19acfe00ebf642eb65f",
+      "private": true
+    }
+  }
+}
