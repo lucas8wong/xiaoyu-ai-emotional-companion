@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.*;
 
-/** Synthetic HTTPS transport, real signed package. Run against installed 1.0 on the emulator only. */
+/** Synthetic HTTPS transport, real signed upgrade. Disposable, offline emulator only. */
 public final class UpdaterProbe extends Instrumentation {
     private Bundle args;
     private volatile JSONObject manifest;
@@ -24,7 +24,9 @@ public final class UpdaterProbe extends Instrumentation {
             byte[] digest; MessageDigest md=MessageDigest.getInstance("SHA-256");
             try(InputStream in=new FileInputStream(apk)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)md.update(b,0,n);} digest=md.digest();
             StringBuilder sha=new StringBuilder();for(byte b:digest)sha.append(String.format("%02x",b&255));
-            manifest=new JSONObject().put("schema",1).put("packageId","com.myxiaoyu.app").put("versionCode",2).put("versionName","1.1.0").put("minSdk",24).put("bytes",apk.length()).put("sha256",sha.toString()).put("apkUrl","https://myxiaoyu.com/download/fixture.apk");
+            android.content.pm.PackageInfo fixture = getTargetContext().getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            long fixtureCode = AppUpdater.versionCode(fixture);
+            manifest=new JSONObject().put("schema",1).put("packageId","com.myxiaoyu.app").put("versionCode",fixtureCode).put("versionName",fixture.versionName).put("minSdk",24).put("bytes",apk.length()).put("sha256",sha.toString()).put("apkUrl","https://myxiaoyu.com/download/fixture.apk");
             URL.setURLStreamHandlerFactory(protocol -> !protocol.equals("https") ? null : new URLStreamHandler() {
                 @Override protected URLConnection openConnection(URL url) {
                     return new HttpURLConnection(url) {
@@ -43,11 +45,22 @@ public final class UpdaterProbe extends Instrumentation {
             updater.check(); await(status,"available"); Thread.sleep(50);
             updater.download(); await(status,"ready"); Thread.sleep(50);
             result.putString("valid", "PASS: manifest, size, SHA-256, package ID, version and installed signing identity");
+            updater.check(); await(status,"ready");
+            result.putString("resume", "PASS: foreground recheck retains verified download");
+            android.content.IntentFilter installFilter = new android.content.IntentFilter(Intent.ACTION_VIEW);
+            installFilter.addDataType("application/vnd.android.package-archive");
+            ActivityMonitor installer = addMonitor(installFilter, new ActivityResult(Activity.RESULT_CANCELED, null), true);
+            AppUpdater activeUpdater = updater;
+            runOnMainSync(activeUpdater::install);
+            if (installer.getHits() != 1) throw new Exception("Installer not launched; allow install permission on isolated device");
+            removeMonitor(installer);
+            result.putString("install", "PASS: system APK installer handoff after explicit action");
+            if (!new File(getTargetContext().getCacheDir(), "updates/xiaoyu-"+fixtureCode+".apk").delete()) throw new Exception("Test cache reset failed");
             manifest.put("sha256","0".repeat(64)); updater.check(); await(status,"available"); Thread.sleep(50); updater.download(); await(status,"failed"); Thread.sleep(50);
             result.putString("corrupt", "PASS: checksum mismatch rejected");
             manifest.put("apkUrl","https://unapproved.example/app.apk"); updater.check(); await(status,"failed"); Thread.sleep(50);
             result.putString("origin", "PASS: unapproved download host rejected");
-            manifest.put("apkUrl","https://myxiaoyu.com/download/fixture.apk").put("sha256",sha.toString()).put("versionCode",3);
+            manifest.put("apkUrl","https://myxiaoyu.com/download/fixture.apk").put("sha256",sha.toString()).put("versionCode",fixtureCode+1);
             updater.check(); await(status,"available"); Thread.sleep(50); updater.download(); await(status,"failed");
             result.putString("version", "PASS: package version mismatch rejected");
             finish(Activity.RESULT_OK,result);

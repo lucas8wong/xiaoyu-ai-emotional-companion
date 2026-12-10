@@ -15,11 +15,12 @@ final class LocalContent {
     private final Context context;
     private final JSONObject manifest;
     private final String html;
+    private final String initialState;
     LocalContent(Context context, JSONObject initialState) throws Exception {
         this.context = context;
         manifest = new JSONObject(read(context, "web-manifest.json"));
-        html = read(context, "web/index.html").replace("<!--XIAOYU_ANDROID_STATE-->",
-            "<script>window.__XIAOYU_ANDROID__=" + initialState.toString().replace("<", "\\u003c") + ";</script>");
+        this.initialState = initialState.toString();
+        html = read(context, "web/index.html");
     }
     static String read(Context context, String asset) throws IOException {
         try (InputStream stream = context.getAssets().open(asset); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
@@ -36,7 +37,10 @@ final class LocalContent {
         if (path.startsWith("/api/") || path.startsWith("/uploads/") || path.startsWith("/scene-art/") || path.startsWith("/download/")) return null;
         try {
             if (path.equals("/") || path.equals("/index.html") || (request.isForMainFrame() && !path.substring(path.lastIndexOf('/') + 1).contains("."))) {
-                byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
+                JSONObject state = new JSONObject(initialState);
+                state.put("systemLanguages", SystemLanguages.read(context));
+                byte[] bytes = html.replace("<!--XIAOYU_ANDROID_STATE-->",
+                    "<script>window.__XIAOYU_ANDROID__=" + state.toString().replace("<", "\\u003c") + ";</script>").getBytes(StandardCharsets.UTF_8);
                 return response("text/html", 200, "OK", new ByteArrayInputStream(bytes), bytes.length, null);
             }
             if (!manifest.has(path)) return error(404, "Not Found");

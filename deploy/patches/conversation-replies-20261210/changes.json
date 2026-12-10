@@ -1,0 +1,379 @@
+{
+  "api/routes/roleplay.ts": {
+    "base": "0d187afd7d03b954296b9bb4bbe1419790ec3d1a8dac2d649713e4c67f0384da",
+    "result": "474ba1d46e25ac639fd81544b74a82795c4e21052ae2cafa3b01993f10ef6110",
+    "group": "runtime",
+    "edits": [
+      [
+        6408,
+        6485,
+        ""
+      ],
+      [
+        77670,
+        78531,
+        "hooks.signal?.throwIfAborted();\n      if (storyStateStore.memorySnapshot(String(userId || ''), scenarioId, rpMode).revision !== memoryRevision) throw new Error('MEMORY_CONTEXT_CHANGED');\n      const recallBlock = recalled.block"
+      ],
+      [
+        80170,
+        80196,
+        ""
+      ],
+      [
+        81162,
+        81178,
+        ""
+      ],
+      [
+        81487,
+        81489,
+        "cons"
+      ],
+      [
+        81649,
+        82735,
+        ""
+      ],
+      [
+        114631,
+        114799,
+        "failureCode ="
+      ],
+      [
+        116241,
+        116407,
+        "msg ="
+      ],
+      [
+        116947,
+        117263,
+        "res.write('data: ' + JSON.stringify({ type: 'error', error: msg, code: failureCod"
+      ],
+      [
+        117587,
+        117613,
+        ""
+      ]
+    ]
+  },
+  "api/services/archiveGrounding.ts": {
+    "base": "bc2fa94e38248bd76d41fad8d2249b7bde037dbfae08ff97742635692d7c57d4",
+    "result": null,
+    "group": "runtime"
+  },
+  "api/services/cacheRelease.ts": {
+    "base": "690b84a9c6ebb4325cfe92015207c17b88cc089eb4df6cfcf7650b91ab444c91",
+    "result": "9ea4e47f5b26b76cb0306f913feac6469ee75b2f1ac91f45bedc60abd025f576",
+    "group": "runtime",
+    "edits": [
+      [
+        897,
+        921,
+        ""
+      ],
+      [
+        1215,
+        1235,
+        ""
+      ]
+    ]
+  },
+  "api/services/deepseek.ts": {
+    "base": "6be78edfb5f082306e6ff199aa6cf2ec7f638c899455d53c93d6a0f7393b47b7",
+    "result": "4ca21c4db2bc8f0eb0b6786672487bbf55ccd9cfda8c321643b6c1daef3e2c27",
+    "group": "runtime",
+    "edits": [
+      [
+        16232,
+        16270,
+        ""
+      ]
+    ]
+  },
+  "api/services/gemini.ts": {
+    "base": "627ac54870cbe141a235f7847206309163f625377821d21f250be2ad19b81d1d",
+    "result": "a809f3e9afbd3ef148331bdc29296010b8857aa5465e69487adfa10459a4eb6f",
+    "group": "runtime",
+    "edits": [
+      [
+        3449,
+        3536,
+        ""
+      ],
+      [
+        91467,
+        91669,
+        "out, targetLang);\n  options?.signal?.throwIfAborted("
+      ],
+      [
+        94389,
+        94466,
+        "// Archive access can change during generation. Deliver these replies only\n  // after checking the local memory version and deletion cutoff below.\n  const holdForArchiveRevision = !!options?.archiveEvidence"
+      ],
+      [
+        95217,
+        95228,
+        "holdForArchiveRevision"
+      ],
+      [
+        100304,
+        100315,
+        "holdForArchiveRevision"
+      ],
+      [
+        101205,
+        101231,
+        "const citedText = normalizeScriptText(cited.text, targetLang)"
+      ],
+      [
+        101430,
+        101661,
+        "signal?.throwIfAborted("
+      ],
+      [
+        102474,
+        102485,
+        "holdForArchiveRevision"
+      ],
+      [
+        102726,
+        102774,
+        "citedText.trim("
+      ]
+    ]
+  },
+  "api/services/storyStreamGrounding.ts": {
+    "base": "c88ae34b730ab51abd4e63186f029f96856239c63c0fb8156c1ccce3fa0cf5b0",
+    "result": null,
+    "group": "runtime"
+  },
+  "docs/semantic-archive-memory-20261020.md": {
+    "base": "ecd1a903d1b68f98e9d162f8c31627f7266f0d6d99469858f77d1eaf6bd830c5",
+    "result": "6b2dbe2553af44c1b615cca1fa84d791a37f14ab8f1f07ccd351fd8ad1f6b1f1",
+    "group": "notes",
+    "edits": [
+      [
+        48,
+        89,
+        "History in personal stories and Small WeChat replies (2026-12-10)"
+      ],
+      [
+        91,
+        682,
+        "Personal stories and Small WeChat private chats supply the selected model with the available dialogue and memory before it writes. Both use the main model's reply for questions about the past as well as ordinary conversation. The auxiliary `memory-answer-check` call has been retired. In Small WeChat, a local check on the memory version and archive deletion cutoff protects delivery when access to the retrieved material changes during generation. The following sections document earlier releases"
+      ],
+      [
+        723,
+        872,
+        "个人剧情和小微信私聊都在生成前把本轮可用的对话历史和记忆交给所选模型。普通对话和追问旧事都由主模型回复，生成后用于核对草稿的 `memory-answer-check` 辅助调用已下线。小微信私聊交付引用了历史原文的回复时，仍会在本地检查记忆版本和删除记录，防止发出基于已撤回资料的内容。下文记录历次设计"
+      ]
+    ]
+  },
+  "package.json": {
+    "base": "13d2e6073de239e55507746eb68a5b5e6e774561938f37502d20d4400664c820",
+    "result": "b4118ad09befd6625eecfbef1079a4932be2c0efc885e94a7ca07e1d08e962ce",
+    "group": "verification",
+    "edits": [
+      [
+        820,
+        859,
+        ""
+      ],
+      [
+        2375,
+        2375,
+        "privateChatRecall.test.ts test/integration/"
+      ]
+    ]
+  },
+  "scripts/check-long-conversation.mts": {
+    "base": "ba282c0db57c1f325a26b9d984a413d6e8df2b2c4fbf155f62fa2a89c4628ac2",
+    "result": "8db2007a8dd8059b01462d271ee6b5145264608c746e199ed4c642d2199af38a",
+    "group": "verification",
+    "remove_once_before_check": "if (live) process.env.ARCHIVE_GROUNDING = '1';\n",
+    "edits": [
+      [
+        3987,
+        4345,
+        "auditRequest || system.startsWith('Write a natural answer');\n  const row: any = { model: body.model, chars, stream: !!body.stream, cap: body.max_tokens, ...(isCheck ? { purpose: auditRequest ? 'audit' : 'writ"
+      ]
+    ]
+  },
+  "scripts/eval-conversation-memory.mts": {
+    "base": "9782ae3aa26882d0ef5e698c004620dc593934a4ad2596c02083bf69c3e85e6c",
+    "result": "4d3b5e2a29858b8e888eab21fe58f08314449945e98fd1c11e42fc3806f466eb",
+    "group": "verification",
+    "edits": [
+      [
+        2198,
+        2222,
+        ""
+      ]
+    ]
+  },
+  "src/components/RoleplayPage.tsx": {
+    "base": "4fffecd392b108f91fe5c8c8dda28eec7773b6a728ceb89015a0853407065ec9",
+    "result": "51d56acb3c2158ee891c54f0053849bf18e7519db373a398850c75f22082d2cb",
+    "group": "runtime",
+    "edits": [
+      [
+        115778,
+        115802,
+        "UPSTREAM_REQUEST_REJECT"
+      ],
+      [
+        527098,
+        527170,
+        ""
+      ],
+      [
+        529037,
+        529084,
+        ""
+      ]
+    ]
+  },
+  "src/i18n/index.ts": {
+    "base": "589306d7ff992bce6f502802d6b9cc1350d09bc71579251b45f4f99785632731",
+    "result": "490e61f1b1987ff42f1ea7684887d886c9f9146146f0efdbbbca5796d240f1ac",
+    "group": "runtime",
+    "edits": [
+      [
+        110,
+        171,
+        ""
+      ],
+      [
+        69225,
+        69317,
+        ""
+      ],
+      [
+        210814,
+        210906,
+        ""
+      ],
+      [
+        390811,
+        390910,
+        ""
+      ]
+    ]
+  },
+  "src/i18n/storyMemoryCheck.ts": {
+    "base": "a6d6d6340136a75d9eb0927a3efd3a047d9d24bb2dd73ec3f5fabcc40cb87daf",
+    "result": "94bf71b040bbb8ac200ebfe76173ea45ed72470147615ad33c0838874b0dffa7",
+    "group": "runtime",
+    "edits": [
+      [
+        0,
+        0,
+        "// Retired Story notices. Keep both shipped versions for exact-match archive filtering.\n"
+      ]
+    ]
+  },
+  "src/lib/failureNotice.ts": {
+    "base": "1a1b6b3d3d12c12a69cc07489a2390fe943a838e7de287d2119f7d925132d071",
+    "result": "c337827365d2919ce1500077f8f27c1ca0b0c3859d5d2a7941e9ec967f004086",
+    "group": "runtime",
+    "edits": [
+      [
+        674,
+        698,
+        ""
+      ],
+      [
+        1739,
+        1811,
+        ""
+      ]
+    ]
+  },
+  "src/services/api.ts": {
+    "base": "7fe61f8f2d638e5508a6b37a4ff93bb4cf55f02aa6d848e51027bead7b89abd6",
+    "result": "8bb55772babbbe601aa5fa7b606f79e17b71d28206fc23ac3e6fcf70b6e86cfe",
+    "group": "runtime",
+    "edits": [
+      [
+        119194,
+        119339,
+        ""
+      ]
+    ]
+  },
+  "test/integration/adaptiveMemoryDispatch.test.ts": {
+    "base": "67c314adfc632ac42f24e4a5a3569a0003d826eddff9636920a48d68b97d0f8d",
+    "result": "a5c619be6b00a3ff8fc2b5690eb353e8266f92094ee9d4f39e5704cca9779d34",
+    "group": "verification",
+    "edits": [
+      [
+        573,
+        595,
+        ""
+      ]
+    ]
+  },
+  "test/integration/archiveGrounding.test.ts": {
+    "base": "94013aad02e200222394733a79d7f98638322f8f43ca549f61bdc49f62fd028a",
+    "result": null,
+    "group": "verification"
+  },
+  "test/integration/conversationRecallDispatch.test.ts": {
+    "base": "2efeb3082bca066591cb9fee158835af3c06191efdc721faed7a8abf93638c9c",
+    "result": "3afab8f2ff9e470ce2e1f48c00fbb50c762b93df1656639acb0adc5eea069aec",
+    "group": "verification",
+    "edits": [
+      [
+        519,
+        543,
+        ""
+      ]
+    ]
+  },
+  "test/integration/privateChatRecall.test.ts": {
+    "base": null,
+    "result": "810b0cccb069a94f1fa7f656cb2885fa4bf44022f795141f18eb20a5b47f056f",
+    "group": "verification",
+    "private": true
+  },
+  "test/integration/storyStreamGrounding.test.ts": {
+    "base": "91ce22c1d833696c33abc3935a4c65d37464268c14481cee63ec15b4e02c1376",
+    "result": "c8c905b7d54d5a300afcf317e082756fc288e77875ef5dd1085c2072607c9309",
+    "group": "verification",
+    "private": true
+  },
+  "test/unit/deepseekGateway.test.ts": {
+    "base": "0853a5d078c99bf85b47dfeb4105c71d1a14a08246f9214c35befff80c487c1e",
+    "result": "3f7248e1b1585d2afcc476752de2049fb32f153ea902da790717fc9d6bf52ff3",
+    "group": "verification",
+    "edits": [
+      [
+        9212,
+        10448,
+        ""
+      ]
+    ]
+  },
+  "test/unit/failureNotice.test.ts": {
+    "base": "5aa915d4312fc7fa5b6fdd4a2549f1b48b7bf6f194c2af083a31d9f3f10f32ba",
+    "result": "79891b0ba01b43fc60388dc9360b8331eec02e3417c31498cb24c07f4e39d94a",
+    "group": "verification",
+    "edits": [
+      [
+        446,
+        517,
+        "legacy Story verification errors use ordinary retry and old notices stay out of saves"
+      ],
+      [
+        802,
+        821,
+        "sendFailedGeneric]');\n  assert.equal(failureNoticeText('UPSTREAM_REQUEST_REJECTED', tr), '[sendFailedGeneric"
+      ]
+    ]
+  },
+  "test/unit/storyStreamGrounding.test.ts": {
+    "base": "87b4ca2d6cf37877a4dd81bd8791beb4e110669c528adc4acea7cbea0a095495",
+    "result": null,
+    "group": "verification"
+  }
+}

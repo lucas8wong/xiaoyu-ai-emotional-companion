@@ -35,16 +35,22 @@ import java.io.OutputStream;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.lang.ref.WeakReference;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 /**
  * Bundled interface at the original origin; existing WebView data stays in place.
  */
 public class MainActivity extends Activity {
+    private static WeakReference<MainActivity> active = new WeakReference<>(null);
     private static final String START_URL = "https://myxiaoyu.com/";
     private static final String UA_SUFFIX = " XiaoyuAndroid/";
     private static final int REQ_FILE_CHOOSER = 4101;
     private static final int REQ_PERMISSIONS = 4102;
     private static final int REQ_SAVE_IMAGE = 4103;
+    static final int REQ_NOTIFICATIONS = 4104;
+    static final String EXTRA_OPEN_PATH = "openPath";
 
     private WebView webView;
     private ProgressBar progressBar;
@@ -52,14 +58,19 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingPermissionRequest;
     private LocalContent localContent;
     private AppUpdater updater;
+    private NativeNotify notifier;
     private final JSONObject nativeState = new JSONObject();
     private byte[] pendingImage;
+    private boolean downloadingBook;
     private boolean startedChecks;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        active = new WeakReference<>(this);
         configureBars();
+        notifier = new NativeNotify(this);
+        notifier.ensureChannel();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#FBF6EE"));
@@ -81,10 +92,13 @@ public class MainActivity extends Activity {
             updater = new AppUpdater(this, config, this::updateState);
             nativeState.put("versionName", AppUpdater.versionName(this));
             nativeState.put("versionCode", updater.currentCode());
+            nativeState.put("systemLanguages", SystemLanguages.read(this));
             nativeState.put("backendOrigins", config.getJSONArray("backendOrigins"));
             nativeState.put("backendOrigin", config.getJSONArray("backendOrigins").getString(0));
             nativeState.put("connection", "checking");
             nativeState.put("update", "checking");
+            nativeState.put("notifications", notifier.state());
+            nativeState.put("pushToken", XiaoyuMessagingService.prefs(this).getString(XiaoyuMessagingService.TOKEN, ""));
             localContent = new LocalContent(this, nativeState);
         } catch (Exception failure) {
             new AlertDialog.Builder(this).setMessage("App resources could not be loaded. Please reinstall the latest update without uninstalling this app.")
@@ -92,14 +106,33 @@ public class MainActivity extends Activity {
             return;
         }
         configureWebView();
+        refreshPushToken();
+        applyOpenPath(getIntent());
 
         if (savedInstanceState != null) {
             if (webView.restoreState(savedInstanceState) == null) {
-                webView.loadUrl(START_URL);
+                webView.loadUrl(startUrl());
             }
         } else {
-            webView.loadUrl(START_URL);
+            webView.loadUrl(startUrl());
         }
+    }
+
+    /**
+     * Debug builds may be pointed at a local page (10.0.2.2 / 127.0.0.1) to exercise the native
+     * bridge; release builds always start at the production origin.
+     */
+    private String startUrl() {
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return START_URL;
+        Intent intent = getIntent();
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null) return START_URL;
+        String scheme = data.getScheme();
+        String host = data.getHost();
+        if (("http".equals(scheme) || "https".equals(scheme)) && ("10.0.2.2".equals(host) || "127.0.0.1".equals(host))) {
+            return data.toString();
+        }
+        return START_URL;
     }
 
     private void configureBars() {
@@ -144,9 +177,9 @@ public class MainActivity extends Activity {
         cookies.setAcceptThirdPartyCookies(webView, true);
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(webView, "XiaoyuHost", Collections.singleton("https://myxiaoyu.com"),
+            WebViewCompat.addWebMessageListener(webView, "XiaoyuHost", trustedOrigins(),
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
-                    if (!isMainFrame || !"https://myxiaoyu.com".equals(sourceOrigin.toString())) return;
+                    if (!isMainFrame || !trustedOrigins().contains(sourceOrigin.toString())) return;
                     String body = message.getData();
                     if (body == null || body.length() > 34 * 1024 * 1024) return;
                     try {
@@ -157,6 +190,24 @@ public class MainActivity extends Activity {
                             case "installUpdate": updater.install(); break;
                             case "checkConnection": updater.checkConnection(); break;
                             case "saveImage": saveImage(command); break;
+                            case "notify": notifier.post(command); break;
+                            case "scheduleNotify": notifier.schedule(command); break;
+                            case "cancelNotify": notifier.cancel(command.optString("id", "")); break;
+                            case "cancelAllNotify": notifier.cancelAll(); break;
+                            case "notifyPermission": notifier.request(MainActivity.this); break;
+                            case "pushOwner": {
+                                String owner = command.optString("userId", "");
+                                if (!owner.matches("[A-Za-z0-9_-]{1,128}")) owner = "";
+                                XiaoyuMessagingService.prefs(MainActivity.this).edit()
+                                        .putString(XiaoyuMessagingService.OWNER, owner).apply();
+                                break;
+                            }
+                            case "openPathConsumed": runOnUiThread(() -> {
+                                try {
+                                    nativeState.put("openPath", "");
+                                    updateState(new JSONObject());
+                                } catch (Exception ignored) { }
+                            }); break;
                             default: break;
                         }
                     } catch (Exception ignored) { }
@@ -255,10 +306,11 @@ public class MainActivity extends Activity {
         });
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            if (saveBookDownload(url)) return;
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
             } catch (ActivityNotFoundException ignored) {
-                // Blob/data downloads are not handled by the shell.
+                Toast.makeText(this, R.string.book_save_failed, Toast.LENGTH_LONG).show();
             }
         });
     }
@@ -267,6 +319,7 @@ public class MainActivity extends Activity {
         if (url == null || url.isEmpty()) {
             return false;
         }
+        if (saveBookDownload(url)) return true;
         if (url.startsWith("javascript:")) {
             return false;
         }
@@ -348,6 +401,13 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIFICATIONS) {
+            try {
+                updateState(new JSONObject().put("notifications", notifier.state()));
+                refreshPushToken();
+            } catch (Exception ignored) { }
+            return;
+        }
         if (requestCode != REQ_PERMISSIONS) {
             return;
         }
@@ -384,7 +444,7 @@ public class MainActivity extends Activity {
                         stream.write(image);
                         runOnUiThread(() -> Toast.makeText(this, "✓", Toast.LENGTH_SHORT).show());
                     } catch (Exception e) {
-                        runOnUiThread(() -> Toast.makeText(this, "Unable to save image. Please try again.", Toast.LENGTH_LONG).show());
+                        runOnUiThread(() -> Toast.makeText(this, R.string.book_save_failed, Toast.LENGTH_LONG).show());
                     }
                 }, "xiaoyu-image-save").start();
             }
@@ -410,6 +470,34 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applyOpenPath(intent);
+    }
+
+    /** A tapped notification hands the page a path to open; the page decides what to do with it. */
+    private void applyOpenPath(Intent intent) {
+        if (intent == null) return;
+        String path = intent.getStringExtra(EXTRA_OPEN_PATH);
+        if (path == null || path.isEmpty()) return;
+        try {
+            updateState(new JSONObject().put("openPath", path));
+        } catch (Exception ignored) { }
+    }
+
+    /** Production talks to https://myxiaoyu.com only; debug builds also accept the local test page. */
+    private java.util.Set<String> trustedOrigins() {
+        java.util.Set<String> origins = new java.util.HashSet<>();
+        origins.add("https://myxiaoyu.com");
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            origins.add("http://10.0.2.2:8123");
+            origins.add("http://127.0.0.1:8123");
+        }
+        return origins;
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
@@ -428,6 +516,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        NativeNotify.setForeground(false);
         if (webView != null) {
             webView.onPause();
         }
@@ -439,7 +528,9 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         try {
-            updateState(new JSONObject().put("openSequence", nativeState.optLong("openSequence", 0) + 1));
+            updateState(new JSONObject()
+                    .put("openSequence", nativeState.optLong("openSequence", 0) + 1)
+                    .put("notifications", notifier.state()));
         } catch (Exception ignored) { }
         // A real foreground visit, including returning from the background. A permission
         // dialog that only pauses the Activity does not create another reminder.
@@ -452,6 +543,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        try { updateState(new JSONObject().put("systemLanguages", SystemLanguages.read(this))); }
+        catch (Exception ignored) { }
+        refreshPushToken();
+        NativeNotify.setForeground(true);
         if (updater != null) updater.onResume();
         if (webView != null) {
             webView.onResume();
@@ -460,6 +555,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (active.get() == this) active.clear();
         if (updater != null) updater.close();
         if (webView != null) {
             webView.loadUrl("about:blank");
@@ -484,6 +580,75 @@ public class MainActivity extends Activity {
                     + ");window.dispatchEvent(new Event('xiaoyu:android-state'));", null);
             } catch (Exception ignored) { }
         });
+    }
+
+    static void pushTokenChanged(String token) {
+        MainActivity activity = active.get();
+        if (activity == null) return;
+        try { activity.updateState(new JSONObject().put("pushToken", token)); }
+        catch (Exception ignored) { }
+    }
+
+    private void refreshPushToken() {
+        if (FirebaseApp.getApps(this).isEmpty()) return;
+        FirebaseMessaging messaging = FirebaseMessaging.getInstance();
+        if (!notifier.state().equals("granted")) {
+            messaging.setAutoInitEnabled(false);
+            return;
+        }
+        messaging.setAutoInitEnabled(true);
+        messaging.getToken().addOnSuccessListener(token -> {
+            XiaoyuMessagingService.prefs(this).edit().putString(XiaoyuMessagingService.TOKEN, token).apply();
+            pushTokenChanged(token);
+        });
+    }
+
+    /** Capability links carry no account token; SAF works from API24 without storage permission. */
+    private boolean saveBookDownload(String url) {
+        Uri uri = Uri.parse(url);
+        if (!"https".equals(uri.getScheme()) || !"myxiaoyu.com".equals(uri.getHost())
+            || (uri.getPort() != -1 && uri.getPort() != 443)
+            || uri.getPath() == null || !uri.getPath().matches("/download/story-book/[a-f0-9]{64}")) return false;
+        if (downloadingBook || pendingImage != null) return true;
+        downloadingBook = true;
+        Toast.makeText(this, R.string.book_save_preparing, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            java.net.HttpURLConnection connection = null;
+            try {
+                connection = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(15000); connection.setReadTimeout(30000);
+                if (connection.getResponseCode() != 200) throw new java.io.IOException("Export unavailable");
+                String mime = connection.getContentType().split(";")[0];
+                if (!mime.equals("application/pdf") && !mime.equals("text/html") && !mime.equals("text/plain")) throw new java.io.IOException("Unexpected export type");
+                String name = "Xiaoyu." + (mime.equals("application/pdf") ? "pdf" : mime.equals("text/html") ? "html" : "txt");
+                String disposition = connection.getHeaderField("Content-Disposition");
+                if (disposition != null && disposition.contains("filename*=UTF-8''")) {
+                    name = java.net.URLDecoder.decode(disposition.substring(disposition.indexOf("filename*=UTF-8''") + 17), "UTF-8");
+                }
+                name = name.replaceAll("[^\\p{L}\\p{N}._ -]", "_");
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    byte[] buffer = new byte[8192]; int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (output.size() + count > 32 * 1024 * 1024) throw new java.io.IOException("Export too large");
+                        output.write(buffer, 0, count);
+                    }
+                }
+                final byte[] bytes = output.toByteArray(); final String filename = name;
+                runOnUiThread(() -> {
+                    downloadingBook = false;
+                    if (isFinishing() || isDestroyed()) return;
+                    pendingImage = bytes;
+                    try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(mime).putExtra(Intent.EXTRA_TITLE, filename), REQ_SAVE_IMAGE); }
+                    catch (Exception error) { pendingImage = null; Toast.makeText(this, R.string.book_save_failed, Toast.LENGTH_LONG).show(); }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> { downloadingBook = false; Toast.makeText(this, R.string.book_save_failed, Toast.LENGTH_LONG).show(); });
+            } finally { if (connection != null) connection.disconnect(); }
+        }, "xiaoyu-book-download").start();
+        return true;
     }
 
     private void saveImage(JSONObject command) throws Exception {

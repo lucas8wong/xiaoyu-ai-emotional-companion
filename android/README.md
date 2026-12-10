@@ -7,6 +7,16 @@ server saves, community and generated media still require the existing backend.
 
 ## Continuity and release
 
+### Version 1.1.21 (build 35)
+
+The shell reads the device's preferred languages, supports Android conversation
+notifications and saves exported books through the system file picker. Remote push
+requires a privately provisioned Firebase configuration and the matching backend.
+The signed application selects the `signed-manifest` updater. It verifies the
+download size, SHA-256, package name, version and installed signing identity
+before handing the APK to Android's installer. Returning from settings or from
+the installer keeps the verified download available for the next attempt.
+
 ### Client reporting from 1.1.6
 
 The bundled client reports `android-app` plus its installed version in API headers and
@@ -18,9 +28,9 @@ existing usage-time ledger; realtime per-channel presence is memory-only. Client
 never grant permissions or change prices. Migration inventory is in the cloud deployment
 continuity gates. Upgrading retains the original package/signature/storage identity.
 
-### Update delivery from 1.1.3
+### Earlier Pgyer updates starting in 1.1.3
 
-The signed config selects `pgyer-public-page`. The native checker reads only the fixed
+Earlier signed builds selected `pgyer-public-page`. In that mode the native checker reads only the fixed
 HTTPS page `https://www.pgyer.com/xiaoyu-ai-android` (from 1.1.5), without visiting myxiaoyu.com
 or using account API credentials. It reads literal public metadata, pins the public
 application-group ID and Android type, and compares numeric version names (not Pgyer's
@@ -147,7 +157,9 @@ an approved HTTPS origin serving the manifest and APK directly, plus measured co
 
 # 小愈安卓本地界面
 
-**1.1.3 更新方式：** 新版直接读取固定蒲公英公开页中的版本元数据，校验公开应用标识和
+**1.1.21（构建 35）** 可读取设备语言偏好、显示安卓会话通知，并通过系统文件选择器保存导出的书籍。远程推送还需要私下配置 Firebase 和对应服务端。应用从版本清单取得下载信息，校验安装包大小、SHA-256、包名、版本和签名后交给系统安装。从设置或安装器返回后，可继续使用已校验的下载。
+
+**1.1.3 起的旧版更新方式：** 部分旧版直接读取固定蒲公英公开页中的版本元数据，校验公开应用标识和
 安卓类型后比较数字版本号；不访问 myxiaoyu.com 来检查更新、不携带账号密钥、不执行网页
 脚本、不采纳网页中的下载地址。仅较新版本沿用登录后一次提醒，点击后用系统浏览器打开
 固定蒲公英链接，由用户下载并覆盖安装，系统核对包名和签名。旧版 App 需先覆盖升级一次。

@@ -22,8 +22,12 @@
  * 该事件不是角色发言、也不进其他玩家的上下文。见 `engine/rules.ts` 的 `applyFailedTurn()`。
  */
 
+import { legacyStoryMemoryCheckNotice, storyMemoryCheckNotice } from '../i18n/storyMemoryCheck';
+
 /** 已知兜底/系统提示整串（来源：src/i18n/index.ts 的 errNetwork/errFailed/chatFallback 三语、api/services/safeError.ts 的 FRIENDLY） */
 export const LOCAL_FALLBACK_BUBBLES: readonly string[] = [
+  ...Object.values(legacyStoryMemoryCheckNotice),
+  ...Object.values(storyMemoryCheckNotice),
   // i18n · errNetwork（简 / 繁 / 英）
   '网络好像开小差了，稍后再试试好吗？🌱',
   '網路好像開小差了，稍後再試試好嗎？🌱',

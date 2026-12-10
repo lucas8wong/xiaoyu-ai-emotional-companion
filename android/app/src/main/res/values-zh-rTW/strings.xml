@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">小愈</string>
+    <string name="notify_channel_name">小愈訊息</string>
+    <string name="notify_channel_description">角色想起你時傳來的訊息</string>
+    <string name="notify_permission_title">開啟手機通知</string>
+    <string name="notify_permission_message">主動找我已開啟。允許小愈傳送通知，才能在手機收到提醒。</string>
+    <string name="notify_permission_later">暫不開啟</string>
+    <string name="notify_permission_settings">打開通知設定</string>
+<string name="book_save_preparing">正在準備檔案…</string><string name="book_save_failed">檔案未能儲存，請重試，或複製下載連結到瀏覽器。</string>
 </resources>

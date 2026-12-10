@@ -1,23 +1,18 @@
 <a id="en"></a>
 
-# Xiaoyu · AI Emotional Companion
-
-> **Every feeling deserves to be understood.**
+# Xiaoyu · AI roleplay and interactive stories
 
 **English** · [简体中文](#zh)
 
-A production web application that gives people a gentle, always-available place to talk about how they
-feel — an AI companion for everyday conversation, a structured way to make sense of a messy mood, and
-branching story roleplay.
+Play a character in a branching story, invite friends to solve a mystery, or catch up with an AI friend in Small WeChat. Xiaoyu runs on the web and on Android.
 
-**Live: <https://myxiaoyu.com/>** · **My role:** end-to-end — product design, frontend, backend, AI prompt
-engineering, data model and self-hosted deployment.
+[Open Xiaoyu](https://myxiaoyu.com/) · [Product updates through December 10, 2026](FEATURE-UPDATES.md)
 
 ---
 
 ## Screenshots
 
-| Home | Chat |
+| Home | Small WeChat |
 |---|---|
 | ![Home](docs/screenshots/01-home.png) | ![Chat](docs/screenshots/02-chat.png) |
 
@@ -33,7 +28,9 @@ engineering, data model and self-hosted deployment.
 
 | Feature | Notes |
 |---|---|
-| **Chat** | Multi-session conversations, streaming replies, image understanding |
+| **Small WeChat** | Private AI friends, one-to-one conversations, group chats and Moments. The virtual phone has its own unlock requirements. |
+| **Friend story rooms** | Invite 2–4 people to play by text. In the Moon Mail mystery, each player reads a private role and submits an answer before the reveal. |
+| **Xiaoyu API Station** | Connect a compatible external app, manage an account key and review usage by model. |
 | **Reflect** | A five-step structured flow that turns a free-form message into an emotion note plus a short warm story |
 | **Roleplay** | A scenario engine with branching stories, user-created characters and content gating |
 | **Long-term memory** | The companion remembers what matters, with each memory carrying a time anchor resolved in the user's own timezone |
@@ -56,8 +53,7 @@ engineering, data model and self-hosted deployment.
   before matching, and covers homophones, split characters, pinyin and English slang.
 - **Long-term memory with structure**: every entry carries a time anchor, a kind and a status, and is
   injected together with "now" at minute granularity in the user's timezone.
-- **Quota and cost accounting**: every model call is metered, priced with off-peak/peak multipliers and
-  attributed back to the user — and surfaced to the user as "about N messages left", never raw tokens.
+- **Usage and billing** record metered calls and show the player their Energy usage.
 - **Storage abstraction**: one persistence layer with atomic writes, migrated from JSON files to SQLite
   behind a single interface.
 - **Tests first**: 1,200+ unit and integration tests (`node:test` + tsx) covering quota, safety, memory,
@@ -69,7 +65,7 @@ engineering, data model and self-hosted deployment.
 
 - **Frontend** — React 18 · TypeScript · Vite · Tailwind CSS · Zustand · react-router v7
 - **Backend** — Node.js · Express · tsx (ESM), single process
-- **AI** — DeepSeek (OpenAI-compatible) for chat, roleplay and vision
+- **AI** — Story and Small WeChat use server-configured model choices. Xiaoyu API Station has its own catalogue.
 - **Payments** — Stripe, with webhook-driven entitlement unlocks
 - **Data** — SQLite behind a small storage abstraction
 - **Deployment** — self-hosted Express behind Cloudflare, with Docker support
@@ -97,12 +93,9 @@ Useful scripts: `npm run check` (type-check) · `npm run lint` · `npm test` (un
 
 ## Repository notes
 
-- **Large media is intentionally excluded**: font files, background music and the interactive-fiction
-  artwork (about 580 MB). The application code, API, prompt logic and tests are complete — you just
-  won't get the binary art assets.
-- **No secrets are committed.** Every credential, price and feature flag is read from the environment.
-- Internal operating documents, commercial planning and marketing material are deliberately not part of
-  this public repository.
+This repository contains selected source, tests and engineering notes. The live deployment also uses privately provisioned model instructions, console components, media and service configuration. Product update notes describe the live app. Source patches list their required baseline in their own README.
+
+The full public test run currently stops one integration test file at import time. `conversationRecallDispatch.test.ts` exercises production model dispatch and depends on modules absent from this checkout. The archive recall unit and SQLite integration tests run in the public checkout.
 
 ---
 
@@ -115,25 +108,21 @@ MIT — see [LICENSE](LICENSE).
 
 <a id="zh"></a>
 
-# 小愈（Xiaoyu）· AI 情绪陪伴
-
-> **你的每一种情绪，都值得被理解。**
+# 小愈（Xiaoyu）· AI 角色扮演与互动剧情
 
 [English](#en) · **简体中文**
 
-一个已经上线的网页应用，给人一个温柔、随时都在的地方聊聊自己的感受，可以陪你日常聊天，可以帮你把
-乱糟糟的心情理清楚，也可以进入分支剧情扮演另一段人生。
+你可以在分支剧情里扮演一个角色，邀请朋友一起读本推理，也可以打开小微信，找 AI 好友聊聊近况。小愈提供网页版和安卓版。
 
-**线上地址：<https://myxiaoyu.com/>** · **我的角色**：独立完成产品设计、前端、后端、AI 提示词工程、
-数据模型与自部署。
+[打开小愈](https://myxiaoyu.com/) · [查看截至 2026 年 12 月 10 日的产品更新](FEATURE-UPDATES.md#zh)
 
 ---
 
 ## 界面截图
 
-| 首页 | 聊一聊 |
+| 首页 | 小微信 |
 |---|---|
-| ![首页](docs/screenshots/01-home.png) | ![聊一聊](docs/screenshots/02-chat.png) |
+| ![首页](docs/screenshots/01-home.png) | ![小微信](docs/screenshots/02-chat.png) |
 
 | 理一理 | 剧情演绎 |
 |---|---|
@@ -147,7 +136,9 @@ MIT — see [LICENSE](LICENSE).
 
 | 功能 | 说明 |
 |---|---|
-| **聊一聊** | 多会话对话、流式回复、图片理解 |
+| **小微信** | 你的私人 AI 好友空间，有私聊、群聊和朋友圈。虚拟手机沿用原有解锁条件。 |
+| **好友共演** | 邀请 2～4 人文字共演。推理本《今晚，月亮寄错了》里，每个人读自己的角色本，全员提交答案后揭晓。 |
+| **小愈API站** | 连接兼容的外部应用，管理自己的密钥，按模型查看使用记录。 |
 | **理一理** | 五步结构化流程：把一段倾诉变成情绪笔记 + 一段暖心故事 |
 | **剧情演绎** | 分支剧情引擎，支持自建角色与内容分级 |
 | **长期记忆** | 记住你在意的事，每条记忆带时间锚，按**你所在时区**解析 |
@@ -166,8 +157,7 @@ MIT — see [LICENSE](LICENSE).
   系统提示与兜底文案**绝不写入消息集合**，从根上避免被当成「角色说过的话」。
 - **真正拦得住的内容安全**：匹配前先做简繁归一，并覆盖谐音、拆字、拼音与英文俚语。
 - **有结构的长期记忆**：每条记忆带时间锚、类型与状态，注入时同时给出「现在」（分钟级、按用户时区）。
-- **额度与成本核算**：每次模型调用都计量，按 off-peak / peak 倍率计价并归因到用户；对用户只显示
-  「≈ 还能聊 N 条」，不暴露裸 token 数。
+- **用量与账单**会记录计量调用，玩家可以查看自己消耗的元气。
 - **存储抽象**：单一持久化层 + 原子写，从 JSON 文件平滑迁移到 SQLite。
 - **测试优先**：1,200+ 单元与集成测试（`node:test` + tsx），覆盖额度、内容安全、记忆、支付与 API
   面；另有 `scripts/verify/` 下的 headless 端到端脚本。
@@ -178,7 +168,7 @@ MIT — see [LICENSE](LICENSE).
 
 - **前端** — React 18 · TypeScript · Vite · Tailwind CSS · Zustand · react-router v7
 - **后端** — Node.js · Express · tsx（ESM），单进程
-- **AI** — DeepSeek（OpenAI 兼容），对话 / 剧情 / 视觉均走同一家
+- **AI** 由服务端配置剧情和小微信可选的模型，小愈API站有独立的模型目录。
 - **支付** — Stripe，webhook 驱动权益开通
 - **数据** — SQLite + 一层轻量存储抽象
 - **部署** — 自部署 Express + Cloudflare 回源，另附 Docker 支持
@@ -206,10 +196,9 @@ npm run start:prod            # Express 托管 dist/ 与 public/，:3001
 
 ## 仓库说明
 
-- **大体积资源有意不含在本仓库**：字体、BGM 与文游美术（合计约 580 MB）。应用代码、API、提示词逻辑与
-  测试都是完整的，只是不带这些二进制美术资源。
-- **不提交任何密钥**：所有凭据、价格与开关一律从环境变量读取。
-- 内部运营文档、商业规划与营销素材**不在**本公开仓库内。
+本仓库收录可公开的源码、测试和工程说明。线上部署另行配置私有模型指令、控制台组件、媒体和服务参数。产品更新记录描述线上体验，各源码补丁的 README 注明适用的基础版本。
+
+公开版全量测试中，`conversationRecallDispatch.test.ts` 依赖单独配置的生产模型调度模块，会在导入阶段失败。历史对话召回的单元测试和 SQLite 集成测试可以在本仓库独立运行。
 
 ---
 

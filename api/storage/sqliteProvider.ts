@@ -35,6 +35,16 @@ function keyOf(file: string): string {
 }
 
 const sqliteProvider: PersistenceProvider = {
+  remove(file) {
+    getDb().prepare('delete from kv where key = ?').run(keyOf(file));
+  },
+  writeBatch(entries) {
+    const database = getDb();
+    const write = database.prepare('insert into kv(key, value) values(?, ?) on conflict(key) do update set value = excluded.value');
+    database.transaction(() => {
+      for (const { file, content } of entries) write.run(keyOf(file), content);
+    })();
+  },
   read(file) {
     try {
       const row = getDb().prepare('select value from kv where key = ?').get(keyOf(file)) as { value: string } | undefined;

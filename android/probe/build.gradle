@@ -7,8 +7,10 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets.main.java {
         srcDir '../app/src/main/java'
-        include '**/StorageProbe.java', '**/UpdaterProbe.java', '**/PgyerProbe.java', '**/PgyerRelease.java', '**/AppUpdater.java'
+        include '**/BookDownloadProbe.java', '**/StorageProbe.java', '**/LanguageProbe.java', '**/UpdaterProbe.java', '**/PgyerProbe.java', '**/PgyerRelease.java', '**/AppUpdater.java'
         exclude '**/MainActivity.java', '**/LocalContent.java'
+        exclude '**/NativeNotify.java', '**/NotifyAlarm.java', '**/NotifyReceiver.java'
+        exclude '**/XiaoyuMessagingService.java'
     }
 }
 dependencies { implementation 'androidx.core:core:1.13.1' }

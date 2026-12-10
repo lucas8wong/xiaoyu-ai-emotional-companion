@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tsconfigPaths from "vite-tsconfig-paths";
 import path from 'node:path'
+import { shareScenarios } from './src/wenyou/scenarios/shareMetadata'
 
 // wolfcha 子应用的别名根（Vite 从项目根启动，用 cwd 拼绝对路径最稳）
 const wolfcha = path.resolve(process.cwd(), 'src/wolfcha')
@@ -37,6 +38,14 @@ export default defineConfig({
     },
   },
   plugins: [
+    {
+      name: 'xiaoyu-life-share-metadata', apply: 'build',
+      transform(_source, id) {
+        if (!id.replace(/\\/g, '/').endsWith('/src/wenyou/scenarios/shareMetadata.ts')) return;
+        // Materialize the shared projection before Rollup follows its registry imports.
+        return { code: `export const shareScenarios = ${JSON.stringify(shareScenarios)};`, map: null };
+      },
+    },
     react({
       babel: {
         plugins: [

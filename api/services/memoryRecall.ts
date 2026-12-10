@@ -2,7 +2,7 @@
  * 全量记忆召回（语义检索 + 时间衰减，方案三/本地 embedding）
  * 从「全量」记忆中（用户事实 / 关系记忆 / 对话反思 / 私人日记）按与当前查询的语义相关度取 top-K，
  * 注入 prompt，从而召回**旧的但相关**的记忆，而不是只带最近几条。
- * 若 embedding 不可用（模型未加载/失败）或没相关内容，返回 null，调用方回退到「最近窗口」逻辑。
+ * 查询向量不可用时按关键词补充旧记忆。没有相关条目时返回 null。
  *
  * 2026-09-17（记忆时间轴）：
  *  - 召回结果**带上每条记忆自己的时间**（at/kind/stale），由调用方渲染成时间标签
@@ -15,6 +15,7 @@ import { longMemoryStore, isMemoryStale, type MemoryKind } from './longMemory.js
 import { chatCharacterGrowthStore } from './chatCharacterGrowth.js';
 import { storyArchiveStore } from './storyArchive.js';
 import { embedOne, embedBatch, cosine, isEmbeddingReady } from './embedding.js';
+import { lexicalRecall } from './memoryLexical.js';
 
 const TOP_FACTS = 4;
 const TOP_REL = 4;
@@ -89,7 +90,7 @@ function recencyFactor(item: { at: number; kind: string; stale?: boolean }, now:
 }
 
 export async function recallMemories(userId: string, characterId: string, query: string, todayKey?: string): Promise<RecalledMemories | null> {
-  if (!userId || !query || !isEmbeddingReady()) return null;
+  if (!userId || !query) return null;
   try {
     const now = Date.now();
     const factEntries = longMemoryStore.getEntries(userId, characterId);
@@ -129,8 +130,21 @@ export async function recallMemories(userId: string, characterId: string, query:
       story: storyBlocks.map(b => ({ text: b.text, at: b.at, kind: 'story' as const })),
     };
 
-    const queryVec = await embedOne(query);
-    if (!queryVec) return null;
+    const fallback = (): RecalledMemories | null => {
+      const result = {
+        facts: lexicalRecall(pools.facts, query, TOP_FACTS),
+        relationship: lexicalRecall(pools.relationship, query, TOP_REL),
+        reflections: lexicalRecall(pools.reflections, query, TOP_REFLECTIONS),
+        diary: lexicalRecall(pools.diary, query, TOP_DIARY),
+        story: lexicalRecall(pools.story, query, TOP_STORY),
+      };
+      const all = Object.values(result).flat();
+      return all.length ? { ...result, hasStale: all.some(i => i.stale) } : null;
+    };
+    if (!isEmbeddingReady()) return fallback();
+    let queryVec: number[] | null;
+    try { queryVec = await embedOne(query); } catch { return fallback(); }
+    if (!queryVec) return fallback();
     // 闭包内不保留控制流窄化，这里显式收窄为 number[]，供嵌套 topK 使用
     const qv: number[] = queryVec;
 

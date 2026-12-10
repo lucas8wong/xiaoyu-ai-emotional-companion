@@ -16,6 +16,7 @@ public final class PgyerReleaseTest {
     public static void main(String[] args) throws Exception {
         require(PgyerRelease.version(page("1.1.4")).equals("1.1.4"));
         require(PgyerRelease.newer("1.1.10", "1.1.9"));
+        require(PgyerRelease.newer("1.1.8", "1.1.7"));
         require(PgyerRelease.newer("2.0.0", "1.99.99"));
         require(!PgyerRelease.newer("1.1.3", "1.1.3"));
         require(!PgyerRelease.newer("1.1.2", "1.1.3"));

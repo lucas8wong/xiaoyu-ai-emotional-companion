@@ -23,6 +23,25 @@ public final class StorageProbe extends Instrumentation {
         if (!done.await(15, TimeUnit.SECONDS)) throw new Exception("JavaScript timed out");
         return value.get();
     }
+    private android.view.accessibility.AccessibilityNodeInfo systemNode(String id) throws Exception {
+        for (int i=0;i<60;i++) {
+            android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root!=null) {
+                java.util.List<android.view.accessibility.AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByViewId(id);
+                if(!nodes.isEmpty())return nodes.get(0);
+            }
+            Thread.sleep(100);
+        }
+        throw new Exception("Missing system control: "+id);
+    }
+    private void screenshot(String name) throws Exception {
+        android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
+        if(bitmap==null)throw new Exception("Screenshot unavailable");
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(getTargetContext().getExternalFilesDir(null),name))) {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+        }
+        bitmap.recycle();
+    }
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
@@ -70,6 +89,74 @@ public final class StorageProbe extends Instrumentation {
                 result.putString("upgrade", "PASS: offline React UI, localStorage, cookie, IndexedDB");
                 result.putString("state", evaluate(view,"JSON.stringify(window.__XIAOYU_ANDROID__)"));
                 result.putString("url", evaluate(view,"location.href"));
+                if ("notifyButton".equals(args.getString("mode"))) {
+                    evaluate(view,"window.notifyButtonOriginal={fetch:window.fetch,token:localStorage.getItem('cure_app_token')};window.notifyWebCalls=0;window.fetch=async(input)=>{const url=String(input?.url||input);if(url.includes('/push/test'))window.notifyWebCalls++;return new Response(JSON.stringify({success:true,data:url.includes('/subjects')?[]:{proactivePush:true,proactivePushChat:true,proactivePushStory:true}}),{headers:{'content-type':'application/json'}});};localStorage.setItem('cure_app_token','synthetic-notify-button');dispatchEvent(new Event('auth-changed'));document.querySelector('button[aria-label=\"个性化偏好\"]')?.click();");
+                    try {
+                        boolean found=false;
+                        for(int i=0;i<100;i++) {
+                            String clicked=evaluate(view,"(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('发一条测试推送'));if(!b)return false;b.scrollIntoView({block:'center'});b.click();return true;})()");
+                            if("true".equals(clicked)){found=true;break;}
+                            Thread.sleep(100);
+                        }
+                        if(!found)throw new Exception("Actual test-push button missing");
+                        if(!"true".equals(evaluate(view,"!document.body.textContent.includes('先「加到主屏幕」')&&!document.body.textContent.includes('iOS 需')&&document.body.textContent.includes('通过本机系统通知')")))throw new Exception("Android still displays web/iOS notification guidance");
+                        android.app.NotificationManager nm=(android.app.NotificationManager)getTargetContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+                        boolean notified=false;
+                        for(int i=0;i<80;i++) {
+                            for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())if("xiaoyu-test".equals(n.getTag()))notified=true;
+                            if(notified)break;
+                            Thread.sleep(100);
+                        }
+                        if(!notified)throw new Exception("Actual button did not post a native notification");
+                        if(!"0".equals(evaluate(view,"window.notifyWebCalls")))throw new Exception("Android button called account Web Push");
+                        screenshot("notify-button-app.png");
+                        getUiAutomation().executeShellCommand("cmd statusbar expand-notifications").close();
+                        Thread.sleep(1200);
+                        screenshot("notify-button-shade.png");
+                        result.putString("notifyButton","PASS: actual Preferences test button posts current-device foreground system notification; zero account Web Push calls");
+                    } finally {
+                        evaluate(view,"(()=>{const p=window.notifyButtonOriginal;window.fetch=p.fetch;if(p.token===null)localStorage.removeItem('cure_app_token');else localStorage.setItem('cure_app_token',p.token);dispatchEvent(new Event('auth-changed'));})()");
+                    }
+                }
+                if ("notify".equals(args.getString("mode")) || "notifyBlocked".equals(args.getString("mode"))) {
+                    android.accessibilityservice.AccessibilityServiceInfo info=getUiAutomation().getServiceInfo();
+                    info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+                    getUiAutomation().setServiceInfo(info);
+                    // Only this disposable emulator: synthetic login, all API calls intercepted.
+                    evaluate(view,"window.notifyProbeOriginal={fetch:window.fetch,token:localStorage.getItem('cure_app_token'),asked:localStorage.getItem('cure_notify_asked')};window.fetch=async()=>new Response(JSON.stringify({success:true,data:{proactivePush:true,proactivePushChat:true,proactivePushStory:true}}),{headers:{'content-type':'application/json'}});localStorage.setItem('cure_app_token','synthetic-notify-probe');localStorage.removeItem('cure_notify_asked');dispatchEvent(new Event('auth-changed'));");
+                    try {
+                        if ("notify".equals(args.getString("mode"))) {
+                            systemNode("com.android.permissioncontroller:id/permission_allow_button");
+                            screenshot("notify-permission-dialog.png");
+                            systemNode("com.android.permissioncontroller:id/permission_deny_button").performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                            Thread.sleep(600);
+                            evaluate(view,"dispatchEvent(new Event('auth-changed'));dispatchEvent(new Event('xiaoyu:outreach-changed'));");
+                            Thread.sleep(800);
+                            android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+                            if(root!=null&&!root.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_allow_button").isEmpty())throw new Exception("Repeated automatic permission request");
+                            evaluate(view,"XiaoyuHost.postMessage(JSON.stringify({action:'notifyPermission'}))");
+                            systemNode("com.android.permissioncontroller:id/permission_allow_button").performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                            for(int i=0;i<60&&!"true".equals(evaluate(view,"__XIAOYU_ANDROID__.notifications==='granted'"));i++)Thread.sleep(100);
+                            if(!"true".equals(evaluate(view,"__XIAOYU_ANDROID__.notifications==='granted'")))throw new Exception("Permission result did not reach WebView");
+                            result.putString("notify","PASS: first-login automatic system dialog, deny without repeated prompt, manual retry/grant and bridge round trip");
+                        } else {
+                            systemNode("android:id/button1");
+                            screenshot("notify-settings-dialog.png");
+                            systemNode("android:id/button1").performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                            android.view.accessibility.AccessibilityNodeInfo root=null;
+                            for(int i=0;i<60;i++) {
+                                root=getUiAutomation().getRootInActiveWindow();
+                                if(root!=null&&String.valueOf(root.getPackageName()).contains("settings"))break;
+                                Thread.sleep(100);
+                            }
+                            if(root==null||!String.valueOf(root.getPackageName()).contains("settings"))throw new Exception("Notification settings did not open");
+                            screenshot("notify-system-settings.png");
+                            result.putString("notifyBlocked","PASS: permanently blocked permission offers native explanation and opens app notification settings");
+                        }
+                    } finally {
+                        evaluate(view,"(()=>{const p=window.notifyProbeOriginal;window.fetch=p.fetch;for(const [k,v] of [['cure_app_token',p.token],['cure_notify_asked',p.asked]]){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}dispatchEvent(new Event('auth-changed'));})()");
+                    }
+                }
                 if ("client".equals(args.getString("mode"))) {
                     evaluate(view, "window.probeClient=null;navigator.sendBeacon=(url,blob)=>{if(String(url).includes('/api/usage-time/hit'))blob.text().then(s=>window.probeClient=JSON.parse(s));return true;}");
                     Thread.sleep(1500);

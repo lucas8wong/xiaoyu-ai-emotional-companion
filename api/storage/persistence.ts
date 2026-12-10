@@ -15,6 +15,9 @@ import { createSqlitePersistenceProvider } from './sqliteProvider.js';
 
 /** 持久化提供者接口：业务层只依赖它，不依赖具体实现 */
 export interface PersistenceProvider {
+  /** Optional atomic multi-key write, used by archives to keep rows and indexes consistent. */
+  writeBatch?(entries: Array<{ file: string; content: string }>): void;
+  remove?(file: string): void;
   /** 读取文件原始内容；文件不存在返回 null */
   read(file: string): string | null;
   /** 原子写（先写 tmp 再 rename，避免写一半损坏） */
@@ -25,6 +28,9 @@ export interface PersistenceProvider {
 
 /** 文件持久化实现（现状：data/*.json） */
 const fileProviderImpl: PersistenceProvider = {
+  remove(file) {
+    fs.rmSync(file, { force: true });
+  },
   read(file) {
     try {
       if (!fs.existsSync(file)) return null;

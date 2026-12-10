@@ -60,7 +60,8 @@ public final class PgyerProbe extends Instrumentation {
             runOnMainSync(checkedUpdater::download);
             if (monitor.getHits() != 1) throw new Exception("Browser monitor hits=" + monitor.getHits() + ", state=" + state.get());
             removeMonitor(monitor);
-            remote = "1.1.6"; updater.check(); await(state, "current");
+            remote = getTargetContext().getPackageManager().getPackageInfo("com.myxiaoyu.app", 0).versionName;
+            updater.check(); await(state, "current");
             remote = "1.1.2"; updater.check(); await(state, "current");
             remote = "invalid"; updater.check(); await(state, "failed");
             result.putString("pgyer", "PASS: website unavailable, newer/equal/older/malformed, browser handoff");
@@ -84,7 +85,7 @@ public final class PgyerProbe extends Instrumentation {
             if ("true".equals(js(web, script))) return;
             // The guest homepage can open its timed sign-in invitation. Dismiss via its
             // real close control so the update notice may proceed after that dialog.
-            js(web, "document.querySelector('[role=dialog] button[aria-label=关闭], [role=dialog] button[aria-label=關閉], [role=dialog] button[aria-label=Close]')?.click()");
+            js(web, "document.querySelector('[role=dialog] button[aria-label=关闭], [role=dialog] button[aria-label=關閉], [role=dialog] button[aria-label=Close], [role=dialog] button[aria-label=先以游客体验], [role=dialog] button[aria-label=先以遊客體驗], [role=dialog] button[aria-label=\"Explore as guest\"]')?.click()");
             Thread.sleep(200);
         }
         throw new Exception("UI condition failed: " + script + "; " + js(web, "JSON.stringify({state:window.__XIAOYU_ANDROID__,active:document.activeElement?.tagName,visibility:document.visibilityState,dialogs:[...document.querySelectorAll('dialog[open],[role=dialog]')].map(e=>e.outerHTML.slice(0,200)),root:document.getElementById('root')?.children.length,url:location.href})"));

@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isFallbackBubble, stripFallbackBubbles, LOCAL_FALLBACK_BUBBLES } from '../../src/lib/fallbackBubbles';
+import { legacyStoryMemoryCheckNotice, storyMemoryCheckNotice } from '../../src/i18n/storyMemoryCheck';
+
+test('retired memory-check notices stay out of assistant history in all three languages', () => {
+  for (const text of [...Object.values(legacyStoryMemoryCheckNotice), ...Object.values(storyMemoryCheckNotice)]) {
+    const user = { role: 'user', content: text };
+    const ordinaryReply = { role: 'assistant', content: '「' + text + '」' };
+    assert.deepEqual(stripFallbackBubbles([user, { role: 'assistant', content: text }, ordinaryReply]), [user, ordinaryReply]);
+  }
+});
 
 test('失败兜底文案识别：三语 errNetwork 都算兜底', () => {
   assert.equal(isFallbackBubble('网络好像开小差了，稍后再试试好吗？🌱'), true);

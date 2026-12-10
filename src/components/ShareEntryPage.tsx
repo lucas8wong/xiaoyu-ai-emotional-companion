@@ -7,7 +7,7 @@
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getLang } from '../i18n'
-import { builtinScenarios } from '../wenyou/scenarios'
+import { shareScenarios } from '../wenyou/scenarios/shareMetadata'
 import { covers } from '../wenyou/ui/covers'
 // 分享入口页复用文游的暗色主题（--ink-9 / --cinnabar 等变量），否则页面落在主 App 浅色底上、
 // 「开始这段人生」按钮因变量未定义而几乎不可见。
@@ -35,8 +35,19 @@ export default function ShareEntryPage() {
     scenarioId = m[1]
     opening = Number(m[2])
   }
-  const sc = builtinScenarios.find((b) => b.id === scenarioId)
+  const sc = shareScenarios.find((b) => b.id === scenarioId)
   const open = sc && opening >= 0 && opening < (sc.openings?.length ?? 0) ? sc.openings![opening] : undefined
+
+  // 源剧本是中文；英文界面下标题/题材/简介/开局身份改取英文词典（否则英文页显示中文）
+  const en = lang === 'en' ? sc?.en : undefined
+  const scTitle = en?.title ?? sc?.title ?? ''
+  const scGenre = en?.genre ?? sc?.genre
+  const scIntro = en?.intro ?? sc?.intro ?? ''
+  const openName = en?.openings?.[opening]?.name ?? open?.name ?? ''
+  const openPrompt = en?.openings?.[opening]?.prompt ?? open?.prompt ?? ''
+  const brandName = lang === 'en' ? 'Thousand Lives' : '千世书'
+  const tagline = lang === 'en' ? 'One scroll, a thousand lives' : '一卷千世，活过千种人生'
+  const footer = lang === 'en' ? 'Thousand Lives · MIT License' : '千世书 · MIT License'
 
   const backLabel = lang === 'en' ? 'Back to home' : lang === 'zh-TW' ? '回到首頁' : '回到首页'
   const ctaLabel = lang === 'en' ? 'Begin this life' : lang === 'zh-TW' ? '開始這段人生' : '开始这段人生'
@@ -45,22 +56,24 @@ export default function ShareEntryPage() {
     lang === 'en'
       ? 'Opens Xiaoyu — go to Roleplay → AI Text Adventure and the story continues from this opening.'
       : lang === 'zh-TW'
-        ? '打開小愈後，進入「角色扮演 → AI 文遊」，劇情會從這個開局繼續。'
-        : '打开小愈后，进入「角色扮演 → AI 文游」，剧情会从这个开局继续。'
+        ? '打開小愈後，進入「角色扮演 → AI 人生模擬器」，劇情會從這個開局繼續。'
+        : '打开小愈后，进入「角色扮演 → AI 人生模拟器」，剧情会从这个开局继续。'
 
   useEffect(() => {
     if (!sc) return
-    document.title = `${sc.title} · 千世书`
-    const desc = open ? `${sc.intro}（开局：${open.name}）` : sc.intro
+    document.title = `${scTitle} · ${brandName}`
+    const desc = open
+      ? (lang === 'en' ? `${scIntro} (Opening: ${openName})` : `${scIntro}（开局：${openName}）`)
+      : scIntro
     setMeta('name', 'description', desc)
-    setMeta('property', 'og:title', `${sc.title} · 千世书`)
+    setMeta('property', 'og:title', `${scTitle} · ${brandName}`)
     setMeta('property', 'og:description', desc)
     const cover = covers[sc.id]
     if (cover) {
       const abs = cover.startsWith('http') ? cover : (typeof location !== 'undefined' ? location.origin : '') + cover
       setMeta('property', 'og:image', abs)
     }
-  }, [sc, open])
+  }, [sc, open, lang, scTitle, scIntro, openName, brandName])
 
   if (!sc) {
     return (
@@ -85,24 +98,24 @@ export default function ShareEntryPage() {
         </div>
 
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--paper)', letterSpacing: '0.06em' }}>千世书</div>
-          <div style={{ marginTop: 4, color: 'var(--paper-dim)', fontSize: '0.9rem' }}>一卷千世，活过千种人生</div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--paper)', letterSpacing: '0.06em' }}>{brandName}</div>
+          <div style={{ marginTop: 4, color: 'var(--paper-dim)', fontSize: '0.9rem' }}>{tagline}</div>
         </div>
 
         <div style={{ background: 'rgba(8,11,24,0.5)', border: '1px solid var(--line-strong)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
           {cover && (
-            <img src={cover} alt={sc.title} style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block' }} loading="eager" />
+            <img src={cover} alt={scTitle} style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block' }} loading="eager" />
           )}
           <div style={{ padding: '18px 20px' }}>
-            {sc.genre && <div style={{ color: 'var(--jade)', fontSize: '0.78rem', letterSpacing: '0.12em', marginBottom: 6 }}>{sc.genre}</div>}
-            <h1 style={{ margin: 0, color: 'var(--paper)', fontSize: '1.3rem', fontWeight: 700 }}>{sc.title}</h1>
-            <p style={{ margin: '10px 0 0', color: 'var(--paper-dim)', fontSize: '0.9rem', lineHeight: 1.7 }}>{sc.intro}</p>
+            {scGenre && <div style={{ color: 'var(--jade)', fontSize: '0.78rem', letterSpacing: '0.12em', marginBottom: 6 }}>{scGenre}</div>}
+            <h1 style={{ margin: 0, color: 'var(--paper)', fontSize: '1.3rem', fontWeight: 700 }}>{scTitle}</h1>
+            <p style={{ margin: '10px 0 0', color: 'var(--paper-dim)', fontSize: '0.9rem', lineHeight: 1.7 }}>{scIntro}</p>
             {open && (
               <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)', fontSize: '0.88rem' }}>
                 <div style={{ color: 'var(--gold)', letterSpacing: '0.06em', marginBottom: 6 }}>
-                  {lang === 'en' ? 'Starting identity' : lang === 'zh-TW' ? '開局身份' : '开局身份'}：{open.name}
+                  {lang === 'en' ? 'Starting identity' : lang === 'zh-TW' ? '開局身份' : '开局身份'}：{openName}
                 </div>
-                <div style={{ color: 'var(--paper-dim)', lineHeight: 1.7 }}>{open.prompt}</div>
+                <div style={{ color: 'var(--paper-dim)', lineHeight: 1.7 }}>{openPrompt}</div>
               </div>
             )}
           </div>
@@ -128,7 +141,7 @@ export default function ShareEntryPage() {
           <p style={{ marginTop: 14, color: 'var(--muted)', fontSize: '0.78rem', lineHeight: 1.7 }}>{hint}</p>
         </div>
 
-        <div style={{ textAlign: 'center', marginTop: 40, color: 'var(--muted)', fontSize: '0.72rem', letterSpacing: '0.1em' }}>千世书 · MIT License</div>
+        <div style={{ textAlign: 'center', marginTop: 40, color: 'var(--muted)', fontSize: '0.72rem', letterSpacing: '0.1em' }}>{footer}</div>
       </div>
     </div>
   )

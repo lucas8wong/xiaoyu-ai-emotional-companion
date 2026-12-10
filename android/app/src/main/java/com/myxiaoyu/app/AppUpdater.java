@@ -87,6 +87,11 @@ final class AppUpdater {
     }
     synchronized void check() {
         if (busy || closed) return;
+        // Returning from the installer/settings must not discard a verified download.
+        if (readyFile != null && readyFile.isFile() && release != null) {
+            emit("update", "ready");
+            return;
+        }
         busy = true; emit("update", "checking");
         worker.execute(() -> {
             try {
@@ -107,7 +112,9 @@ final class AppUpdater {
                 }
                 if (found == null) throw new IOException("No release manifest");
                 release = found;
+                emit("updateDelivery", "native");
                 emit("latestVersion", release.getString("versionName"));
+                emit("releaseNotes", release.optString("releaseNotes", ""));
                 emit("update", release.getLong("versionCode") > currentCode() ? "available" : "current");
             } catch (Exception failure) { emit("update", "failed"); }
             finally { busy = false; }
@@ -149,6 +156,7 @@ final class AppUpdater {
             return;
         }
         if (busy || release == null || closed) return;
+        readyFile = null;
         busy = true; emit("progress", 0); emit("update", "downloading");
         final JSONObject selected = release;
         worker.execute(() -> {
@@ -196,6 +204,7 @@ final class AppUpdater {
         if (archive.signatures == null || installed.signatures == null || !new HashSet<Signature>(Arrays.asList(installed.signatures)).equals(new HashSet<Signature>(Arrays.asList(archive.signatures)))) throw new IOException("Signing identity mismatch");
     }
     void install() {
+        if (closed || busy) return;
         if (readyFile == null || !readyFile.isFile()) { check(); return; }
         try {
             verifyPackage(readyFile, release.getLong("versionCode"));

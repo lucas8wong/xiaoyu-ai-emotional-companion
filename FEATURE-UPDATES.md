@@ -1,0 +1,37 @@
+# Xiaoyu product updates
+
+Selected releases from the live app. Dates and times use UTC+8. [简体中文](#zh)
+
+The December 10 reply update is available as a [source patch for the matching production checkout](deploy/patches/conversation-replies-20261210/README.md). See the [Android source notes](android/README.md) for build 35.
+
+| Released | What changed for players |
+|---|---|
+| Dec 10, 11:48 | **Small WeChat.** A private reply uses recent messages, saved memory and relevant older conversations. The selected model writes the reply once. Both streaming and ordinary replies now skip the separate model call that used to review the draft. |
+| Dec 10, 11:40 | **Personal stories.** Built-in and player-created stories give the selected model the available history and memory before it replies, including when a player asks about an earlier event. A failed turn from the previous release can be retried in the same save. |
+| Dec 6 | **Story context and Android.** The journal shows which consecutive recent exchanges and chapter highlights were available for a reply. Players can collapse a failure notice and reopen its recovery actions. Android 1.1.21 (build 35) shipped through the website and the in-app updater. |
+| Dec 5–6 | **Chapter review.** Each save has its own choice of one-time or automatic chapter organization. Players can compare a proposed correction with its source passage, edit the draft or return to the story. The pending chapter's charge and the daily limit for future chapters have separate confirmations. |
+| Dec 4 | **Story tools.** Worldbook refresh preserves an open draft and asks the player to resolve conflicting edits. Thousand Lives scenario and opening links load less JavaScript. Xiaoyu API Station now reports an interrupted stream. |
+| Nov 24 | **Journal search.** A player can search pinned memories, undo “Stop referencing” and compare concurrent edits. Clearing the search restores the previous page and expanded memory. |
+| Nov 17 | **Novel co-writing.** Players choose the chapter count and length, review an estimate, then start an outline, draft and revision sequence. The next chapter starts in an empty slot. |
+| Nov 12 | **Friend story rooms.** In *The Moon Delivered the Wrong Letters*, 2–4 invited players get private roles, investigate two rounds of clues and submit individual answers before the host reveals the solution. Reading and investigation use no Energy. AI roleplay is separately confirmed and metered. |
+| Nov 8–9 | **Xiaoyu API Station.** Connection settings, usage, cost estimates and help have dedicated tabs. A player can filter their usage records by model and open an individual receipt. |
+
+<a id="zh"></a>
+
+# 小愈产品更新
+
+以下为线上版本的部分更新，时间均为北京时间。
+
+12 月 10 日的回复更新以[适用于对应生产源码版本的补丁](deploy/patches/conversation-replies-20261210/README.md)提供。构建 35 的原生端改动见[安卓源码说明](android/README.md)。
+
+| 上线时间 | 玩家可以体验到的变化 |
+|---|---|
+| 12 月 10 日 11:48 | **小微信私聊**会在回复前参考近期对话、保存的记忆和相关旧记录。流式和普通回复都由所选模型直接作答，省去草稿写完后再请另一个模型核对的步骤。 |
+| 12 月 10 日 11:40 | **个人剧情**在作答前把可用的前文和记忆交给所选模型。无论是内置还是自建剧情，追问旧情节也沿用这个流程。旧版本中失败的一轮可以在原存档里重试。 |
+| 12 月 6 日 | **剧情上下文与安卓更新。** 手帐可查看回复参考了哪些连续的近期对话和章节摘要。失败提示可以先收起，需要重试时再展开。安卓版 1.1.21（构建 35）已通过官网和应用内更新发布。 |
+| 12 月 5–6 日 | **章节整理。** 每个存档可以单独选择整理一次或自动整理。复审时能对照原文改稿，也能关掉手帐继续玩。当前章节的费用和今后自动整理的每日上限分别确认。 |
+| 12 月 4 日 | **剧情工具。** 刷新世界书会保留正在编辑的草稿。遇到两处改动，可对照后再保存。千世书剧本和开局分享页加载的脚本更少，小愈API站能提示流式回复中断。 |
+| 11 月 24 日 | **手帐搜索。** 可以只搜优先记忆、撤销「停止参考」，也能在两处同时改稿时对照版本。清空搜索会回到先前的页码和展开的记忆。 |
+| 11 月 17 日 | **小说共写。** 选好章数和篇幅、确认预估后，可以连续拟大纲、写正文和修订。下一章从空章节开始写。 |
+| 11 月 12 日 | **好友共演。** 原创推理本《今晚，月亮寄错了》支持 2～4 位受邀玩家。各人读自己的角色本，经过两轮搜证并分别答题，再由房主揭晓。读本和搜证免费，AI 对戏单独确认、按量计费。 |
+| 11 月 8–9 日 | **小愈API站。** 连接配置、使用记录、费用预估和帮助各有页签。玩家可以按模型筛选自己的使用记录，展开查看单笔明细。 |

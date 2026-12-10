@@ -4,6 +4,8 @@ app/build/
 probe/build/
 app/src/main/assets/
 local.properties
+google-services.json
+*firebase*service-account*.json
 *.jks
 *.keystore
 *.apk

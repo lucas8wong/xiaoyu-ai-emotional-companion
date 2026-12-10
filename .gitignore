@@ -164,3 +164,35 @@ public/download/*.idsig
 
 # Locally collected third-party sticker media; provision privately after rights review.
 resources/stickers-modern/
+
+# Local exports, source backups and service configuration
+/output/
+/tmp/
+/runtime/
+/.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+**/google-services.json
+**/credentials*.txt
+/env.production
+/tunnel.env
+/station/data/
+/public/admin-*.js
+/public/admin-*.css
+/api/services/sta1n.ts
+/api/services/sta1nPricing.ts
+/api/services/deepseekRoute.ts
+
+# Local model instruction sources and review copies
+/prompts/
+/prompt-backup-*/
+/prompt-fix-backup/
+/prompts.ts
+/roleplayPromptPresets.ts
+/roleplayRules.ts
+/api/services/roleplayFullInstructions.ts
+/api/services/roleplayPromptPresets.ts
+/api/services/roleplayRules.ts
+/api/services/roleplayAdultLexicon.ts

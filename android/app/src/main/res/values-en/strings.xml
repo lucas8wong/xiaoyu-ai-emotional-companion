@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Xiaoyu</string>
+    <string name="notify_channel_name">Xiaoyu messages</string>
+    <string name="notify_channel_description">Messages your companion sends when it thinks of you</string>
+    <string name="notify_permission_title">Enable phone notifications</string>
+    <string name="notify_permission_message">Reaching out is on. Allow Xiaoyu to send notifications to receive phone alerts.</string>
+    <string name="notify_permission_later">Not now</string>
+    <string name="notify_permission_settings">Open notification settings</string>
+<string name="book_save_preparing">Preparing file…</string><string name="book_save_failed">Could not save the file. Please retry or copy its download link to your browser.</string>
 </resources>
