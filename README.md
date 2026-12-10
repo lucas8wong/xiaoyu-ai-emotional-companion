@@ -4,57 +4,46 @@
 
 **English** · [简体中文](#zh)
 
-Choose a character and play a scene one turn at a time. Keep a journal for a long-running story, invite friends to solve a mystery together, or catch up with an AI friend in Small WeChat. Xiaoyu is available on the web and Android in Simplified Chinese, Traditional Chinese and English.
+Choose a story and take a role, chat with an AI friend in Small WeChat, or invite friends to play together. Xiaoyu runs on the web and Android in English, Simplified Chinese and Traditional Chinese.
 
 [Play on the web](https://myxiaoyu.com/) · [Download for Android](https://myxiaoyu.com/download/) · [Release notes](FEATURE-UPDATES.md)
 
-## December 10, 2026 update
+![Xiaoyu home with entrances to Small WeChat, Play Together and personal stories](docs/screenshots/home-en.webp)
 
-**Personal stories and Small WeChat now reply directly.** Your selected model receives the available conversation and relevant memories before writing its answer. The separate model call that reviewed the finished draft has been retired. In a personal story, you can retry an earlier failed turn from the same save. In private chat, the change covers both streamed and ordinary replies.
+## Stories, friends and games
 
-The December 6 Android release, **1.1.21 (build 35)**, lets players collapse reply notices and see which recent exchanges and chapter highlights informed a story reply. [Android release details](android/README.md)
+| Story discovery | Small WeChat | Thousand Lives |
+|---|---|---|
+| ![Mobile story library with search, saved stories and scenario covers](docs/screenshots/story-library-mobile-en.webp) | ![A guest's first private chat with Xiaoyu, showing the welcome message and suggested replies](docs/screenshots/small-wechat-mobile-en.webp) | ![The Mystic Immortal Path shared opening in Thousand Lives](docs/screenshots/thousand-lives-mobile-en.webp) |
+| Choose a scenario or write your own opening. The selected model uses available dialogue and memories to reply. The journal lets you review earlier scenes and edit chapter summaries. | Talk one-to-one with an AI friend. Small WeChat also has group chats and Moments, with separate unlock requirements for the virtual phone. | Share a scenario or a specific opening so a friend can start from the same point. |
 
-## What you can do
-
-| Area | How it works |
-|---|---|
-| Personal stories | Start with a built-in scenario or create a character and opening. Use the journal to search memories, compare a chapter correction with the original passage and choose whether that save organizes future chapters automatically. |
-| Small WeChat | Talk one-to-one with AI friends in a private space with group chats and Moments. The virtual phone has its own unlock requirements. |
-| Friend story rooms | Invite 2–4 people to play by text. In *The Moon Delivered the Wrong Letters*, each player reads a private role, works through two rounds of clues and submits an answer before the host reveals the solution. Reading and investigation are free. AI roleplay is metered and requires a separate confirmation. |
-| Novel co-writing | Choose the number and length of chapters, review the estimate, then work through an outline, draft and revision. New writing starts in an empty chapter. |
-| Thousand Lives | Open a shared scenario or jump straight to a particular opening. Each link loads the text it needs for the share page. |
-| Xiaoyu API Station | Connect a compatible app such as SillyTavern using your own Station key. Check available models, estimate usage and look up individual receipts. |
-
-[Open friend story rooms](https://myxiaoyu.com/story-rooms) · [Open Xiaoyu API Station](https://myxiaoyu.com/station)
+**Play Together.** Pick a board or card game, or invite 2–4 people to a text story room. In *The Moon Delivered the Wrong Letters*, each player gets a private role and two rounds of clues. The host reveals the solution after everyone submits an answer. Reading and investigation are free. AI roleplay requires a separate confirmation and is metered. [Open friend story rooms](https://myxiaoyu.com/story-rooms)
 
 <details>
-<summary>Screenshots from an earlier release</summary>
+<summary>See the Play Together game selection</summary>
 
-| Home | Small WeChat |
-|---|---|
-| ![Home](docs/screenshots/01-home.png) | ![Small WeChat](docs/screenshots/02-chat.png) |
-| **Reflect** | **Roleplay** |
-| ![Reflect](docs/screenshots/03-reflect.png) | ![Roleplay](docs/screenshots/04-roleplay.png) |
+![The Play Together screen with Gomoku, Dou Dizhu, Aeroplane Chess and story activities](docs/screenshots/play-together-en.webp)
 
-<img src="docs/screenshots/05-mobile.png" width="300" alt="Xiaoyu on a phone" />
 </details>
 
-## Using the public source
+**Novel co-writing.** Choose a chapter count and length, review the estimate, then outline, draft and revise your work. [Open the writing workspace](https://myxiaoyu.com/novel-beta)
 
-The web client uses React, TypeScript and Vite. Express serves the API, and Android bundles the web interface in a WebView. The public checkout uses local files by default. Production uses SQLite, selected with the environment setting `PERSISTENCE_PROVIDER=sqlite`. Streamed replies use server-sent events. A failed reply stays a retryable interface state so it cannot enter a saved conversation as a character's words.
+**Xiaoyu API Station.** Use your own Station key to connect a compatible app such as SillyTavern. The Station shows available models, estimated usage and receipts. [Open Xiaoyu API Station](https://myxiaoyu.com/station)
 
-This repository includes selected source, tests and engineering notes. The live app also uses privately provisioned configuration, model instructions, console components and media. The December 10 reply patch checks the exact pre-update **production source** before it can be applied. [Patch and prerequisites](https://github.com/lucas8wong/xiaoyu-ai-emotional-companion/tree/40ec08a2db45b8fdb4a57f5e67f538bbf22d5822/deploy/patches/conversation-replies-20261210)
+## Run the public source
 
-For local development in a separate checkout, use Node.js 24.22.1 to match the public CI environment. Configure your own service credentials in a local `.env` for the features you want to run.
+The web client uses React, TypeScript and Vite. Express serves the API. The public checkout uses local files by default and supports SQLite through `PERSISTENCE_PROVIDER=sqlite`. Android bundles the web interface in a WebView. [Android source notes](android/README.md)
+
+For local development, use Node.js 24.22.1 to match CI. Configure your own service credentials in a local `.env` for features that call an external service.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The API defaults to port 3001. Run `npm run check` for types, `npm run lint` for linting, `npm run test:wenyou` for the interactive-fiction tests and `npm run build:prod` for the public production build.
+Open the URL printed by Vite. The API defaults to port 3001. Use `npm run check` for type checking, `npm run test:wenyou` for the interactive-fiction tests and `npm run build:prod` to build the public checkout.
 
-**Verification for the December 10 code release.** The public checkout built successfully and passed all 600 interactive-fiction tests locally. Its Node suite (`npm test`) recorded 1,369 passes, two skips and one failure. The failing integration file, `conversationRecallDispatch.test.ts`, imports production dispatch modules that are supplied separately. GitHub CI passed type checking and lint, then stopped at the Node suite. [CI run for the code release](https://github.com/lucas8wong/xiaoyu-ai-emotional-companion/actions/runs/48486689296)
+The repository contains selected source and tests. The live deployment also uses privately provisioned configuration, model instructions, console components and media. The full `npm test` suite includes a dispatch integration test that requires modules supplied with the production source.
 
 [MIT license](LICENSE) · [Security policy](SECURITY.md)
 
@@ -66,56 +55,45 @@ Open the local URL printed by Vite. The API defaults to port 3001. Run `npm run 
 
 [English](#en) · **简体中文**
 
-选一个角色，从一句对白开始演。想把故事玩久一点，可以用手帐回看前情。想和朋友一起玩，可以开一个推理房间，各自读本、交换线索。小微信里还有可以随时聊两句的 AI 好友。小愈提供网页版和安卓版，支持简体中文、繁體中文和英语。
+你可以挑一个剧本，走进角色的生活，也可以打开小微信，找 AI 好友聊几句。想和朋友一起玩时，就约一场推理或桌游。小愈提供网页版和安卓版，支持简体中文、繁體中文和英语。
 
 [打开网页版](https://myxiaoyu.com/) · [下载安卓版](https://myxiaoyu.com/download/) · [查看更新记录](FEATURE-UPDATES.md)
 
-## 2026 年 12 月 10 日更新
+![小愈首页的小微信、一起玩和个人剧情三个入口](docs/screenshots/home-zh-CN.webp)
 
-**个人剧情和小微信私聊都由你选的模型直接回复。** 模型先参考本轮可用的对话和相关记忆，再写出回答，省去了草稿写完后再请另一个模型核对的步骤。个人剧情里，以前失败的一轮可以回到原存档重试。小微信私聊的流式和普通回复都已更新。
+## 剧情、好友和游戏
 
-12 月 6 日发布的**安卓版 1.1.21（构建 35）**支持收起回复提示，也能查看剧情回复参考了哪些近期对话和章节摘要。[安卓版说明](android/README.md)
+| 剧情发现 | 小微信 | 千世书 |
+|---|---|---|
+| ![手机端剧情发现页，可搜索剧本、查看存档和浏览剧本封面](docs/screenshots/story-library-mobile-zh-CN.webp) | ![游客第一次打开小微信私聊时看到的小愈问候和候选回复](docs/screenshots/small-wechat-mobile-zh-CN.webp) | ![千世书《缥缈仙途》的开局分享页](docs/screenshots/thousand-lives-mobile-zh-CN.webp) |
+| 挑一个现成剧本，或自己写开场。你选的模型会参考本轮可用的前文和记忆作答。想回看旧情节、修改章节摘要，可以打开手帐。 | 找 AI 好友一对一聊天，也可以逛朋友圈、参与群聊。虚拟手机有单独的解锁条件。 | 可以分享整部剧本，也可以把某个开局发给朋友，让对方从同一个起点开始玩。 |
 
-## 可以怎么玩
-
-| 玩法 | 你可以做什么 |
-|---|---|
-| 个人剧情 | 从内置剧本开始，或自己设定角色和开场。玩到后面，可以在手帐里搜索记忆、对照原文改章节摘要，也可以为每个存档单独决定是否自动整理后续章节。 |
-| 小微信 | 在私人 AI 好友空间里聊近况，有私聊、群聊和朋友圈。虚拟手机沿用原有解锁条件。 |
-| 好友共演 | 邀请 2～4 人文字共演。在《今晚，月亮寄错了》里，每个人拿到自己的角色本，经过两轮搜证后分别答题，再由房主揭晓。读本和搜证免费，AI 对戏单独确认、按量计费。 |
-| 小说共写 | 选章数和篇幅，查看预估用量，再拟大纲、写正文、做修订。新内容从空章节开始写。 |
-| 千世书 | 分享整个剧本，或让朋友从你选的开局进入。分享页按需加载展示内容。 |
-| 小愈API站 | 用自己的站点密钥连接 SillyTavern 等兼容应用，查看可用模型、预估用量和单笔调用记录。 |
-
-[进入好友共演](https://myxiaoyu.com/story-rooms) · [打开小愈API站](https://myxiaoyu.com/station)
+**一起玩。** 可以和角色下五子棋、打斗地主，也可以邀 2～4 位玩家进房间文字共演。在推理本《今晚，月亮寄错了》里，每人读自己的角色本，经过两轮搜证后分别答题，再由房主揭晓。读本和搜证免费，AI 对戏单独确认、按量计费。[进入好友共演](https://myxiaoyu.com/story-rooms)
 
 <details>
-<summary>查看早期版本截图</summary>
+<summary>查看「一起玩」的玩法选择页</summary>
 
-| 首页 | 小微信 |
-|---|---|
-| ![首页](docs/screenshots/01-home.png) | ![小微信](docs/screenshots/02-chat.png) |
-| **理一理** | **剧情演绎** |
-| ![理一理](docs/screenshots/03-reflect.png) | ![剧情演绎](docs/screenshots/04-roleplay.png) |
+![一起玩的完整玩法选择页，包含五子棋、斗地主、飞行棋和好友共演](docs/screenshots/play-together-zh-CN.webp)
 
-<img src="docs/screenshots/05-mobile.png" width="300" alt="小愈手机版界面" />
 </details>
+
+**小说共写。** 先定章数和篇幅，查看预估用量，再拟大纲、写正文、做修订。[进入小说共写](https://myxiaoyu.com/novel-beta)
+
+**小愈API站。** 用自己的站点密钥连接 SillyTavern 等兼容应用，查看可用模型、预估用量和单笔调用记录。[打开小愈API站](https://myxiaoyu.com/station)
 
 ## 使用公开源码
 
-网页端使用 React、TypeScript 和 Vite，Express 提供 API，安卓版通过 WebView 加载随包附带的网页界面。公开副本默认把记录保存在本地文件中，生产环境通过 `PERSISTENCE_PROVIDER=sqlite` 启用 SQLite。流式回复使用服务端推送事件（SSE）。发送失败时，界面会保留重试入口，错误提示不会作为角色说过的话写入存档。
+网页端使用 React、TypeScript 和 Vite，Express 提供 API。公开副本默认使用本地文件，可通过 `PERSISTENCE_PROVIDER=sqlite` 启用 SQLite。安卓版用 WebView 加载随包附带的网页界面。[安卓源码说明](android/README.md)
 
-仓库收录可公开的源码、测试和工程说明。线上版本另行配置服务参数、私有模型指令、控制台组件和媒体资源。12 月 10 日的回复补丁适用于**更新前的对应生产源码**，应用前会逐项核对版本。[补丁与使用条件](https://github.com/lucas8wong/xiaoyu-ai-emotional-companion/tree/40ec08a2db45b8fdb4a57f5e67f538bbf22d5822/deploy/patches/conversation-replies-20261210)
-
-在独立的本地副本中开发时，可使用与公开仓库 CI 一致的 Node.js 24.22.1。需要调用外部服务的功能，可在本机 `.env` 中填写自己的服务凭据。
+本地开发可使用与 CI 一致的 Node.js 24.22.1。需要调用外部服务的功能，可在本机 `.env` 中填写自己的服务凭据。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-打开 Vite 在终端显示的地址，API 默认使用 3001 端口。`npm run check` 检查类型，`npm run lint` 检查代码规范，`npm run test:wenyou` 运行文游测试，`npm run build:prod` 构建公开版本。
+打开 Vite 在终端显示的地址，API 默认使用 3001 端口。`npm run check` 检查类型，`npm run test:wenyou` 运行文游测试，`npm run build:prod` 构建公开版本。
 
-**12 月 10 日代码发布的验证结果。** 公开副本在本地构建成功，600 项文游测试全部通过。Node 测试（`npm test`）通过 1,369 项、跳过 2 项、失败 1 项。失败的集成测试文件 `conversationRecallDispatch.test.ts` 依赖单独配置的生产模型调度模块。GitHub CI 通过了类型和代码规范检查，随后停在 Node 测试。[该次代码发布的 CI 记录](https://github.com/lucas8wong/xiaoyu-ai-emotional-companion/actions/runs/48486689296)
+仓库收录可公开的源码和测试。线上版本另行配置服务参数、私有模型指令、控制台组件和媒体资源。完整的 `npm test` 套件包含一份模型调度集成测试，依赖随生产源码单独提供的模块。
 
 [MIT 许可证](LICENSE) · [安全政策](SECURITY.md)
