@@ -1,0 +1,1048 @@
+{
+  "api/routes/roleplay.ts": {
+    "base": "474ba1d46e25ac639fd81544b74a82795c4e21052ae2cafa3b01993f10ef6110",
+    "result": "f4e6a3abad35cb8e91edb90d68329a8a8217000ba7f50b84008b28a159d6b144",
+    "group": "runtime",
+    "edits": [
+      [
+        6586,
+        6586,
+        "customPlayerDisplayName, "
+      ],
+      [
+        6593,
+        6593,
+        "Name, officialTemplatePlayer"
+      ],
+      [
+        44004,
+        44020,
+        ""
+      ],
+      [
+        45500,
+        45500,
+        "    const userPreference = req.body?.userPreference ?? roleplaySessionStore.getPreference(userId, sid, parseRoleplayMode(req.body?.mode));\n"
+      ],
+      [
+        66576,
+        66576,
+        ": customScenario\n        ? customPlayerDisplayName(customScenario.aiPersona, String(userName || '').slice(0, 20), rpLang)\n        "
+      ],
+      [
+        66638,
+        66639,
+        "!"
+      ],
+      [
+        66649,
+        66713,
+        ""
+      ],
+      [
+        66826,
+        66826,
+        "      templatePlayerName: officialTemplatePlayerName(sid, rpLang),\n"
+      ],
+      [
+        117273,
+        117289,
+        ""
+      ],
+      [
+        117429,
+        117429,
+        "    const userPreference = req.body?.userPreference ?? roleplaySessionStore.getPreference(userId, sid, parseRoleplayMode(req.body?.mode));\n"
+      ]
+    ]
+  },
+  "api/services/forecastStoryInput.ts": {
+    "base": "75f5b2437348824a255f43eb1e1f94b5aca5de98c49f6dde0544d48d0de7b69a",
+    "result": "a06e9031f901baddac35ff5883e80c78e491b0ff8bf748f1c773ef55f5b65684",
+    "group": "runtime",
+    "edits": [
+      [
+        74,
+        74,
+        ",customPlayerDisplayName,officialTemplatePlayerName"
+      ],
+      [
+        2076,
+        2079,
+        ": string | undefined"
+      ],
+      [
+        2090,
+        2093,
+        ": string | undefined,aiPersona: string | undefined"
+      ],
+      [
+        3696,
+        3696,
+        "aiPersona=source.aiPersona;"
+      ],
+      [
+        3705,
+        3705,
+        "customPlayerDisplayName(aiPersona,undefined,"
+      ],
+      [
+        3709,
+        3747,
+        ")"
+      ],
+      [
+        4933,
+        4933,
+        ",aiPersona,templatePlayerName:officialTemplatePlayerName(id,lang)"
+      ]
+    ]
+  },
+  "api/services/roleplay.ts": {
+    "base": "081f69fbb8467760c072b859e0e4e17f4f909cc07745103d935a3dbb9dc13f46",
+    "result": "88b1a2638a20dd9b34f5482264be52732807b9b5782b3069d91bb6f7efdcfcd3",
+    "group": "runtime",
+    "edits": [
+      [
+        1516,
+        1516,
+        "import { customPersonaPromptSections, isPlaceholderPersonaName, parseCustomPersona } from '../../src/lib/customPersona.js';\n"
+      ],
+      [
+        451467,
+        451467,
+        ", templatePlayerName: officialTemplatePlayerName(scenario.id, lang)"
+      ],
+      [
+        469807,
+        469807,
+        "export function customPlayerDisplayName(persona: string, override: string | undefined, lang: RPLang): string {\n  const saved = parseCustomPersona(persona).user.name;\n  const name = override?.trim() || (!isPlaceholderPersonaName(saved) && saved);\n  return name || (lang === 'en' ? 'You' : lang === 'zh-TW' ? '用戶' : '用户');\n}\n\n/** The published template can retain the original name in dialogue examples after a private edit. */\nexport function officialTemplatePlayerName(id: string, lang: RPLang): string | undefined {\n  const template = getScenario(id);\n  if (!template) return undefined;\n  return displayName(undefined, (lang === 'en' ? template.en : template.zh).user.name, lang);\n}\n\n"
+      ],
+      [
+        470133,
+        470133,
+        "  const section = customPersonaPromptSections(s.aiPersona);\n  const player = section.player ? (lang === 'en' ? '\\n\\n[Player character]\\n' : '\\n\\n【玩家扮演的角色】\\n') + p(section.player) : '';\n  const guide = section.guide ? '\\n\\n' + p(section.guide) : '';\n"
+      ],
+      [
+        470399,
+        470399,
+        "ection"
+      ],
+      [
+        470402,
+        470403,
+        ") + play"
+      ],
+      [
+        470405,
+        470410,
+        " + guide"
+      ],
+      [
+        470622,
+        470622,
+        "ection"
+      ],
+      [
+        470625,
+        470626,
+        ") + play"
+      ],
+      [
+        470628,
+        470633,
+        " + guide"
+      ],
+      [
+        473862,
+        473893,
+        ""
+      ],
+      [
+        474769,
+        474770,
+        "customPlayerD"
+      ],
+      [
+        474781,
+        474781,
+        "s.aiPersona, "
+      ],
+      [
+        474804,
+        474846,
+        ""
+      ],
+      [
+        501587,
+        501589,
+        ""
+      ],
+      [
+        501591,
+        501593,
+        "N"
+      ],
+      [
+        501742,
+        501744,
+        ""
+      ],
+      [
+        501746,
+        501748,
+        "N"
+      ],
+      [
+        501909,
+        501911,
+        ""
+      ],
+      [
+        501915,
+        501917,
+        "N"
+      ],
+      [
+        502052,
+        502054,
+        ""
+      ],
+      [
+        502058,
+        502060,
+        "N"
+      ],
+      [
+        502865,
+        502865,
+        ", templatePlayerName: officialTemplatePlayerName(scenario.id, lang)"
+      ],
+      [
+        503983,
+        504014,
+        ""
+      ],
+      [
+        504293,
+        504294,
+        "customPlayerD"
+      ],
+      [
+        504305,
+        504305,
+        "s.aiPersona, "
+      ],
+      [
+        504328,
+        504370,
+        ""
+      ],
+      [
+        504883,
+        504883,
+        "  const section = customPersonaPromptSections(s.aiPersona);\n"
+      ],
+      [
+        504932,
+        504932,
+        "ection"
+      ],
+      [
+        504935,
+        504942,
+        ""
+      ],
+      [
+        504957,
+        504957,
+        "ection"
+      ],
+      [
+        504960,
+        504967,
+        ""
+      ],
+      [
+        505063,
+        505063,
+        " section.player ? p(section.player) :"
+      ],
+      [
+        505259,
+        505259,
+        "["
+      ],
+      [
+        505268,
+        505268,
+        ", p(section.guide)].filter(Boolean).join('\\n\\n')"
+      ]
+    ]
+  },
+  "api/services/roleplayIdentity.ts": {
+    "base": "7eb942d19e9f1a5846eb8f73196a84be96bfade080bbebd87d61d14ca8d2734f",
+    "result": "c0fadc729f5054bdd5b58f25b7a5a52c523e4f7bf6488c8a14e608e1e6cd83b7",
+    "group": "runtime",
+    "private": true
+  },
+  "src/components/RoleplayPage.tsx": {
+    "base": "51d56acb3c2158ee891c54f0053849bf18e7519db373a398850c75f22082d2cb",
+    "result": "f33a4125587f2a78cf0afed604f0ed3384914ab557408148451bc82ec4d3b106",
+    "group": "runtime",
+    "edits": [
+      [
+        5630,
+        5630,
+        "import { readStoryNames, savedStoryNames, storyNameKey } from '../lib/storyNameOverrides';\n"
+      ],
+      [
+        17998,
+        17998,
+        "const originalStoryCard = Symbol('originalStoryCard');\ntype PlayableStoryCard = RoleplayScenarioInfo & { [originalStoryCard]?: RoleplayScenarioInfo };\n"
+      ],
+      [
+        18036,
+        18037,
+        "card"
+      ],
+      [
+        18039,
+        18044,
+        "P"
+      ],
+      [
+        18047,
+        18047,
+        "able"
+      ],
+      [
+        18048,
+        18051,
+        "toryC"
+      ],
+      [
+        18053,
+        18059,
+        "d"
+      ],
+      [
+        18062,
+        18067,
+        "P"
+      ],
+      [
+        18070,
+        18070,
+        "able"
+      ],
+      [
+        18071,
+        18074,
+        "toryC"
+      ],
+      [
+        18076,
+        18082,
+        "d"
+      ],
+      [
+        18097,
+        18098,
+        "card"
+      ],
+      [
+        18133,
+        18134,
+        "card"
+      ],
+      [
+        18136,
+        18136,
+        "  // Resolve missing fields against the original script, even after switching\n  // from a private card to a frozen run with a different player profile.\n  const s = card[originalStoryCard] || card;\n"
+      ],
+      [
+        18539,
+        18539,
+        "card,\n    [originalStoryCard]: "
+      ],
+      [
+        45087,
+        45145,
+        ""
+      ],
+      [
+        45166,
+        45168,
+        "s"
+      ],
+      [
+        45170,
+        45172,
+        "RoleplayScena"
+      ],
+      [
+        45174,
+        45174,
+        "oI"
+      ],
+      [
+        45175,
+        45177,
+        "fo, mode"
+      ],
+      [
+        45179,
+        45181,
+        "Rolepl"
+      ],
+      [
+        45182,
+        45195,
+        "yMod"
+      ],
+      [
+        45196,
+        45214,
+        ")"
+      ],
+      [
+        45250,
+        45251,
+        "run"
+      ],
+      [
+        45254,
+        45257,
+        "g"
+      ],
+      [
+        45259,
+        45261,
+        "St"
+      ],
+      [
+        45262,
+        45271,
+        "ryR"
+      ],
+      [
+        45273,
+        45281,
+        "("
+      ],
+      [
+        45282,
+        45316,
+        "."
+      ],
+      [
+        45318,
+        45319,
+        ""
+      ],
+      [
+        45321,
+        45325,
+        "mode"
+      ],
+      [
+        45326,
+        45428,
+        ""
+      ],
+      [
+        45439,
+        45439,
+        "readStoryNames(s, lsGetJson(storyNameKey(s.id, mode, run), "
+      ],
+      [
+        45443,
+        45443,
+        "), lsGetJson('cure_rp_names_' + s.id, null), run)"
+      ],
+      [
+        45468,
+        45470,
+        "s"
+      ],
+      [
+        45472,
+        45474,
+        "RoleplayScena"
+      ],
+      [
+        45476,
+        45476,
+        "oI"
+      ],
+      [
+        45477,
+        45478,
+        "fo, mode: RoleplayMode"
+      ],
+      [
+        45547,
+        45547,
+        "sto"
+      ],
+      [
+        45548,
+        45549,
+        "y"
+      ],
+      [
+        45553,
+        45554,
+        ""
+      ],
+      [
+        45558,
+        45558,
+        "s."
+      ],
+      [
+        45560,
+        45560,
+        ", mode, getStoryRun(s.id, mode)"
+      ],
+      [
+        45578,
+        45578,
+        "savedStoryNames(s, "
+      ],
+      [
+        45592,
+        45592,
+        ")"
+      ],
+      [
+        50100,
+        50100,
+        ", runKnown"
+      ],
+      [
+        51336,
+        51336,
+        "      if (!runKnown && incomingRun) setStoryRun(id, mode, incomingRun);\n"
+      ],
+      [
+        56813,
+        56813,
+        "; definition?: RoleplayPersonalizationContent"
+      ],
+      [
+        66179,
+        66179,
+        "  /**\n   * 当前演的是哪条线（2026-10-01 双模式）：solo = 单角色线，multi = 多角色线。\n   * 两条线**各有独立存档与偏好**；详情页的模式开关决定进哪条，并记住用户上次的选择。\n   */\n  const [rpMode, setRpMode] = useState<RoleplayMode>(DEFAULT_ROLEPLAY_MODE);\n"
+      ],
+      [
+        66196,
+        66196,
+        "Base"
+      ],
+      [
+        66258,
+        66258,
+        "  const [runDefinition, setRunDefinition] = useState<{ base: RoleplayScenarioInfo; scope: string; definition: RoleplayPersonalizationContent } | null>(null);\n  const nameScope = selectedBase && JSON.stringify([rpMirrorIdentity(), selectedBase.id, rpMode, getStoryRun(selectedBase.id, rpMode)]);\n  const selected = useMemo(() => selectedBase && runDefinition?.base === selectedBase && runDefinition.scope === nameScope\n    ? applyScenarioPersonalization({ ...selectedBase, personalization: runDefinition.definition })\n    : selectedBase, [selectedBase, runDefinition, nameScope]);\n"
+      ],
+      [
+        67794,
+        67987,
+        ""
+      ],
+      [
+        152179,
+        152179,
+        " || stage !== 'detail'"
+      ],
+      [
+        152199,
+        152199,
+        "alia"
+      ],
+      [
+        152200,
+        152202,
+        ""
+      ],
+      [
+        152203,
+        152204,
+        "s"
+      ],
+      [
+        152227,
+        152229,
+        ", rpMo"
+      ],
+      [
+        152230,
+        152230,
+        "e"
+      ],
+      [
+        152247,
+        152247,
+        "alia"
+      ],
+      [
+        152248,
+        152250,
+        ""
+      ],
+      [
+        152251,
+        152253,
+        "s"
+      ],
+      [
+        152256,
+        152262,
+        ""
+      ],
+      [
+        152281,
+        152281,
+        "alia"
+      ],
+      [
+        152282,
+        152284,
+        ""
+      ],
+      [
+        152285,
+        152287,
+        "s"
+      ],
+      [
+        152292,
+        152298,
+        ""
+      ],
+      [
+        152315,
+        152315,
+        ", stage, rpMode, nameScope"
+      ],
+      [
+        154216,
+        154218,
+        ", rpMo"
+      ],
+      [
+        154219,
+        154219,
+        "e"
+      ],
+      [
+        158192,
+        158192,
+        "selected.user.name || "
+      ],
+      [
+        184361,
+        184361,
+        "    const base = selectedBase;\n"
+      ],
+      [
+        184370,
+        184370,
+        "ba"
+      ],
+      [
+        184372,
+        184378,
+        ""
+      ],
+      [
+        184442,
+        184442,
+        "ba"
+      ],
+      [
+        184444,
+        184450,
+        ""
+      ],
+      [
+        184644,
+        184644,
+        ": PrefetchedSession['meta']"
+      ],
+      [
+        184717,
+        184717,
+        "ba"
+      ],
+      [
+        184719,
+        184725,
+        ""
+      ],
+      [
+        184757,
+        184757,
+        "ba"
+      ],
+      [
+        184759,
+        184765,
+        ""
+      ],
+      [
+        184803,
+        184803,
+        "      if ('definition' in serverMeta) {\n        meta.definition = serverMeta.definition;\n        if (alive) setRunDefinition(meta.definition\n          ? { base, scope: JSON.stringify([rpMirrorIdentity(), base.id, rpMode, getStoryRun(base.id, rpMode)]), definition: meta.definition }\n          : null);\n      }\n"
+      ],
+      [
+        185132,
+        185132,
+        "ba"
+      ],
+      [
+        185134,
+        185140,
+        ""
+      ],
+      [
+        185637,
+        185637,
+        "ba"
+      ],
+      [
+        185639,
+        185645,
+        ""
+      ],
+      [
+        185766,
+        185766,
+        "Base"
+      ],
+      [
+        185781,
+        185781,
+        ", authUser?.userId"
+      ],
+      [
+        188468,
+        188468,
+        "    const base = s === selected && selectedBase ? selectedBase : s;\n"
+      ],
+      [
+        188484,
+        188484,
+        "ba"
+      ],
+      [
+        188485,
+        188485,
+        "e"
+      ],
+      [
+        188645,
+        188861,
+        ""
+      ],
+      [
+        189457,
+        189457,
+        "      sessionMeta.definition = prefetched.meta.definition;\n"
+      ],
+      [
+        189757,
+        189757,
+        " if ('definition' in meta)"
+      ],
+      [
+        189798,
+        189824,
+        ""
+      ],
+      [
+        191334,
+        191334,
+        "const scope = JSON.string"
+      ],
+      [
+        191336,
+        191336,
+        "y([rpMirrorIdentity(), base.id, mode, getStoryRun(base.id, mode)]);\n    setRunDefinition"
+      ],
+      [
+        191359,
+        191359,
+        " ? { base, scope, definition: sessionMeta.definition } : null"
+      ],
+      [
+        191360,
+        191361,
+        ";\n    "
+      ],
+      [
+        191362,
+        191362,
+        " "
+      ],
+      [
+        191363,
+        191363,
+        " sessionMeta.definition ? "
+      ],
+      [
+        191393,
+        191393,
+        " "
+      ],
+      [
+        191396,
+        191396,
+        "ba"
+      ],
+      [
+        191397,
+        191397,
+        "e"
+      ],
+      [
+        191398,
+        191398,
+        " "
+      ],
+      [
+        191414,
+        191414,
+        " "
+      ],
+      [
+        191436,
+        191436,
+        " "
+      ],
+      [
+        191438,
+        191439,
+        " : ba"
+      ],
+      [
+        191441,
+        191441,
+        ";\n    cons"
+      ],
+      [
+        191442,
+        191443,
+        " alias"
+      ],
+      [
+        191444,
+        191444,
+        "s = "
+      ],
+      [
+        191445,
+        191445,
+        "oadRpNam"
+      ],
+      [
+        191446,
+        191450,
+        "s"
+      ],
+      [
+        191452,
+        191452,
+        ", mode"
+      ],
+      [
+        191454,
+        191454,
+        "\n    "
+      ],
+      [
+        191464,
+        191464,
+        "aliase"
+      ],
+      [
+        191468,
+        191473,
+        ""
+      ],
+      [
+        191475,
+        191475,
+        "\n    "
+      ],
+      [
+        191487,
+        191487,
+        "aliase"
+      ],
+      [
+        191493,
+        191493,
+        ");\n    const aName = aliases.ai.trim() || s.ai"
+      ],
+      [
+        191498,
+        191499,
+        ""
+      ],
+      [
+        191500,
+        191501,
+        ""
+      ],
+      [
+        198892,
+        198892,
+        "aiName.trim() && "
+      ],
+      [
+        264794,
+        264794,
+        ", rpMode"
+      ],
+      [
+        422508,
+        422510,
+        ", rpMo"
+      ],
+      [
+        422511,
+        422511,
+        "e"
+      ],
+      [
+        427422,
+        427424,
+        ", rpMo"
+      ],
+      [
+        427425,
+        427425,
+        "e"
+      ],
+      [
+        438419,
+        438421,
+        ", rpMo"
+      ],
+      [
+        438422,
+        438422,
+        "e"
+      ]
+    ]
+  },
+  "src/lib/customPersona.ts": {
+    "base": "f9b62c971177780c269c1f56a367b1653676e8d1a012a7e67f85543e7a03b143",
+    "result": "f8a272215287662eeecd8d09283486a952e85574fe7464b1d88e877cf0675358",
+    "group": "runtime",
+    "edits": [
+      [
+        11938,
+        11938,
+        " {\n      // A colon heading may have real persona text on the same line. The\n      // lookahead used to recognise \"我：user\" must not eat that text.\n      const lookahead = m[3] || '';\n      const scaffold = /^(?:你|您|我)$/.test(m[2]?.trim() || '') ? lookahead.match(/^(?:char|ai|user|我)/i)?.[0] || '' : '';\n     "
+      ],
+      [
+        11987,
+        11987,
+        " - lookahead.length + scaffold.length"
+      ],
+      [
+        11998,
+        11998,
+        "    }\n"
+      ],
+      [
+        12809,
+        12809,
+        "}\n\n/** Keep the author's prose, including unlabelled lines, under the actor it describes. */\nexport function customPersonaPromptSections(raw: string) {\n  const { persona, guide } = splitGuide(raw.replace(/\\r\\n?/g, '\\n'));\n  const blocks = splitRoleBlocks(persona);\n  const forRole = (role: 'ai' | 'user') => blocks.filter(block => block.role === role)\n    .map(block => block.text.trim()).filter(Boolean).join('\\n\\n');\n  const player = forRole('user');\n  return player ? { ai: forRole('ai'), player, guide } : { ai: raw, player: '', guide: '' };\n"
+      ]
+    ]
+  },
+  "src/lib/storyNameOverrides.ts": {
+    "base": null,
+    "result": "697c9e56b110eac9e9f73947d79f5c1ad810417ee14fb30e69a202b8d66c07d4",
+    "group": "runtime",
+    "edits": [
+      [
+        0,
+        0,
+        "import { isPlaceholderPersonaName, parseCustomPersona } from './customPersona';\n\ntype Names = { ai: string; user: string };\ntype Scenario = {\n  id: string;\n  ai: { name: string };\n  user: { name: string };\n  personalization?: { aiName: string; aiPersona: string };\n};\n\nexport function storyNameKey(id: string, mode: string, run: string): string {\n  return 'cure_rp_names_' + JSON.stringify([id, mode, run]);\n}\n\nexport function savedStoryNames(scenario: Scenario, names: Names) {\n  return { ...names, baseAi: scenario.ai.name, baseUser: scenario.user.name };\n}\n\n/** Only explicit overrides travel with a request. The server owns the default names. */\nexport function readStoryNames(scenario: Scenario, stored: unknown, legacy: unknown, run: string): Names {\n  const row = stored && typeof stored === 'object' ? stored as Record<string, unknown> : undefined;\n  if (row) return {\n    ai: row.baseAi === scenario.ai.name && typeof row.ai === 'string' ? row.ai : '',\n    user: row.baseUser === scenario.user.name && typeof row.user === 'string' ? row.user : '',\n  };\n  // Older clients shared one key per story. Keep those aliases on the original\n  // timeline, except where an explicit private role definition supplies a name.\n  const old = run === 'original' && legacy && typeof legacy === 'object' ? legacy as Record<string, unknown> : undefined;\n  const definition = scenario.personalization;\n  const definedPlayer = definition && !isPlaceholderPersonaName(parseCustomPersona(definition.aiPersona).user.name);\n  return {\n    ai: typeof old?.ai === 'string' && !definition?.aiName ? old.ai : '',\n    user: typeof old?.user === 'string' && !definedPlayer ? old.user : '',\n  };\n}\n"
+      ]
+    ]
+  },
+  "src/services/api.ts": {
+    "base": "8bb55772babbbe601aa5fa7b606f79e17b71d28206fc23ac3e6fcf70b6e86cfe",
+    "result": "8cfca9484e30cb3ad337e2a9767b6bc8ddb7da7908cad890a4cf91a68a6cbed4",
+    "group": "runtime",
+    "edits": [
+      [
+        120794,
+        120794,
+        ", mode: RoleplayMode = 'solo'"
+      ],
+      [
+        121074,
+        121074,
+        "mode, "
+      ],
+      [
+        123868,
+        123868,
+        ", syncActiveRun = true"
+      ],
+      [
+        126305,
+        126305,
+        "syncActiveRun && "
+      ]
+    ]
+  },
+  "test/integration/roleplayIdentityContinuity.test.ts": {
+    "base": "a05a9e7c4113dbf624d0f34561e6e6dfaa38b5b4d8f64d12b0f80d1077bfc2e4",
+    "result": "1df32c29b388b6de8635851094b89ea72aa9f2a86500c3326186f75a2fa3ccda",
+    "group": "verification",
+    "edits": [
+      [
+        5977,
+        5977,
+        "test('replies and suggestions receive the current saved player identity when continuing an edited story', async () => {\n const { customRoleplayStore } = await import('../../api/services/customRoleplay.js');\n const official = SCENARIOS.find(s => s.id === 'xiaoyan-qianqian')!;\n const templateName = official.zh.user.name, playerName = '叶澄', appearance = '戴一枚蓝玻璃发夹';\n const content = {\n  title: '雨天的档案馆', aiName: '许岑', aiPersona: '性格：耐心\\n【我的角色】\\n名字：' + playerName + '\\n性别：女\\n外貌：' + appearance,\n  background: '旧登记页上写着' + templateName + '。', opening: '他翻开登记页。',\n };\n for (const kind of ['official', 'custom']) {\n  const owner = accountStore.register({email: 'rename-' + kind + '@example.com', password: 'FixturePass123'}).user!;\n  const headers = {Authorization: 'Bearer ' + accountStore.createToken(owner.userId), 'Content-Type': 'application/json', 'X-Xiaoyu-Test-Run': 'story-identity-fixture'};\n  const sid = kind === 'official' ? official.id : customRoleplayStore.create(owner.userId, content).id;\n  const history = [{role: 'user' as const, content: '翻开旧案。'}, {role: 'assistant' as const, content: '“' + templateName + '，请看旧案。”'}];\n  const savedPreference = '发夹只在见面时描写。';\n  roleplaySessionStore.save(owner.userId, sid, history, savedPreference, 'fixture', 'solo');\n  if (kind === 'official') {\n   const saved = await fetch(base + '/api/roleplay/personalization/' + sid, {method: 'PUT', headers, body: JSON.stringify({content, mode: 'solo'})});\n   assert.equal(saved.status, 200);\n  }\n  for (const endpoint of ['/suggestions', '/chat?stream=1']) {\n   const before = requests.length;\n   const body = {scenarioId: sid, mode: 'solo', lang: 'zh', statusFields: [], messages: [...history, {role: 'user', content: '我叫什么名字？'}]};\n   const response = await fetch(base + '/api/roleplay' + endpoint, {method: 'POST', headers, body: JSON.stringify(body)});\n   await response.text();\n   assert.equal(response.status, 200);\n   const envelope = requests.slice(before).find(request => request.messages.some(m => m.role === 'system' && m.content.includes('playerAuthoredIdentityCorrections')));\n   assert.ok(envelope, kind + endpoint);\n   const system = envelope.messages.filter(m => m.role === 'system').map(m => m.content).join('\\n');\n   const facts = JSON.parse(system.match(/\\{\"aiCharacter\":.*$/m)![0]);\n   assert.equal(facts.playerCharacter.name, playerName);\n   assert.ok(system.includes(content.background));\n   assert.ok(system.includes(savedPreference));\n   assert.ok(envelope.messages.some(m => m.role === 'assistant' && m.content.includes(templateName)), 'history retained');\n   if (kind === 'official') {\n    assert.equal(facts.templatePlayerName, templateName);\n    assert.ok(system.includes('直接叫玩家姓名'));\n   } else {\n    const heading = endpoint.startsWith('/suggestions') ? '【你的角色】' : '【玩家扮演的角色】';\n    assert.ok(system.indexOf(heading) >= 0 && system.indexOf(heading) < system.indexOf(appearance), 'player traits attributed to player');\n   }\n  }\n }\n});\n\n"
+      ]
+    ]
+  },
+  "test/unit/customPersona.test.ts": {
+    "base": "0c8c098c5ced811fc739b3d54b302204b5baa3ccc19d841c79c942daf5f7ee68",
+    "result": "d913d390ade0f65cf3f0b41b34da96b7fb05989aa109e971e07c1235d67868bc",
+    "group": "verification",
+    "edits": [
+      [
+        76,
+        76,
+        " customPersonaPromptSections,"
+      ],
+      [
+        226,
+        226,
+        "\ntest('inline player heading retains the first field and keeps prose and writing guide separate', () => {\n  const raw = '姓名：雨河\\n我的角色：姓名：叶澄\\n总是带着发夹。\\n【写作要求】\\n用短句。';\n  assert.strictEqual(parseCustomPersona(raw).user.name, '叶澄');\n  assert.deepStrictEqual(customPersonaPromptSections(raw), {\n    ai: '姓名：雨河', player: '姓名：叶澄\\n总是带着发夹。', guide: '【写作要求】\\n用短句。',\n  });\n});\n"
+      ]
+    ]
+  },
+  "test/unit/storyNameOverrides.test.ts": {
+    "base": null,
+    "result": "23b67f59b2fd24407045e22b2ae3e16e65705d8a479c604b4656100e738c3c74",
+    "group": "verification",
+    "edits": [
+      [
+        0,
+        0,
+        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readStoryNames, savedStoryNames, storyNameKey } from '../../src/lib/storyNameOverrides';\nimport { RP_MIRROR_PREFIXES } from '../../src/lib/rpMirrorOwner';\n\nconst story = { id: 'one', ai: { name: '青砚' }, user: { name: '初夏' } };\nconst legacy = { ai: '砚', user: '旧名' };\nconst edited = {\n  ...story,\n  user: { name: '云禾' },\n  personalization: { aiName: '青砚', aiPersona: '性格：谨慎\\n【我的角色】\\n名字：云禾' },\n};\n\ntest('an edited player profile or a separate archive supersedes legacy aliases', () => {\n  assert.deepEqual(readStoryNames(story, null, legacy, 'original'), legacy);\n  assert.equal(readStoryNames(edited, null, legacy, 'original').user, '');\n  assert.deepEqual(readStoryNames(story, null, legacy, 'archive'), { ai: '', user: '' });\n});\n\ntest('a later explicit alias applies until its character name changes, independently for each character', () => {\n  const saved = savedStoryNames(edited, { user: '小禾', ai: '砚' });\n  assert.deepEqual(readStoryNames(edited, saved, null, 'one'), { user: '小禾', ai: '砚' });\n  assert.deepEqual(readStoryNames({ ...edited, user: { name: '暮春' } }, saved, null, 'one'), { user: '', ai: '砚' });\n  assert.deepEqual(readStoryNames(edited, savedStoryNames(edited, { user: '', ai: '' }), legacy, 'original'), { ai: '', user: '' });\n});\n\ntest('storage distinguishes solo, ensemble, and different runs and participates in account switch cleanup', () => {\n  const keys = ['solo', 'multi'].flatMap(mode => ['original', 'other'].map(run => storyNameKey(story.id, mode, run)));\n  assert.equal(new Set(keys).size, 4);\n  assert.ok(keys.every(key => RP_MIRROR_PREFIXES.some(prefix => key.startsWith(prefix))));\n});\n"
+      ]
+    ]
+  }
+}
