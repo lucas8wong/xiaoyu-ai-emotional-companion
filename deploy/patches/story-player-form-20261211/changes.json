@@ -1,0 +1,328 @@
+{
+  "api/routes/roleplayArchives.ts": {
+    "base": "dabd50ba04af3b0013668d61c0ee62f63d40449bf18a07dadaad7c9c5916195e",
+    "result": "24b3cf08dd77be9899b4f379936b7ad5bc336ac0808181446cc62026a5420cc3",
+    "group": "runtime",
+    "edits": [
+      [
+        3323,
+        3323,
+        "|suggestions"
+      ]
+    ]
+  },
+  "api/routes/roleplay.ts": {
+    "base": "f4e6a3abad35cb8e91edb90d68329a8a8217000ba7f50b84008b28a159d6b144",
+    "result": "d2af6ec50a2e4341302712a4f2252a2b2b6befabba85f190354bd44017fdfc15",
+    "group": "runtime",
+    "edits": [
+      [
+        26690,
+        26690,
+        "      speech: parsedUser.speech || source.user.speech,\n"
+      ]
+    ]
+  },
+  "api/services/roleplay.ts": {
+    "base": "88b1a2638a20dd9b34f5482264be52732807b9b5782b3069d91bb6f7efdcfcd3",
+    "result": "30acef521cf8852457ec699298339b460117b772c445fdc80226611368890911",
+    "group": "runtime",
+    "edits": [
+      [
+        6705,
+        6705,
+        " speech?: string;"
+      ],
+      [
+        439653,
+        439653,
+        "function playerSpeechLine(speech: string | undefined, lang: RPLang): string {\n  return speech ? (lang === 'en' ? '\\nSpeech habits: ' : '\\n说话方式：') + speech : '';\n}\n\n"
+      ],
+      [
+        440359,
+        440359,
+        "  const playerSpeech = playerSpeechLine(L.user.speech, lang);\n"
+      ],
+      [
+        441639,
+        441639,
+        "playerSpeech + "
+      ],
+      [
+        442227,
+        442227,
+        "playerSpeech + "
+      ],
+      [
+        503138,
+        503138,
+        "${playerSpeechLine(L.user.speech, lang)}"
+      ],
+      [
+        503256,
+        503256,
+        "${playerSpeechLine(L.user.speech, lang)}"
+      ]
+    ]
+  },
+  "src/lib/customPersona.ts": {
+    "base": "f8a272215287662eeecd8d09283486a952e85574fe7464b1d88e877cf0675358",
+    "result": "670ed992db3dd738077c35510476382f414b771aaa15354526dff95cd2dc23a2",
+    "group": "runtime",
+    "edits": [
+      [
+        11471,
+        11477,
+        "r"
+      ],
+      [
+        11485,
+        11485,
+        "Marker"
+      ],
+      [
+        11500,
+        11541,
+        ""
+      ],
+      [
+        12411,
+        12411,
+        "  return marks;\n}\n\n/** Update only the player's name label in the author's original text. */\nexport function renamePersonaPlayer(raw: string, name: string, label: string): string | undefined {\n  const marks = roleBlockMarkers(raw);\n  const index = marks.findIndex(mark => mark.role === 'user');\n  const newline = raw.includes('\\r\\n') ? '\\r\\n' : '\\n';\n  if (index === -1) return name ? '【我的角色】' + newline + label + name + newline + '【你的角色】' + newline + raw : raw;\n  const begin = marks[index].end;\n  const block = raw.slice(begin, marks[index + 1]?.start);\n  const previous = parseCustomPersona(raw).user.name;\n  const labels = new RegExp(FIELD_RE.source, 'g');\n  let match: RegExpExecArray | null;\n  while ((match = labels.exec(block)) !== null) {\n    if (!previous || LABEL_LOOKUP.get(match[2]) !== 'name') continue;\n    const padding = /^[ \\t]*/.exec(block.slice(labels.lastIndex))![0].length;\n    const start = begin + labels.lastIndex + padding;\n    if (!raw.startsWith(previous, start)) continue;\n    const updated = raw.slice(0, start) + name + raw.slice(start + previous.length);\n    if ((parseCustomPersona(updated).user.name || '') === name) return updated;\n  }\n  if (!previous && name) return raw.slice(0, begin) + newline + label + name + newline + raw.slice(begin);\n  return undefined;\n}\n\nfunction splitRoleBlocks(text: string): { role: 'ai' | 'user'; text: string }[] {\n  const marks = roleBlockMarkers(text);\n"
+      ]
+    ]
+  },
+  "src/lib/customPersonaForm.ts": {
+    "base": "40270fa1ca67331c89fd202d4b72e5d46d7f34059b0e89570dc336075c2e3b35",
+    "result": "913ff8a17a2aae1c0748dddd7bb0c1b4cfd729ccba99c1abcfeefa148e71de17",
+    "group": "runtime",
+    "edits": [
+      [
+        685,
+        685,
+        ", renamePersonaPlayer"
+      ],
+      [
+        821,
+        821,
+        "const originalPersona = Symbol('originalPersona');\n\n"
+      ],
+      [
+        859,
+        859,
+        "  [originalPersona]?: string;\n"
+      ],
+      [
+        3333,
+        3333,
+        "  out[originalPersona] = source[originalPersona];\n"
+      ],
+      [
+        4014,
+        4014,
+        "  slots[originalPersona] = aiPersona;\n"
+      ],
+      [
+        5328,
+        5328,
+        ", keepSource = true"
+      ],
+      [
+        5408,
+        5408,
+        "  const raw = slots[originalPersona];\n  const previous = raw ? slotsFromAiPersona(raw).slots : undefined;\n  if (keepSource && raw && previous && PERSONA_SLOT_KEYS.every(key => key === 'userName' || slots[key] === previous[key])) {\n    if (slots.userName === previous.userName) return raw;\n    const renamed = renamePersonaPlayer(raw, slots.userName.trim().slice(0, CUSTOM_PERSONA_MAX.userName), L.name + sep);\n    if (renamed !== undefined) return renamed;\n  }\n  // Some imported scripts have structured fields without dedicated editor inputs.\n  const original = raw ? parseCustomPersona(raw) : undefined;\n"
+      ],
+      [
+        5548,
+        5548,
+        " (previous?.[key] === slots[key] ? v :"
+      ],
+      [
+        5584,
+        5584,
+        ")"
+      ],
+      [
+        5611,
+        5611,
+        "    original?.ai.name ? L.name + sep + original.ai.name : '',\n"
+      ],
+      [
+        6048,
+        6048,
+        "    original?.user.identity ? L.identity + sep + original.user.identity : '',\n"
+      ],
+      [
+        6092,
+        6092,
+        "    original?.user.speech ? L.speech + sep + original.user.speech : '',\n"
+      ],
+      [
+        6693,
+        6693,
+        "\n/** A narrative extracted for editing already lives in a preserved raw persona.\n * Keep just one copy when saving, and respect changes to the background field. */\nexport function writePersonaForForm(form: CustomPersonaSlots & { background: string }, lang: PersonaFormLang, originalBackground: string) {\n  const raw = form[originalPersona];\n  const story = raw && parseCustomPersona(raw).story;\n  const originalDisplay = [originalBackground.trim(), story].filter(Boolean).join('\\n\\n');\n  const aiPersona = composeAiPersona(form, lang, !story || form.background === originalDisplay);\n  const preserved = story && parseCustomPersona(aiPersona).story === story && form.background === originalDisplay;\n  return { aiPersona, background: preserved ? originalBackground : form.background };\n}\n"
+      ]
+    ]
+  },
+  "src/components/RoleplayPage.tsx": {
+    "base": "f33a4125587f2a78cf0afed604f0ed3384914ab557408148451bc82ec4d3b106",
+    "result": "be230a28cf7b1f8f2042ae99294befd5c0d6ad4179fa882c9456276e1c07490e",
+    "group": "runtime",
+    "edits": [
+      [
+        12160,
+        12160,
+        "writePersonaForForm, "
+      ],
+      [
+        219054,
+        219055,
+        "...wr"
+      ],
+      [
+        219056,
+        219056,
+        "te"
+      ],
+      [
+        219063,
+        219066,
+        "F"
+      ],
+      [
+        219067,
+        219067,
+        "rFor"
+      ],
+      [
+        219068,
+        219081,
+        ""
+      ],
+      [
+        219100,
+        219101,
+        ""
+      ],
+      [
+        219102,
+        219103,
+        ""
+      ],
+      [
+        219104,
+        219110,
+        "person"
+      ],
+      [
+        219111,
+        219115,
+        "lizati"
+      ],
+      [
+        219116,
+        219117,
+        ""
+      ],
+      [
+        219118,
+        219121,
+        "Initial."
+      ],
+      [
+        219123,
+        219124,
+        "rren"
+      ],
+      [
+        219125,
+        219128,
+        "?."
+      ],
+      [
+        219130,
+        219131,
+        "iginal"
+      ],
+      [
+        219142,
+        219142,
+        " || '')"
+      ],
+      [
+        224721,
+        224722,
+        "...wr"
+      ],
+      [
+        224723,
+        224723,
+        "te"
+      ],
+      [
+        224730,
+        224733,
+        "F"
+      ],
+      [
+        224734,
+        224734,
+        "rFor"
+      ],
+      [
+        224735,
+        224748,
+        ""
+      ],
+      [
+        224767,
+        224767,
+        ", editingCustom.background"
+      ]
+    ]
+  },
+  "test/unit/customPersonaForm.test.ts": {
+    "base": "22c0c469b0b1a76d74f3766761253dee29f8dca8d0fac55ad421161a222eaa0c",
+    "result": "ac15b02143fac66d79376f60a1929cb2d6fc968a524c8566314a18b79efc25b2",
+    "group": "verification",
+    "edits": [
+      [
+        536,
+        536,
+        "writePersonaForForm, "
+      ],
+      [
+        4949,
+        4949,
+        "\ntest('renaming a player leaves all other original persona bytes and the saved background intact', () => {\n  const raw = ['姓名：晨禾', '身份：画师', '【我的角色】', '姓名：晨禾', '职业：星象抄录员', '说话方式：喜欢轻声说话', '', '那天，你翻开星图。', '【写作要求】', '记住晨禾的笔记。'].join('\\r\\n');\n  const background = '旧城';\n  const form = readPersonaForForm(raw, background);\n  assert.ok(form.background.includes('星图'));\n  const saved = writePersonaForForm({ ...form.slots, background: form.background, userName: '苏棋' }, 'zh', background);\n  assert.equal(saved.aiPersona, raw.replace('【我的角色】\\r\\n姓名：晨禾', '【我的角色】\\r\\n姓名：苏棋'));\n  assert.equal(saved.background, background);\n  const reread = readPersonaForForm(saved.aiPersona, saved.background);\n  assert.equal(reread.slots.userName, '苏棋');\n  assert.equal(reread.background, form.background);\n});\n\ntest('editing other persona fields preserves the player identity, voice and pre-existing AI name', () => {\n  const raw = 'Name: An\\nPersonality: quiet\\n【我的角色】\\nName: Lin\\nIdentity: astronomer\\nVoice: steady';\n  const { slots } = slotsFromAiPersona(raw);\n  const saved = composeAiPersona({ ...slots, userName: 'Ming', userPersonality: 'curious' }, 'en');\n  for (const field of ['Name: An','Name: Ming','Identity: astronomer','Voice: steady','Personality: curious']) assert.ok(saved.includes(field), field);\n});\n\ntest('adding a player name to a missing field keeps existing roles, voices and guide text', () => {\n  for (const raw of ['Voice: low\\n【我的角色】\\nIdentity: artist\\n【写作要求】\\n第三人称', 'Voice: low']) {\n    const form = slotsFromAiPersona(raw);\n    const saved = composeAiPersona({ ...form.slots, userName: 'Ming' }, 'en');\n    const next = slotsFromAiPersona(saved);\n    assert.equal(next.slots.userName, 'Ming');\n    assert.equal(next.slots.aiSpeech, form.slots.aiSpeech);\n    assert.ok(!raw.includes('artist') || saved.includes('Identity: artist'));\n    assert.equal(next.slots.writingGuide, form.slots.writingGuide);\n  }\n});\n"
+      ]
+    ]
+  },
+  "test/integration/roleplayIdentityContinuity.test.ts": {
+    "base": "1df32c29b388b6de8635851094b89ea72aa9f2a86500c3326186f75a2fa3ccda",
+    "result": "dcc05bdc0b773de1987bf92dd4b4acc410df10a9cc569865b8afa19862bcb2df",
+    "group": "verification",
+    "edits": [
+      [
+        6340,
+        6340,
+        ", speech = '用星座名问候熟人'"
+      ],
+      [
+        6467,
+        6467,
+        " + '\\n说话方式：' + speech"
+      ],
+      [
+        7462,
+        7462,
+        "  const beforeStale = requests.length;\n  const stale = await fetch(base + '/api/roleplay/suggestions', {method: 'POST', headers: {...headers, 'X-Story-Run': 'other-branch'}, body: JSON.stringify({scenarioId: sid, mode: 'solo', messages: history})});\n  assert.equal(stale.status, 409);\n  assert.equal((await stale.json()).code, 'STORY_RUN_CHANGED');\n  assert.equal(requests.length, beforeStale);\n"
+      ],
+      [
+        8376,
+        8376,
+        "   assert.ok(system.includes(speech));\n"
+      ]
+    ]
+  }
+}
