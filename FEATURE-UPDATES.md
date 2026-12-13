@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 13, 21:24 | [**Dou Dizhu.**](deploy/patches/dou-dizhu-20261213/) Slide across cards to select them, cycle through hints, check the combined remaining ranks of the other two hands and review public plays. |
 | Dec 10, 11:48 | **Small WeChat.** A private reply uses recent messages, saved memory and relevant older conversations. The selected model writes the reply once. Both streaming and ordinary replies now skip the separate model call that used to review the draft. |
 | Dec 10, 11:40 | **Personal stories.** Built-in and player-created stories give the selected model the available history and memory before it replies, including when a player asks about an earlier event. A failed turn from the previous release can be retried in the same save. |
 | Dec 6 | **Story context and Android.** The journal shows which consecutive recent exchanges and chapter highlights were available for a reply. Players can collapse a failure notice and reopen its recovery actions. Android 1.1.21 (build 35) shipped through the website and the in-app updater. |
@@ -26,6 +27,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 13 日 21:24 | [**斗地主**](deploy/patches/dou-dizhu-20261213/)换上江南暮色牌桌，支持横滑选牌、切换提示、查看另两家的合计剩牌和公开出牌记录。 |
 | 12 月 10 日 11:48 | **小微信私聊**会在回复前参考近期对话、保存的记忆和相关旧记录。流式和普通回复都由所选模型直接作答，省去草稿写完后再请另一个模型核对的步骤。 |
 | 12 月 10 日 11:40 | **个人剧情**在作答前把可用的前文和记忆交给所选模型。无论是内置还是自建剧情，追问旧情节也沿用这个流程。旧版本中失败的一轮可以在原存档里重试。 |
 | 12 月 6 日 | **剧情上下文与安卓更新。** 手帐可查看回复参考了哪些连续的近期对话和章节摘要。失败提示可以先收起，需要重试时再展开。安卓版 1.1.21（构建 35）已通过官网和应用内更新发布。 |
