@@ -1,0 +1,773 @@
+diff --git a/api/routes/analysis.ts b/api/routes/analysis.ts
+index 5dc06db..b5d1b16 100644
+--- a/api/routes/analysis.ts
++++ b/api/routes/analysis.ts
+@@ -58,7 +58,7 @@ import { chatCharacterGrowthStore } from '../services/chatCharacterGrowth.js';
+ import { updateChatState } from '../services/chatState.js';
+ import { storyArchiveStore } from '../services/storyArchive.js';
+ import { importStoryCharacter, addStoryCardCharacter, syncStoryCharacter, getStoryView, resolveScenarioBrief, StoryBridgeError } from '../services/storyBridge.js';
+-import {storyBridgeCast,castBrief,scopedBaseBrief} from '../services/storyBridgeCast.js';
++import {storyBridgeCast,castBrief,scopedBaseBrief,resolveStoryFriend} from '../services/storyBridgeCast.js';
+ import { ensureDailyLife } from '../services/chatDailyLife.js';
+ import { CHAT_INPUT_MAX_CHARS } from '../../src/lib/chatInput.js';
+ import { safeError } from '../services/safeError.js';
+@@ -2285,7 +2285,14 @@ router.post('/chat/characters/import-story', async (req: Request, res: Response)
+   }
+   if(castId){brief=scopedBaseBrief(brief,user.userId,sourceMode||'solo');if(!brief){res.status(404).json({success:false,error:'剧本不可访问'});return;}}
+   const fullBrief=brief;
+-  if(castId){const member=storyBridgeCast(scenarioId,'zh',user.userId,sourceMode).find(c=>c.id===castId);if(!member||(!member.lead&&sourceMode!=='multi')){res.status(400).json({success:false,code:'CAST_NOT_FOUND',error:'该剧情没有这个可选角色'});return;}brief=castBrief(brief,member);}
++  if (castId) {
++    const member = resolveStoryFriend(storyBridgeCast(scenarioId, 'zh', user.userId, sourceMode), castId);
++    if (!member || (!member.lead && sourceMode !== 'multi')) {
++      res.status(400).json({success:false,code:'CAST_NOT_FOUND',error:'该剧情没有这个可选角色'});
++      return;
++    }
++    brief = castBrief(brief, member);
++  }
+   const safety = checkCustomScenario({
+     title: brief.title,
+     aiName: brief.aiName,
+diff --git a/api/services/storyBridge.ts b/api/services/storyBridge.ts
+index 9e0d1a7..5a0e702 100644
+--- a/api/services/storyBridge.ts
++++ b/api/services/storyBridge.ts
+@@ -34,7 +34,7 @@ import { quotaStore } from './quota.js';
+ import { preferenceStore } from './preferences.js';
+ import { storyRunId, withStoryRun, roleplayRunStore, LEGACY_RUN } from './roleplayRuns.js';
+ import { resolveChatStory, chatMemorySession, sameChatStorySource } from './chatLongMemory.js';
+-import {storyBridgeCast,castBrief,castKnownMessages,scopedBaseBrief} from './storyBridgeCast.js';
++import {storyBridgeCast,castBrief,castKnownMessages,scopedBaseBrief,resolveStoryFriend} from './storyBridgeCast.js';
+ import {roleplayTranscript} from './roleplayTranscript.js';
+
+ // ---------------------------------------------------------------------------
+@@ -523,27 +523,36 @@ function seedGreetingSession(userId: string, character: ChatCharacter): boolean
+  * 失败只抛 StoryBridgeError（NO_STORY / SCENARIO_NOT_FOUND），其余一律降级继续，导入不该因为模型问题失败。
+  */
+ const importFlights=new Map<string,Promise<ImportStoryResult>>();
+-export function importStoryCharacter(opts:ImportStoryOptions):Promise<ImportStoryResult>{
+- const cast=opts.castId||storyBridgeCast(opts.scenarioId).find(c=>c.lead)?.id||'__lead__';
+- const key=JSON.stringify([opts.userId,opts.scenarioId,cast]);const pending=importFlights.get(key);if(pending)return pending;
+- const work=performStoryImport(opts).finally(()=>importFlights.delete(key));importFlights.set(key,work);return work;
++export async function importStoryCharacter(opts:ImportStoryOptions):Promise<ImportStoryResult>{
++  const {userId, scenarioId} = opts;
++  const mode = opts.sourceMode || (opts.castId ? 'solo' : roleplaySessionStore.getRecord(userId,scenarioId).mode);
++  if (opts.sourceRunId && opts.sourceRunId !== storyRunId(userId,scenarioId,mode)) {
++    throw new StoryBridgeError('STORY_RUN_CHANGED','剧情存档已切换，请重新打开后重试。');
++  }
++  const cast = storyBridgeCast(scenarioId, langOf(userId), opts.castId ? userId : undefined, mode);
++  const member = opts.castId ? resolveStoryFriend(cast, opts.castId) : cast.find(c => c.lead);
++  if (opts.castId && !member) throw new StoryBridgeError('CAST_NOT_FOUND','该剧情没有这个角色');
++  if (member && !member.lead && mode !== 'multi') throw new StoryBridgeError('CAST_NOT_FOUND','请从群像剧情选择配角');
++  // Resolve before coalescing so old and new clients share one canonical contact.
++  const key = JSON.stringify([userId, scenarioId, member?.id || '__lead__']);
++  const pending = importFlights.get(key);
++  if (pending) return pending;
++  const work = performStoryImport({...opts, castId: opts.castId ? member?.id : undefined}, mode, cast, member)
++    .finally(() => importFlights.delete(key));
++  importFlights.set(key, work);
++  return work;
+ }
+ function scopedDigest(brief:ScenarioBrief,messages:RoleplayMessage[],name:string):StoryDigest {
+  const known=messages.filter(m=>m.content);
+  const keyEvents=known.slice(-12).map(m=>({text:`${name}：${oneLine(m.content,Math.max(12,FACT_MAX-name.length-2))}`,date:typeof m.timestamp==='number'?new Date(m.timestamp).toISOString().slice(0,10):undefined}));
+  return {summary:known.length?keyEvents.slice(-3).map(e=>e.text).join('；').slice(0,600):`${name}暂无可确认的亲历片段，不推断其他角色的经历。`,keyEvents,openThreads:[],msgCount:messages.length,at:Date.now()};
+ }
+-async function performStoryImport(opts: ImportStoryOptions): Promise<ImportStoryResult> {
++async function performStoryImport(opts: ImportStoryOptions, mode: 'solo' | 'multi',
++  cast: ReturnType<typeof storyBridgeCast>, member: ReturnType<typeof resolveStoryFriend>): Promise<ImportStoryResult> {
+   const { userId, scenarioId } = opts;
+   let brief = resolveScenarioBrief(scenarioId, langOf(userId));
+   if (!brief) throw new StoryBridgeError('SCENARIO_NOT_FOUND', '剧本不存在或已删除');
+-  const mode=opts.sourceMode||(opts.castId?'solo':roleplaySessionStore.getRecord(userId,scenarioId).mode);
+-  if(opts.sourceRunId&&opts.sourceRunId!==storyRunId(userId,scenarioId,mode))throw new StoryBridgeError('STORY_RUN_CHANGED','剧情存档已切换，请重新打开后重试。');
+   if(opts.castId){brief=scopedBaseBrief(brief,userId,mode);if(!brief)throw new StoryBridgeError('SCENARIO_NOT_FOUND','剧本不可访问');}
+-  const cast=storyBridgeCast(scenarioId,langOf(userId),opts.castId?userId:undefined,mode);
+-  const member=opts.castId?cast.find(c=>c.id===opts.castId):cast.find(c=>c.lead);
+-  if(opts.castId&&!member)throw new StoryBridgeError('CAST_NOT_FOUND','该剧情没有这个角色');
+-  if(member&&!member.lead&&mode!=='multi')throw new StoryBridgeError('CAST_NOT_FOUND','请从群像剧情选择配角');
+   if(member)brief=castBrief(brief,member);
+   const existing=opts.castId?chatCharacterStore.findByStoryCast(userId,scenarioId,opts.castId,!!member?.lead):chatCharacterStore.findByScenario(userId,scenarioId);
+   if(opts.castId&&existing)return {character:existing,created:false,msgCount:existing.story?.syncedMsgCount||0,blockCount:storyArchiveStore.listBlocks(userId,existing.id).length,digestByModel:false};
+diff --git a/api/services/storyBridgeCast.ts b/api/services/storyBridgeCast.ts
+index 0c90b08..bbd5520 100644
+--- a/api/services/storyBridgeCast.ts
++++ b/api/services/storyBridgeCast.ts
+@@ -12,16 +12,40 @@ import {toZhTw} from './zhConvert.js';
+ /** Server-owned identities; a submitted display name can never select another character. */
+ export function storyBridgeCast(scenarioId:string,lang:'zh'|'en'='zh',owner?:string,mode:'solo'|'multi'='solo'):{id:string;name:string;lead?:boolean;avatar?:string;role?:string;desc?:string;aliases?:string[]}[]{
+  const official=getScenario(scenarioId);
+- if(official){const L=lang==='en'?official.en:official.zh;const cast=scenarioCast(scenarioId,lang);const list=cast.length?cast:[{id:'__lead__',name:L.ai.name,lead:true,avatar:official.avatar}];const personal=owner?roleplayPersonalizationStore.get(owner,scenarioId)?.content:undefined;if(personal){const lead={...list.find(c=>c.lead)!,name:personal.aiName};return personal.cast?[lead,...personal.cast]:list.map(c=>c.lead?lead:c);}return list;}
++ const personal = owner ? roleplayPersonalizationStore.getForRun(owner, scenarioId, mode)?.content : undefined;
++ if (official) {
++   const source = lang === 'en' ? official.en : official.zh;
++   const cast = scenarioCast(scenarioId, lang);
++   const list = cast.length ? cast : [{ id: '__lead__', name: source.ai.name, lead: true, avatar: official.avatar }];
++   const original = list.find(c => c.lead);
++   if (!personal || !original) return list;
++   const lead = { ...original, name: personal.aiName };
++   return personal.cast ? [lead, ...personal.cast] : list.map(c => c.lead ? lead : c);
++ }
+  const custom=owner?(customRoleplayStore.get(owner,scenarioId)||publishedStoryForRun(owner,scenarioId,mode)):customRoleplayStore.findById(scenarioId);
+  if(!custom)return [];
++ if (personal) return [{id:'__lead__',name:personal.aiName,lead:true,avatar:custom.avatar}, ...realSupportingCast(personal.cast,personal.aiName)];
+  const display=localizeSharedStory(custom,lang);
+  return [{id:'__lead__',name:display.aiName,lead:true,avatar:custom.avatar,aliases:[custom.aiName,...storyEnglishNameAliases(custom)]},...realSupportingCast(display.cast,display.aiName).map(m=>({...m,aliases:[custom.cast?.find(c=>c.id===m.id)?.name,...storyEnglishNameAliases(custom,m.id)].filter((n):n is string=>!!n)}))];
+ }
++
++/** Older private cards used __lead__ even when the official lead had its own ID.
++ * Never guess from a display name or assign a conflicting supporting ID to the lead. */
++export function resolveStoryFriend(cast: ReturnType<typeof storyBridgeCast>, requested: string) {
++ const matches = requested === '__lead__' ? cast.filter(c => c.lead) : cast.filter(c => c.id === requested);
++ if (matches.length !== 1) return undefined;
++ const member = matches[0];
++ if (cast.some(c => c !== member && (c.id === member.id || c.id === requested))) return undefined;
++ return member;
++}
++
+ export function scopedBaseBrief(base:ScenarioBrief,owner:string,mode:'solo'|'multi'):ScenarioBrief|null{
+- if(getScenario(base.scenarioId)){const p=roleplayPersonalizationStore.get(owner,base.scenarioId)?.content;return p?{...base,title:p.title,aiName:p.aiName,aiPersonality:p.aiPersona,background:p.background,openingScene:p.opening}:base;}
++ const p = roleplayPersonalizationStore.getForRun(owner, base.scenarioId, mode)?.content;
++ if(getScenario(base.scenarioId))return p?{...base,title:p.title,aiName:p.aiName,aiPersonality:p.aiPersona,background:p.background,openingScene:p.opening}:base;
+  const c=customRoleplayStore.get(owner,base.scenarioId)||publishedStoryForRun(owner,base.scenarioId,mode);
+- return c?{...base,title:c.title,aiName:c.aiName,aiPersonality:c.aiPersona,background:c.background,openingScene:c.opening,avatar:c.avatar||''}:null;
++ if (!c) return null;
++ const content = p || c;
++ return {...base,title:content.title,aiName:content.aiName,aiPersonality:content.aiPersona,background:content.background,openingScene:content.opening,avatar:c.avatar||''};
+ }
+ export function castBrief(brief:ScenarioBrief,member:ReturnType<typeof storyBridgeCast>[number]):ScenarioBrief {
+  if(member.lead)return brief;
+diff --git a/scripts/qa/checkChatHome.mjs b/scripts/qa/checkChatHome.mjs
+new file mode 100644
+index 0000000..ab51fe8
+--- /dev/null
++++ b/scripts/qa/checkChatHome.mjs
+@@ -0,0 +1,102 @@
++/** Run against a local frontend with Playwright. Every API response is a fixture. */
++import assert from 'node:assert/strict';
++import { markTestRun, assertMarked, newTestRunId } from './markTestRun.mjs';
++
++const { chromium } = await import(process.env.PLAYWRIGHT_ENTRY || 'playwright');
++const base = new URL(process.env.QA_BASE || 'http://127.0.0.1:5173').origin;
++const user = { userId: 'qa-chat-home', username: 'QA', email: 'qa@example.invalid' };
++const character = { id: 'xiaoyu', name: '小愈', isDefault: true, createdAt: 1, updatedAt: 1 };
++const group = { id: 'garden', name: 'QA Garden', memberIds: ['xiaoyu'], members: [character], messages: [], updatedAt: 1 };
++const fixtures = {
++  '/api/auth/me': { user },
++  '/api/preferences': { companionMode: 'friend', xiaoyuRelation: 'friend' },
++  '/api/payment/quota': { chatRemain: 50, chatLimit: 50, credits: 50, plan: 'free' },
++  '/api/analysis/chat/characters': [character],
++  '/api/analysis/chat/inbox': [{ characterId: 'xiaoyu', sessionId: 'qa-chat', title: 'QA', preview: 'QA', unread: 101, updatedAt: 1000, messageCount: 1 }],
++  '/api/analysis/chats': [],
++  '/api/analysis/chats/qa-chat': { sessionId: 'qa-chat', characterId: 'xiaoyu', title: 'QA', messages: [] },
++  '/api/shop/groups': [group],
++  '/api/shop/groups/garden': group,
++  '/api/shop/moments': { generated: 0, posts: [] },
++};
++
++async function check(browser, lang, homeLabel, width) {
++  const context = await browser.newContext({ locale: lang, viewport: { width, height: 800 }, serviceWorkers: 'block' });
++  const run = await markTestRun(context, newTestRunId('chat-home'));
++  await context.addInitScript(({ lang, user }) => {
++    for (const key of ['cure_guide_seen', 'cure_privacy_agreed', 'cure_home_coach_seen', 'cure_chat_list_coach_seen', 'cure_chat_coach_seen', 'cure_lang_reset_zhcn_v1']) localStorage.setItem(key, '1');
++    localStorage.setItem('cure_lang', lang);
++    localStorage.setItem('cure_app_user', JSON.stringify(user));
++    localStorage.setItem('cure_app_token', 'fixture-only');
++  }, { lang, user });
++  const errors = [];
++  await context.route('**/*', async route => {
++    const request = route.request();
++    const url = new URL(request.url());
++    if (url.origin !== base) return route.abort();
++    if (request.headers()['x-xiaoyu-test-run'] !== run) throw new Error('Unmarked request');
++    if (url.pathname.startsWith('/api/')) {
++      const data = fixtures[url.pathname];
++      if (/\/(send|generate|reply|feedback)$/.test(url.pathname)) errors.push(url.pathname);
++      return route.fulfill({ json: data ? { success: true, data } : { success: false, error: 'Isolated fixture' } });
++    }
++    return request.method() === 'GET' ? route.continue() : route.abort();
++  });
++  const page = await context.newPage();
++  page.setDefaultTimeout(15_000);
++  page.on('pageerror', error => errors.push(error.message));
++  const id = name => page.getByTestId(name);
++  const home = id('chat-inbox-nav-home');
++  const enter = page.locator('[data-journey-action="enter_chat"]');
++  const fromHall = page.locator('.play-together-chat');
++  async function goHome(section, keyboard = false) {
++    await home.waitFor();
++    assert.equal(await id('chat-inbox').getAttribute('data-section'), section);
++    assert.equal(await home.innerText(), homeLabel);
++    assert.equal(await id('chat-inbox-actions').locator('[aria-current="page"]').count(), 1);
++    assert.ok(await id('chat-inbox-actions').locator('button').evaluateAll(buttons => buttons.every(button => {
++      const { left, right, bottom, width, height } = button.getBoundingClientRect();
++      return left >= 0 && right <= innerWidth && bottom <= innerHeight + 1 &&
++        width >= 44 && height >= 44 && button.scrollWidth <= button.clientWidth + 1;
++    })));
++    if (keyboard) await home.press('Enter');
++    else await home.click();
++    await enter.waitFor();
++    assert.equal(new URL(page.url()).search, '?utm_source=qa');
++  }
++  try {
++    await page.goto(base + '/?open=chat&session=qa-chat&character=xiaoyu&notificationOpen=1&utm_source=qa', { waitUntil: 'domcontentloaded', timeout: 120_000 });
++    await assertMarked(page, run);
++    await id('chat-back-to-list').click({ timeout: 60_000 });
++    await id('chat-inbox-row-xiaoyu').waitFor();
++    await goHome('messages');
++    await enter.click();
++    await id('chat-inbox-row-xiaoyu').waitFor();
++    await id('chat-inbox-nav-contacts').click();
++    await id('chat-inbox-row-group-garden').click();
++    await page.getByRole('dialog', { name: group.name }).locator('header button').first().click();
++    await goHome('contacts', true);
++    await page.locator('[data-journey-action="enter_play"]').click();
++    await fromHall.click();
++    await id('chat-inbox-nav-contacts').click();
++    await id('chat-exit').click();
++    assert.equal(await id('chat-inbox').getAttribute('data-section'), 'messages');
++    await id('chat-exit').click();
++    await fromHall.click();
++    await id('chat-inbox-nav-moments').click();
++    await id('moments-feed-scroll').waitFor();
++    await goHome('moments');
++    assert.deepEqual(errors, []);
++    console.log(JSON.stringify({ run, lang, width, returns: 3 }));
++  } catch (error) {
++    console.error({ lang, width, errors, url: page.url(), text: (await page.locator('body').innerText()).slice(-400) });
++    throw error;
++  } finally { await context.close(); }
++}
++
++const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
++try {
++  for (const [lang, homeLabel, width] of [['zh-CN', '首页', 320], ['zh-TW', '首頁', 390], ['en', 'Home', 320]]) {
++    await check(browser, lang, homeLabel, width);
++  }
++} finally { await browser.close(); }
+diff --git a/src/components/ChatPage.tsx b/src/components/ChatPage.tsx
+index bb769f2..15b55c3 100644
+--- a/src/components/ChatPage.tsx
++++ b/src/components/ChatPage.tsx
+@@ -1,4 +1,5 @@
+ import { replaceHomeEntryParams } from '../lib/homeSurfaceUrl';
++import { addedLeadScenarioIds } from '../lib/storyFriends';
+ import LoadingIndicator from './ui/LoadingIndicator';
+ import CharacterPhotos from './CharacterPhotos';
+ import { useVisitorScope, useVisitorIssue } from '../hooks/useVisitorScope';
+@@ -73,7 +74,7 @@ import { stripChatMarkdown as stripMarkdown } from './chatMarkdown';
+  */
+
+ import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
+-import { ArrowLeft, ArrowDown, ArrowRight, Send, Loader2, Wand2, SlidersHorizontal, Share2, Plus, Trash2, X, Pencil, Check, ImagePlus, MapPin, Pin, CornerUpLeft, Copy, Mic, MicOff, ChevronDown, ChevronRight, Eye, Camera, Smile, Volume2, UserPlus, BookOpen, Brain, RefreshCw, MessageSquare, HelpCircle, UsersRound, Heart, Gift, Search, Gamepad2 } from 'lucide-react';
++import { ArrowLeft, ArrowDown, ArrowRight, Send, Loader2, Wand2, SlidersHorizontal, Share2, Plus, Trash2, X, Pencil, Check, ImagePlus, MapPin, Pin, CornerUpLeft, Copy, Mic, MicOff, ChevronDown, ChevronRight, Eye, Camera, Smile, Volume2, UserPlus, BookOpen, Brain, RefreshCw, MessageSquare, HelpCircle, UsersRound, Heart, Gift, Search, Gamepad2, House } from 'lucide-react';
+ import { SkinFeedbackIcon } from './SkinIcon';
+ import { useAppStore } from '../store/useAppStore';
+ import { refreshQuota } from '../lib/quotaStore';
+@@ -143,7 +144,7 @@ interface ChatPageProps {
+   onOpenPlay?: (returnFocus?: HTMLButtonElement | null) => void;
+   onOpenTableGame?: (game: TableGameKind, seedCharacterIds?: string[], returnFocus?: HTMLButtonElement | null, onDiscuss?: (draft: string) => void, canDiscuss?: boolean) => void;
+   tableRoomOpen?: boolean;
+-  onBack: () => void;
++  onGoHome: () => void;
+   onOpenCommunity?: () => void;
+   onGoStructure: () => void;
+   onNeedPay: () => void;
+@@ -377,7 +378,7 @@ const CHAT_OPEN_TIMEOUT_MS = 15000;
+  */
+ const CHAT_OPEN_FETCH_OPTS = { timeoutMs: CHAT_OPEN_TIMEOUT_MS, retries: 0 };
+
+-export default function ChatPage({ children, initialNotificationSessionId, initialNotificationCharacterId, initialGame, onOpenPlay, onOpenTableGame, tableRoomOpen = false, onNeedPay, onOpenMembership, onMemoryUpgrade, onNeedLogin, onGoRoleplay }: ChatPageProps) {
++export default function ChatPage({ children, initialNotificationSessionId, initialNotificationCharacterId, initialGame, onGoHome, onOpenPlay, onOpenTableGame, tableRoomOpen = false, onNeedPay, onOpenMembership, onMemoryUpgrade, onNeedLogin, onGoRoleplay }: ChatPageProps) {
+   const personCard = useChatPersonCard(onNeedLogin);
+   const momentsUnread = useMomentsUnreadStatus();
+   const { meta } = useSkin(); // 当前皮肤：AI 陪伴头像随皮肤切换
+@@ -2763,10 +2764,10 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   });
+   const directoryContacts = [...visibleContacts].sort((a, b) => a.kind !== b.kind ? (a.kind === 'group' ? -1 : 1) : (a.kind === 'group' ? a.group.name : displayNameForCharacter(a.character)).localeCompare(b.kind === 'group' ? b.group.name : displayNameForCharacter(b.character), getLang()));
+   const inboxNavCopy = getLang() === 'en'
+-    ? { messages: 'Chats', contacts: 'Contacts', moments: 'Moments', search: 'Search', directory: 'AI friends', create: 'Connect' }
++    ? { messages: 'Chats', contacts: 'Contacts', moments: 'Moments', home: 'Home', search: 'Search', directory: 'AI friends', create: 'Connect' }
+     : getLang() === 'zh-TW'
+-      ? { messages: '消息', contacts: '通訊錄', moments: '朋友圈', search: '搜尋', directory: 'AI 好友', create: '建立聯繫' }
+-      : { messages: '消息', contacts: '通讯录', moments: '朋友圈', search: '搜索', directory: 'AI 好友', create: '建立联系' };
++      ? { messages: '消息', contacts: '通訊錄', moments: '朋友圈', home: '首頁', search: '搜尋', directory: 'AI 好友', create: '建立聯繫' }
++      : { messages: '消息', contacts: '通讯录', moments: '朋友圈', home: '首页', search: '搜索', directory: 'AI 好友', create: '建立联系' };
+   const contactCopy = getLang() === 'en'
+     ? { search: 'Search chats or group members', groups: 'Groups', members: 'members', noMatches: 'No matching chats' }
+     : getLang() === 'zh-TW'
+@@ -2906,7 +2907,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+         <Suspense fallback={<LazyDialogLoading onClose={() => setRoleplayPickerOpen(false)} />}>
+           <RoleplayCharacterPicker
+             open
+-            addedScenarioIds={characters.filter(c => c.origin === 'story' && c.story?.scenarioId).map(c => c.story!.scenarioId)}
++            addedScenarioIds={addedLeadScenarioIds(characters)}
+             onClose={() => setRoleplayPickerOpen(false)}
+             onAdded={(character) => {
+               setRoleplayPickerOpen(false);
+@@ -3065,7 +3066,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+       {/*
+         消息列表 = 聊一聊的**第一层首页**（2026-09-20 用户口径「要做成首页」）：
+         整屏白底、无遮罩、无关闭按钮，进来先看到"谁给我发了消息"，点一行才进对话。
+-        退出的方式是它自己的 ←（= 离开聊一聊回 App 主界面），与对话窗口里那支 ←（回列表）分工不同。
++        左上角箭头逐层返回；底栏「首页」从任一列表直接回小愈首页。
+       */}
+       {(listOpen || momentsVisited) && (
+         /* ⚠️ 层级约定（2026-11-05）：本页是 z-[75] 的整页壳，任何「打开时盖在本页之上」的根级弹窗
+@@ -3225,7 +3226,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+             {momentsVisited && !!getStoredUser() && <ChatMoments embedded open={listOpen && inboxSection === 'moments' && !groupOverlay} onClose={() => selectInboxSection('messages', true)} />}
+             {inboxSection === 'moments' && !getStoredUser() && <ChatMomentsGuest onLogin={() => onNeedLogin?.()} onBack={() => selectInboxSection('messages', true)} />}
+             <footer className="chat-inbox-footer shrink-0 border-t border-clay-border/60 pb-[env(safe-area-inset-bottom)]" data-testid="chat-inbox-actions">
+-              <nav className="grid grid-cols-3" aria-label={t('chatInboxTitle')}>
++              <nav className="grid grid-cols-4" aria-label={t('chatInboxTitle')}>
+                 {(['messages', 'contacts', 'moments'] as const).map(section => {
+                   const Icon = section === 'messages' ? MessageSquare : section === 'contacts' ? UsersRound : Camera;
+                   const unreadCount = section === 'messages' ? inbox.reduce((sum, row) => sum + (row.unread || 0), 0) : 0;
+@@ -3234,6 +3235,10 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                     <span>{inboxNavCopy[section]}</span>
+                   </button>;
+                 })}
++                <button type="button" data-testid="chat-inbox-nav-home" onClick={onGoHome} className="chat-inbox-nav-button">
++                  <span><House className="h-6 w-6" aria-hidden="true" /></span>
++                  <span>{inboxNavCopy.home}</span>
++                </button>
+               </nav>
+               <p id="chat-inbox-hint" className="sr-only">{t('chatInboxHint')}</p>
+             </footer>
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index bbc4842..5eed909 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -72,6 +72,7 @@ import { archiveSaveReasonKey } from '../lib/archiveSaveNotice';
+ import type { SyncSnapshot } from '../lib/conversationSync';
+ import { RoleplayDailyChatEntry, RoleplayDailyChatDialog } from './RoleplayDailyChat';
+ import {dailyFriendCopy} from '../i18n/roleplayDailyChatCopy';
++import { storyFriendRoster } from '../lib/storyFriends';
+ const RoleplayRewriteForm = lazyPanel(() => import('./RoleplayRewriteForm'));
+ import { storyMemoryCopy } from '../i18n/storyMemoryManager';
+ import { requestAppBack } from '../lib/browserBack';
+@@ -111,7 +112,7 @@ const StoryMemoryManager = lazy(() => import('./StoryMemoryManager'));
+ const warmMemoryModule = () => prefetchPageModule(() => import('./StoryMemoryManager'));
+ import { createPortal } from 'react-dom';
+ import { bottomAnchorPx } from '../lib/viewportAnchor';
+-import { GitBranch, FolderOpen, ArrowLeft, ArrowDown, ArrowUpRight, Send, Square, Sparkles, RotateCcw, RefreshCw, ChevronDown, ChevronLeft, ChevronRight, User, Users, UsersRound, Heart, ScrollText, BookOpen, AlertTriangle, Coins, Gift, Info, HelpCircle, Pencil, Trash2, Search, X, Check, Share2, Star, ExternalLink, SlidersHorizontal, Music, Volume2, MoreHorizontal, Palette, Image as ImageIcon, ListTree, Lock, Megaphone } from 'lucide-react';
++import { GitBranch, FolderOpen, ArrowLeft, ArrowDown, ArrowUpRight, House, Send, Square, Sparkles, RotateCcw, RefreshCw, ChevronDown, ChevronLeft, ChevronRight, User, Users, UsersRound, Heart, ScrollText, BookOpen, AlertTriangle, Coins, Gift, Info, HelpCircle, Pencil, Trash2, Search, X, Check, Share2, Star, ExternalLink, SlidersHorizontal, Music, Volume2, MoreHorizontal, Palette, Image as ImageIcon, ListTree, Lock, Megaphone } from 'lucide-react';
+ import { refreshQuota } from '../lib/quotaStore';
+ import { useLiveQuota } from '../hooks/useLiveQuota';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+@@ -760,6 +761,7 @@ function scriptStoryGuide(s: RoleplayScenarioInfo | null | undefined): string {
+
+ interface RoleplayPageProps {
+   onBack: () => void;
++  onHome?: () => void;
+   onOpenCommunity?: () => void;
+   onOpenPlay?: (activity?: 'life' | 'werewolf') => void;
+   onNeedLogin: () => void;
+@@ -1139,7 +1141,7 @@ async function saveSession(id: string, mode: RoleplayMode, msgs: RoleplayMessage
+  * 这就是双模式的直接体现，把多角色线重开，不该顺手抹掉用户的单角色线。
+  */
+
+-export default function RoleplayPage({ onBack, onOpenCommunity, onOpenPlay, onNeedLogin, authUser, onOpenMembership, onMemoryUpgrade, onNeedPay, onBuyCredits, initialScenarioId, initialScenarioDetail, initialWenyouGame, initialCreate, initialPublication, initialCreateIdea, initialPrefOpen, initialAdultIntent, onGoChat, onOpenChat, onRenamed }: RoleplayPageProps) {
++export default function RoleplayPage({ onBack, onHome, onOpenCommunity, onOpenPlay, onNeedLogin, authUser, onOpenMembership, onMemoryUpgrade, onNeedPay, onBuyCredits, initialScenarioId, initialScenarioDetail, initialWenyouGame, initialCreate, initialPublication, initialCreateIdea, initialPrefOpen, initialAdultIntent, onGoChat, onOpenChat, onRenamed }: RoleplayPageProps) {
+   const [stage, setStage] = useState<RpStage>(() => {
+     if (initialWenyouGame) return 'wenyou'; // 深链直达文游续玩
+     /**
+@@ -1256,7 +1258,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+    * 两条线**各有独立存档与偏好**；详情页的模式开关决定进哪条，并记住用户上次的选择。
+    */
+   const [rpMode, setRpMode] = useState<RoleplayMode>(DEFAULT_ROLEPLAY_MODE);
+-  const [selectedBase, setSelected] = useState<RoleplayScenarioInfo | null>(null);
++  const [selectedBase, setSelected] = useState<PlayableStoryCard | null>(null);
+   const [runDefinition, setRunDefinition] = useState<{ base: RoleplayScenarioInfo; scope: string; definition: RoleplayPersonalizationContent } | null>(null);
+   const nameScope = selectedBase && JSON.stringify([rpMirrorIdentity(), selectedBase.id, rpMode, getStoryRun(selectedBase.id, rpMode)]);
+   const selected = useMemo(() => selectedBase && runDefinition?.base === selectedBase && runDefinition.scope === nameScope
+@@ -5680,8 +5682,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     setToChatCastId('');
+     setToChatOpen(true);
+   };
+-  const dailyRoster=(selected?.cast?.length?selected.cast:[{id:'__lead__',name:selected?.ai.name||'',lead:true}]).filter(c=>rpMode==='multi'||c.lead);
+-  const dailyCast=dailyRoster.map(c=>({...c,name:c.lead?(aiName.trim()||c.name):c.name,friendId:toChatFriends.find(f=>!!f.story&&f.story.scenarioId===selected?.id&&(f.story.castId===c.id||(c.lead&&!f.story.castId)))?.id}));
++  const dailyCast = selected ? storyFriendRoster(selected, selected[originalStoryCard], rpMode, aiName, toChatFriends) : [];
+   const dailySelected=dailyCast.find(c=>c.id===toChatCastId)||dailyCast.find(c=>c.lead)||dailyCast[0]||{id:'__lead__',name:aiName.trim()||selected?.ai.name||'',lead:true,friendId:undefined};
+   const dailyChatDialog = toChatOpen && selected && (
+     <RoleplayDailyChatDialog name={dailySelected.name} cast={dailyCast} selectedId={dailySelected.id} onSelect={setToChatCastId} existing={!!dailySelected.friendId} checking={toChatChecking} busy={toChatBusy} error={toChatErr}
+@@ -7601,6 +7602,21 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+             <button onClick={rpGoUp} aria-label={t('roleplayBack')} title={t('roleplayBack')} className="flex items-center text-sm text-gray-700 hover:text-primary-text p-2 -ml-2 min-h-[44px] min-w-[48px]">
+               <ArrowLeft className="w-5 h-5" />
+             </button>
++            {onHome && (
++              <button
++                type="button"
++                data-testid="rp-detail-home"
++                onClick={() => {
++                  if (restartingRef.current) return;
++                  rpEnterGenRef.current++;
++                  onHome();
++                }}
++                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-1 text-sm font-semibold text-primary-text hover:bg-primary-lighter focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
++              >
++                <House aria-hidden="true" className="hidden h-4 w-4 min-[360px]:block" />
++                {getLang() === 'en' ? 'Home' : getLang() === 'zh-TW' ? '首頁' : '首页'}
++              </button>
++            )}
+             <p className="min-w-0 flex-1 truncate px-2 text-center text-base font-semibold text-gray-800" title={s.title}>{s.title}</p>
+             <div className="flex items-center">
+               <CharacterVoiceButton scenarioId={s.id} mode={rpMode} onNeedLogin={onNeedLogin} />
+diff --git a/src/components/ShopGiftFlow.tsx b/src/components/ShopGiftFlow.tsx
+index 7e460cf..315e64f 100644
+--- a/src/components/ShopGiftFlow.tsx
++++ b/src/components/ShopGiftFlow.tsx
+@@ -20,6 +20,7 @@ import {
+   SHOP_SETTLED_FAILURES,
+ } from "../services/api";
+ import { browserUuid } from "../lib/browserUuid";
++import { addedLeadScenarioIds } from "../lib/storyFriends";
+ const RoleplayCharacterPicker = lazy(() => import("./RoleplayCharacterPicker"));
+
+ function CharacterPickerLoading({ onClose }: { onClose: () => void }) {
+@@ -505,7 +506,7 @@ export default function ShopGiftFlow({
+       <RoleplayCharacterPicker
+         open
+         selectExisting
+-        addedScenarioIds={availableCharacters.filter(c => c.origin === "story" && c.story?.scenarioId).map(c => c.story!.scenarioId)}
++        addedScenarioIds={addedLeadScenarioIds(availableCharacters)}
+         onClose={() => setAddingCharacter(false)}
+         onAdded={entry => {
+           if (getStoredUser()?.userId !== owner.current) return;
+diff --git a/src/lib/storyFriends.ts b/src/lib/storyFriends.ts
+new file mode 100644
+index 0000000..d9a03b4
+--- /dev/null
++++ b/src/lib/storyFriends.ts
+@@ -0,0 +1,34 @@
++type FriendSource = { scenarioId: string; castId?: string; castLead?: boolean };
++type CastMember = { id: string; name: string; lead?: boolean; role?: string; avatar?: string };
++
++/** Cards and pre-ensemble imports have no cast ID and represent the lead. */
++export function isStoryLead(source: FriendSource): boolean {
++  return !source.castId || source.castLead === true;
++}
++
++export function addedLeadScenarioIds(characters: readonly { origin?: string; story?: FriendSource }[]): string[] {
++  return characters.flatMap(c => c.origin === 'story' && c.story && isStoryLead(c.story) ? [c.story.scenarioId] : []);
++}
++
++/** Private editions can rename the lead or remove the entire supporting cast.
++ * The original card still owns the lead ID used for imports and existing contacts. */
++export function storyFriendRoster(
++  card: { id: string; ai: { name: string }; cast?: readonly CastMember[] },
++  original: { cast?: readonly CastMember[] } | undefined,
++  mode: 'solo' | 'multi',
++  leadName: string,
++  friends: readonly { id: string; story?: FriendSource }[],
++) {
++  const cast = card.cast || [];
++  const lead = cast.find(c => c.lead);
++  const leadId = original?.cast?.find(c => c.lead)?.id || lead?.id || '__lead__';
++  const members: CastMember[] = [
++    { ...lead, id: leadId, lead: true, name: leadName.trim() || lead?.name || card.ai.name },
++    ...(mode === 'multi' ? cast.filter(c => !c.lead) : []),
++  ];
++  return members.map(member => ({
++    ...member,
++    friendId: friends.find(({ story }) => story?.scenarioId === card.id &&
++      (member.lead ? isStoryLead(story) : !isStoryLead(story) && story.castId === member.id))?.id,
++  }));
++}
+diff --git a/src/pages/Home.tsx b/src/pages/Home.tsx
+index 822172e..6663c15 100644
+--- a/src/pages/Home.tsx
++++ b/src/pages/Home.tsx
+@@ -905,15 +905,17 @@ export default function Home() {
+     window.scrollTo(0, 0);
+   };
+
+-  const handleBackToHome = useCallback(() => {
++  const leaveApp = useCallback((destination: 'home' | 'lobby') => {
+     setShowApp(false);
+-    if (chatFromPlay) {
+-      setChatFromPlay(false);
+-      setChatGameIntent(undefined);
+-      setPlayView('lobby');
+-    }
++    setChatFromPlay(false);
++    setChatGameIntent(undefined);
++    setPlayView(destination === 'lobby' ? 'lobby' : null);
++    // A consumed notification should not reopen its conversation on the next ordinary visit.
++    setNotificationChatSession(null);
++    setNotificationChatCharacter(null);
+     window.scrollTo(0, 0);
+-  }, [chatFromPlay]);
++  }, []);
++  const handleBackToHome = useCallback(() => leaveApp(chatFromPlay ? 'lobby' : 'home'), [chatFromPlay, leaveApp]);
+
+   // 理一理流程步骤：支持回看任意已到达的步骤
+   const handleBackStep = () => {
+@@ -2058,7 +2060,7 @@ export default function Home() {
+   if (roleplayOpen) {
+     return (
+       <>
+-        <Suspense fallback={<PageLoading onBack={closeRoleplay} title={t('rpModuleTitle')} message={t('rpLibraryLoading')} />}><RoleplayPage key={JSON.stringify([notificationOpenRevision,roleplayAuthBoundary.current.revision])} onBack={closeRoleplay} onOpenPlay={openPlay} onOpenCommunity={() => { closeRoleplay(); setCommunityOpen(true); }} onNeedLogin={() => openAuth('register')} onNeedPay={handleQuotaExhausted} onBuyCredits={() => { setPayCreditPack(undefined); setPayFocus('credit'); setPayOpen(true); }} authUser={authUser} onOpenMembership={(plan,family,storyUsed)=>openMembership(plan,family,'monthly',storyUsed)} onMemoryUpgrade={(plan,benefit)=>openMembership(plan,'features','monthly',benefit??'memory')} onRenamed={(u) => setAuthUser(u)} initialScenarioId={initialRoleplayScenario ?? undefined} initialScenarioDetail={initialRoleplayDetail} initialWenyouGame={initialWenyouGame ?? undefined} initialCreate={initialRoleplayCreate} initialPublication={initialRoleplayPublication} initialCreateIdea={initialRoleplayIdea} initialPrefOpen={initialRoleplayPref} initialAdultIntent={initialRoleplayAdult} onGoChat={goChatWithBridgeSeed} onOpenChat={openChatAfterImport} /><EntranceTransition kind="story" /></Suspense>
++        <Suspense fallback={<PageLoading onBack={closeRoleplay} title={t('rpModuleTitle')} message={t('rpLibraryLoading')} />}><RoleplayPage key={JSON.stringify([notificationOpenRevision,roleplayAuthBoundary.current.revision])} onBack={closeRoleplay} onHome={() => { closeRoleplay(); leaveApp('home'); }} onOpenPlay={openPlay} onOpenCommunity={() => { closeRoleplay(); setCommunityOpen(true); }} onNeedLogin={() => openAuth('register')} onNeedPay={handleQuotaExhausted} onBuyCredits={() => { setPayCreditPack(undefined); setPayFocus('credit'); setPayOpen(true); }} authUser={authUser} onOpenMembership={(plan,family,storyUsed)=>openMembership(plan,family,'monthly',storyUsed)} onMemoryUpgrade={(plan,benefit)=>openMembership(plan,'features','monthly',benefit??'memory')} onRenamed={(u) => setAuthUser(u)} initialScenarioId={initialRoleplayScenario ?? undefined} initialScenarioDetail={initialRoleplayDetail} initialWenyouGame={initialWenyouGame ?? undefined} initialCreate={initialRoleplayCreate} initialPublication={initialRoleplayPublication} initialCreateIdea={initialRoleplayIdea} initialPrefOpen={initialRoleplayPref} initialAdultIntent={initialRoleplayAdult} onGoChat={goChatWithBridgeSeed} onOpenChat={openChatAfterImport} /><EntranceTransition kind="story" /></Suspense>
+         {modals}
+       </>
+     );
+@@ -2072,7 +2074,7 @@ export default function Home() {
+         <>
+           <div className="bg-brand" hidden={!!playView || !!tableRoomIntent}>
+             <Suspense fallback={<PageLoading onBack={handleBackToHome} />}>
+-              <ChatPage key={notificationOpenRevision} initialGame={chatGameIntent} tableRoomOpen={!!tableRoomIntent} onOpenTableGame={openTableRoom} onOpenPlay={trigger => { chatPlayReturnFocus.current = trigger || null; setChatGameIntent(undefined); setPlayView('lobby'); }} initialNotificationSessionId={notificationChatSession ?? undefined} initialNotificationCharacterId={notificationChatCharacter ?? undefined} onBack={handleBackToHome} onOpenCommunity={() => { setShowApp(false); setCommunityOpen(true); }} onGoStructure={handleGoStructure} onGoRoleplay={(stage, scenarioId, opts) => openRoleplay({ create: stage === 'custom', scenarioId, pref: opts?.pref, adult: opts?.adult, idea: opts?.idea })} onNeedPay={handleQuotaExhausted} onOpenMembership={(plan,family,context)=>openMembership(plan,family,'monthly',context)} onMemoryUpgrade={(plan,benefit)=>openMembership(plan,'features','monthly',benefit??'memory')} onNeedLogin={() => openAuth('register')}>
++              <ChatPage key={notificationOpenRevision} initialGame={chatGameIntent} tableRoomOpen={!!tableRoomIntent} onOpenTableGame={openTableRoom} onOpenPlay={trigger => { chatPlayReturnFocus.current = trigger || null; setChatGameIntent(undefined); setPlayView('lobby'); }} initialNotificationSessionId={notificationChatSession ?? undefined} initialNotificationCharacterId={notificationChatCharacter ?? undefined} onGoHome={() => leaveApp('home')} onOpenCommunity={() => { setShowApp(false); setCommunityOpen(true); }} onGoStructure={handleGoStructure} onGoRoleplay={(stage, scenarioId, opts) => openRoleplay({ create: stage === 'custom', scenarioId, pref: opts?.pref, adult: opts?.adult, idea: opts?.idea })} onNeedPay={handleQuotaExhausted} onOpenMembership={(plan,family,context)=>openMembership(plan,family,'monthly',context)} onMemoryUpgrade={(plan,benefit)=>openMembership(plan,'features','monthly',benefit??'memory')} onNeedLogin={() => openAuth('register')}>
+                 {renewalBanner}
+               </ChatPage>
+               <EntranceTransition kind="chat" />
+diff --git a/test/integration/storyFriendImport.test.ts b/test/integration/storyFriendImport.test.ts
+new file mode 100644
+index 0000000..e4d0338
+--- /dev/null
++++ b/test/integration/storyFriendImport.test.ts
+@@ -0,0 +1,187 @@
++import { after, test } from 'node:test';
++import assert from 'node:assert/strict';
++import { randomUUID } from 'node:crypto';
++import { once } from 'node:events';
++import express from 'express';
++import type { ChatCharacter } from '../../api/services/chatCharacter.js';
++import { setupTempCwd } from '../unit/setup.js';
++
++setupTempCwd();
++Object.assign(process.env, {
++  NODE_ENV: 'test', PERSISTENCE_PROVIDER: 'sqlite',
++  STORY_BRIDGE_NO_LLM: '1', EMBEDDING_LOCAL_ONLY: '1',
++});
++const { default: analysis } = await import('../../api/routes/analysis.js');
++const { accountStore } = await import('../../api/services/accounts.js');
++const { chatCharacterStore } = await import('../../api/services/chatCharacter.js');
++const { roleplayPersonalizationStore } = await import('../../api/services/roleplayPersonalization.js');
++const { roleplaySessionStore } = await import('../../api/services/roleplaySessions.js');
++const { LEGACY_RUN, roleplayRunStore } = await import('../../api/services/roleplayRuns.js');
++
++const app = express();
++app.use(express.json());
++app.use('/api/analysis', analysis);
++const server = app.listen(0, '127.0.0.1');
++await once(server, 'listening');
++after(() => { server.closeAllConnections(); server.close(); });
++const address = server.address();
++assert.ok(address && typeof address !== 'string');
++const endpoint = 'http://127.0.0.1:' + address.port + '/api/analysis/chat/characters/';
++const runMarker = 'story-friend-' + randomUUID();
++const scenarioId = 'xiaoyan-qianqian';
++const definition = {
++  title: '银杏落在庭前', aiName: '萧晏', aiPersona: '私人设定里他喜欢收藏银杏叶。',
++  background: '庭中有一棵银杏树。', opening: '风吹过树梢。', cast: [],
++};
++
++function fixture() {
++  const { userId } = accountStore.register({ email: randomUUID() + '@example.test', password: 'FixturePass123' }).user!;
++  const headers = {
++    Authorization: 'Bearer ' + accountStore.createToken(userId),
++    'Content-Type': 'application/json', 'X-Xiaoyu-Test-Run': runMarker,
++  };
++  const post = async (action: 'import-story' | 'from-roleplay', payload: object) => {
++    const response = await fetch(endpoint + action, {
++      method: 'POST', headers, body: JSON.stringify({ scenarioId, ...payload }),
++    });
++    const body = await response.json() as {
++      code?: string; data?: { created: boolean; character: ChatCharacter; digestByModel?: boolean };
++    };
++    return { status: response.status, ...body };
++  };
++  const request = (castId: string, sourceMode: 'solo' | 'multi', sourceRunId = LEGACY_RUN) =>
++    post('import-story', { castId, sourceMode, sourceRunId });
++  const addCard = () => post('from-roleplay', {});
++  const friends = () => chatCharacterStore.listForUser(userId).filter(c => c.story?.scenarioId === scenarioId);
++  return { userId, request, addCard, friends };
++}
++
++test('personalized Xiao Yan accepts the legacy lead selector and reuses the canonical friend', async () => {
++  const { userId, request, friends } = fixture();
++  roleplayPersonalizationStore.set(userId, scenarioId, definition);
++  roleplaySessionStore.save(userId, scenarioId, [
++    { role: 'user', content: '这片叶子送给你。' }, { role: 'assistant', content: '我夹在书里。' },
++  ], '', definition.title, 'solo');
++
++  const first = await request('__lead__', 'solo');
++  assert.equal(first.status, 200, first.code);
++  assert.ok(first.data?.created);
++  const friend = first.data.character;
++  assert.equal(first.data.digestByModel, false);
++  assert.equal(friend.story?.castId, 'xiaoyan');
++  assert.equal(friend.story.castLead, true);
++  assert.match(friend.identity, /收藏银杏叶/);
++
++  const again = await request('xiaoyan', 'solo');
++  assert.equal(again.status, 200, again.code);
++  assert.equal(again.data?.created, false);
++  assert.equal(again.data.character.id, friend.id);
++  assert.equal(friends().length, 1);
++});
++
++test('a supporting friend does not occupy the original Xiao Yan contact card', async () => {
++  const { userId, request, addCard, friends } = fixture();
++  roleplaySessionStore.save(userId, scenarioId, [
++    { role: 'user', content: '你好。' }, { role: 'assistant', content: '【柳太后】请坐。' },
++  ], '', '庭院', 'multi');
++  const support = await request('liutaihou', 'multi');
++  assert.equal(support.status, 200, support.code);
++  assert.ok(support.data?.created);
++  const card = await addCard();
++  assert.equal(card.status, 200, card.code);
++  assert.ok(card.data?.created);
++  assert.equal(card.data.character.story?.card, true);
++  assert.equal(card.data.character.story.aiName, '萧晏');
++  assert.notEqual(card.data.character.id, support.data.character.id);
++  const repeat = await request('xiaoyan', 'multi');
++  assert.equal(repeat.data?.character.id, card.data.character.id);
++  assert.equal(repeat.data.created, false);
++  assert.equal(friends().length, 2);
++});
++
++test('an invalid cast or a supporting role in solo mode never resolves as the lead', async () => {
++  const { userId, request, friends } = fixture();
++  const cast = [{ id: 'private-guide', name: '沈知', role: '向导', desc: '喜欢听风。' }];
++  roleplayPersonalizationStore.set(userId, scenarioId, { ...definition, cast });
++  for (const mode of ['solo', 'multi'] as const) {
++    roleplaySessionStore.save(userId, scenarioId, [
++      { role: 'user', content: '你好。' }, { role: 'assistant', content: '【萧晏】好久不见。' },
++    ], '', definition.title, mode);
++    const invalid = await request(mode === 'solo' ? 'private-guide' : 'nonexistent', mode);
++    assert.equal(invalid.status, 400);
++    assert.equal(invalid.code, 'CAST_NOT_FOUND');
++  }
++  assert.equal(friends().length, 0);
++});
++
++test('a supporting ID colliding with either lead identifier cannot expose another character’s memories', async () => {
++  const { userId, request, friends } = fixture();
++  roleplaySessionStore.save(userId, scenarioId, [
++    { role: 'user', content: '庭中有人吗？' },
++    { role: 'assistant', content: '【沈知】GUIDE_ONLY\n\n【萧晏】LEAD_ONLY' },
++  ], '', definition.title, 'multi');
++  for (const collision of ['__lead__', 'xiaoyan']) {
++    roleplayPersonalizationStore.set(userId, scenarioId, {
++      ...definition, cast: [{ id: collision, name: '沈知', role: '向导', desc: '熟悉驿站。' }],
++    });
++    for (const selector of new Set([collision, '__lead__'])) {
++      const result = await request(selector, 'multi');
++      assert.equal(result.status, 400);
++      assert.equal(result.code, 'CAST_NOT_FOUND');
++      assert.equal(friends().length, 0);
++    }
++  }
++});
++
++test('the active ensemble save supplies the roster and each friend only receives their own lines', async () => {
++  const { userId, request, friends } = fixture();
++  roleplayPersonalizationStore.set(userId, scenarioId, definition);
++  roleplaySessionStore.save(userId, scenarioId, [
++    { role: 'user', content: '原存档。' }, { role: 'assistant', content: '【萧晏】ORIGINAL_ONLY' },
++  ], '', definition.title, 'multi');
++  const run = roleplayRunStore.change(userId, scenarioId, 'multi', 'new');
++  roleplayRunStore.bindDefinition(userId, scenarioId, 'multi', {
++    ...definition, aiPersona: '只在这条路线里收集画卷。',
++    cast: [{ id: 'run-guide', name: '沈知', role: '向导', desc: '熟悉驿站。' }],
++  });
++  roleplaySessionStore.save(userId, scenarioId, [
++    { role: 'user', content: 'PLAYER_ONLY' },
++    { role: 'assistant', content: '【沈知】GUIDE_ONLY\n\n【萧晏】LEAD_ONLY' },
++  ], '', definition.title, 'multi');
++
++  const stale = await request('xiaoyan', 'multi', LEGACY_RUN);
++  assert.equal(stale.code, 'STORY_RUN_CHANGED');
++  assert.equal(friends().length, 0);
++  const guide = await request('run-guide', 'multi', run);
++  assert.equal(guide.status, 200, guide.code);
++  assert.ok(guide.data?.created);
++  assert.equal(guide.data.character.story?.castId, 'run-guide');
++  assert.equal(guide.data.character.story.sourceRunId, run);
++  assert.match(guide.data.character.identity, /熟悉驿站/);
++  assert.match(JSON.stringify(guide.data.character.story.digest), /GUIDE_ONLY/);
++  assert.doesNotMatch(JSON.stringify(guide.data.character), /LEAD_ONLY|PLAYER_ONLY|ORIGINAL_ONLY/);
++
++  const lead = await request('xiaoyan', 'multi', run);
++  assert.equal(lead.status, 200, lead.code);
++  assert.ok(lead.data?.created);
++  assert.notEqual(lead.data.character.id, guide.data.character.id);
++  assert.equal(lead.data.character.story?.sourceRunId, run);
++  assert.match(lead.data.character.identity, /收集画卷/);
++  assert.match(JSON.stringify(lead.data.character.story.digest), /LEAD_ONLY/);
++  assert.doesNotMatch(JSON.stringify(lead.data.character), /GUIDE_ONLY|PLAYER_ONLY|ORIGINAL_ONLY|收藏银杏叶/);
++  const again = await request('__lead__', 'multi', run);
++  assert.equal(again.status, 200, again.code);
++  assert.equal(again.data?.character.id, lead.data.character.id);
++  assert.equal(again.data.created, false);
++  assert.equal(friends().length, 2);
++});
++
++test('the legacy lead selector still rechecks unsafe private content before creating a friend', async () => {
++  const { userId, request, friends } = fixture();
++  // Simulate a record retained from before the current safety checks.
++  roleplayPersonalizationStore.set(userId, scenarioId, { ...definition, aiPersona: '我想自杀' });
++  const result = await request('__lead__', 'solo');
++  assert.equal(result.status, 400);
++  assert.equal(result.code, 'CONTENT_REJECTED');
++  assert.equal(friends().length, 0);
++});
+diff --git a/test/unit/storyFriends.test.ts b/test/unit/storyFriends.test.ts
+new file mode 100644
+index 0000000..03fb2d3
+--- /dev/null
++++ b/test/unit/storyFriends.test.ts
+@@ -0,0 +1,52 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { addedLeadScenarioIds, storyFriendRoster } from '../../src/lib/storyFriends.js';
++import { setupTempCwd } from './setup.js';
++
++setupTempCwd();
++const { SCENARIOS, scenarioCast } = await import('../../api/services/roleplay.js');
++const { resolveStoryFriend, storyBridgeCast } = await import('../../api/services/storyBridgeCast.js');
++
++test('personalized leads and old selectors agree with the server across the official library', () => {
++  for (const scenario of SCENARIOS) {
++    const id = scenario.id;
++    const server = storyBridgeCast(id);
++    const lead = server.find(member => member.lead);
++    assert.ok(lead, id);
++    assert.equal(resolveStoryFriend(server, '__lead__'), lead, id);
++    for (const lang of ['zh', 'zh-TW', 'en'] as const) {
++      const original = { cast: scenarioCast(id, lang) };
++      for (const cast of [undefined, [{ id: '__lead__', name: '改名', lead: true }, { id: 'guest', name: '友人' }]]) {
++        const card = { id, ai: { name: '改名' }, cast };
++        const [selected] = storyFriendRoster(card, original, 'solo', '新称呼', []);
++        assert.equal(selected.name, '新称呼');
++        assert.equal(selected.id, lead.id, id);
++        assert.equal(resolveStoryFriend(server, selected.id), lead, id);
++      }
++    }
++  }
++});
++
++test('a supporting contact leaves the lead available in chat and gifts, and never opens as the lead', () => {
++  const id = 'xiaoyan-qianqian';
++  const original = { cast: scenarioCast(id, 'zh') };
++  const support = original.cast.find(c => !c.lead)!;
++  const cast = [{ id: '__lead__', name: '萧晏', lead: true }, support];
++  const card = { id, ai: { name: '萧晏' }, cast };
++  const other = { id: 'other', origin: 'story', story: { scenarioId: id, castId: support.id, castLead: false } };
++  assert.deepEqual(addedLeadScenarioIds([other]), []);
++  assert.equal(storyFriendRoster(card, original, 'solo', '', [other])[0].friendId, undefined);
++  for (const source of [{}, { castId: 'xiaoyan', castLead: true }]) {
++    const lead = { id: 'known', origin: 'story', story: { scenarioId: id, ...source } };
++    assert.deepEqual(addedLeadScenarioIds([other, lead]), [id]);
++    const roster = storyFriendRoster(card, original, 'multi', '', [other, lead]);
++    assert.deepEqual(roster.map(c => c.friendId), ['known', 'other']);
++  }
++});
++
++test('custom stories keep their own lead and never match another story by name', () => {
++  const card = { id: 'custom_1', ai: { name: '萧晏' } };
++  const [lead] = storyFriendRoster(card, undefined, 'solo', '', [{ id: 'other', story: { scenarioId: 'custom_2' } }]);
++  assert.equal(lead.id, '__lead__');
++  assert.equal(lead.friendId, undefined);
++});
