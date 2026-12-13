@@ -1,0 +1,354 @@
+{
+  "api/routes/paymentAdmin.ts": {
+    "group": "app",
+    "base": "fbaeb5b2ea76f9ba2d0d92ccd2883da0eb8629f88076791afbb729ca1ad1f2f8",
+    "result": "1d9529bd515381f942164772d2045dda7cfeacfd5e7732d08c4e213b19396bd2",
+    "private": true
+  },
+  "api/services/chapterFailureDiagnostics.ts": {
+    "group": "app",
+    "base": null,
+    "result": "da3bd660ccc7d23f3fbdc2d4ed174045baf19237af6697180ba1d9d7ccf3d64a",
+    "edits": [
+      [
+        0,
+        0,
+        "import {safeStoryFactIssues, type StoryFactIssue} from './storyFactDiagnostics.js';\nimport {isChapterRecoveryStage,isOrganizationTransportFailure,organizationFailureCode,type ChapterRecoveryStage} from './storyOrganizationRetry.js';\n\nexport function chapterFailureKind(error?:string) {\n const code=organizationFailureCode(error||'');\n if(/^UPSTREAM_/.test(code))return 'provider';\n if(/^SUMMARY_(JSON_INVALID|AUDIT_INVALID|FACTS?_INVALID|TURN_COVERAGE_INVALID|HANDOFF_INVALID|RECAP_INVALID|RECAP_TOO_LONG)$/.test(code))return 'structure';\n if(/^SUMMARY_(ENTITY_NAME_CHANGED|TURN_SOURCE_MISMATCH|SOURCE_MISMATCH|HANDOFF_UNSUPPORTED|AUDIT_REJECTED)$/.test(code)||code==='MEMORY_AUDIT_REJECTED')return 'evidence';\n if(/^(MEMORY_COST_LIMIT|MEMORY_RETRY_LIMIT|MEMORY_USAGE_UNKNOWN|AI_BUDGET_EXHAUSTED)$/.test(code))return 'budget';\n if(code==='SUMMARY_OUTPUT_INCOMPLETE')return 'output';\n if(/^(SUMMARY_SOURCE_CHANGED|SUMMARY_LEDGER_CHANGED|MEMORY_INTERRUPTED|MEMORY_AUTO_DISABLED|MEMORY_AUTHORIZATION_CHANGED|REQUEST_CANCELLED|MEMORY_USER_STOP)$/.test(code))return 'interruption';\n return 'other';\n}\n\nexport interface ChapterDiagnostics {\n reviewBatchKey?:string;\n invalidFacts?:StoryFactIssue[];\n transport?:{elapsedMs:number;status?:number;outputStarted?:true};\n canonicalRoute?:boolean;\n}\ninterface Receipt extends ChapterDiagnostics {\n owner:string;scope:string;observationId?:string;retrySourceKey?:string;signature?:string;\n state:string;error?:string;at:number;from:number;to:number;trigger?:'manual'|'automatic';testRunId?:string;\n calls?:readonly {at:number;stage:string;outcome:string}[];\n reviewDecision?:{at:number};\n}\n\n/** Send only positions and known diagnostics to the private console. A status\n * can be assigned by our adapter. It does not prove a supplier HTTP response. */\nexport function chapterDiagnostics(job:ChapterDiagnostics) {\n const invalidFacts=safeStoryFactIssues(job.invalidFacts);\n const t=job.transport;\n const transport=t&&Number.isSafeInteger(t.elapsedMs)&&t.elapsedMs>=0\n   ?{elapsedMs:t.elapsedMs,...(typeof t.status==='number'&&Number.isInteger(t.status)&&t.status>=400&&t.status<=599?{status:t.status}:{}),...(t.outputStarted===true?{outputStarted:true as const}:{})}\n   :undefined;\n return {...(invalidFacts.length?{invalidFacts}:{}),...(transport?{transport}:{})};\n}\n\n/** Short passive protection for an outage across saves. This never buys a probe\n * or blocks manual recovery. Only recorded dispatches on this exact route count. */\nexport function sharedChapterCooldown(rows:readonly Receipt[],now:number) {\n const cutoff=now-5*60_000;\n const events:{id:string;owner:string;stage:ChapterRecoveryStage;at:number;failed:boolean}[]=[];\n for(const row of rows){\n   if(!row.canonicalRoute||row.testRunId||!row.observationId||row.at<cutoff&&row.state!=='running')continue;\n   for(const call of row.calls||[]){\n     if(call.at<cutoff||call.at>now||!isChapterRecoveryStage(call.stage))continue;\n     const failed=row.state==='failed'&&row.trigger==='automatic'&&call===row.calls?.at(-1)\n       &&call.outcome==='failed'&&isOrganizationTransportFailure(row.error);\n     if(failed||call.outcome==='returned')events.push({id:row.observationId,owner:row.owner,stage:call.stage,at:call.at,failed});\n   }\n }\n events.sort((a,b)=>b.at-a.at||Number(a.failed)-Number(b.failed));\n const closed=new Set<string>(),streaks=new Map<string,typeof events>();\n for(const e of events){\n   if(!e.failed)closed.add(e.stage);\n   if(closed.has(e.stage))continue;\n   const streak=streaks.get(e.stage)||[];\n   if(!streak.some(x=>x.id===e.id&&x.owner===e.owner))streak.push(e);\n   streaks.set(e.stage,streak);\n }\n let pause:{stage:ChapterRecoveryStage;checkAfter:number}|undefined;\n for(const streak of streaks.values()){\n   const checkAfter=streak[0].at+120_000;\n   if(checkAfter>Math.max(now,pause?.checkAfter??0)&&streak.length>=3&&new Set(streak.map(r=>r.owner)).size>=2)\n     pause={stage:streak[0].stage,checkAfter};\n }\n return pause;\n}\n\nfunction rangeKey(row:Receipt){\n try{\n   const scope=JSON.parse(row.scope);\n   const run=JSON.parse(scope[0]);\n   if(Array.isArray(run)&&run.length===4&&run[0]===row.owner&&run.every(v=>typeof v==='string'&&v))\n     return JSON.stringify([row.testRunId||'',run,row.from,row.to]);\n }catch{/* Older scopes without durable run identity cannot prove recovery. */}\n return undefined;\n}\nconst sameSource=(a:Receipt,b:Receipt)=>{\n if(a.to-a.from===9&&a.retrySourceKey&&b.retrySourceKey)return a.retrySourceKey===b.retrySourceKey;\n if(a.reviewBatchKey&&b.reviewBatchKey)return a.reviewBatchKey===b.reviewBatchKey;\n return !!a.signature&&a.scope===b.scope&&a.signature===b.signature;\n};\n\n/** Project a later outcome, without changing feedback state or claiming that an\n * old chapter is still current. Never correlate an incident by time or name. */\nexport function chapterFeedbackLookup(receipts:readonly Receipt[]){\n const events=new Map<string,Receipt|null>(),latest=new Map<string,Receipt>();\n const eventKey=(owner:string,id:string)=>JSON.stringify([owner,id]);\n for(const row of receipts){\n   if(row.observationId){\n     const key=eventKey(row.owner,'memory-'+row.observationId);\n     events.set(key,events.has(key)?null:row);\n   }\n   const key=rangeKey(row);\n   if(key&&row.at>(latest.get(key)?.at??0))latest.set(key,row);\n }\n return (owner:string,eventIds:readonly string[],testRunId?:string)=>{\n   const rows=eventIds.map(id=>events.get(eventKey(owner,id)));\n   const first=rows[0];\n   if(!first||first.testRunId!==testRunId)return;\n   const key=rangeKey(first);\n   if(!key||rows.some(r=>!r||rangeKey(r)!==key))return;\n   const last=latest.get(key);\n   if(!last)return;\n   const job=rows.reduce<Receipt>((a,b)=>b&&b.at>a.at?b:a,first);\n   const status=last.state==='completed'?(rows.every(r=>r&&sameSource(r,last))?'completed':'rangeCompleted'):\n      last.state==='rejected'?(last.reviewDecision?'accepted':'review'):\n      last.state==='running'?'running':last.state==='awaiting'?'awaiting':'unconfirmed';\n   const stage=job.calls?.at(-1)?.stage;\n   return {from:job.from,to:job.to,trigger:job.trigger,status,at:last.reviewDecision?.at??last.at,\n     stage:isChapterRecoveryStage(stage)?stage:undefined,...chapterDiagnostics(job)};\n };\n}\n"
+      ]
+    ]
+  },
+  "api/services/chapterMemoryOperations.ts": {
+    "group": "app",
+    "base": "77f631e761232bfddb143013fc697f6d2cd2fb5940147f5dd0363bfadf6b7ea2",
+    "result": "793f24622e852a237b54b66306ffd7b5131b71737840e83b93aed181efe35810",
+    "private": true
+  },
+  "api/services/memoryChapterPolicy.ts": {
+    "group": "app",
+    "base": "7616ff293126c55f13051b31b4065d408364c16b0783ded89952a8ec87c91625",
+    "result": "0dd845c2d6fd6d84fd9c1c6be9c8975baa959045a0de58ab890fb2954e0fcf85",
+    "edits": [
+      [
+        841,
+        1003,
+        "  return /^(SUMMARY_[A-Z_]+|UPSTREAM_[A-Z_]+|MODEL_REFUSED|MEMORY_(RETRY_LIMIT|COST_LIMIT|USAGE_UNKNOWN|INTERRUPTED|AUTO_DISABLED|AUTHORIZATION_CHANGED)|AI_BUDGET_EXHAUSTED)$/.test(code)?code:'SUMMARY_FAILED';\n"
+      ]
+    ]
+  },
+  "api/services/memoryExtraction.ts": {
+    "group": "app",
+    "base": "246261e76e564c1e85c6f4e86d48fec3894f2ba120b1e2f9db142d046473f31d",
+    "result": "2a17477270dbe439610fc2842ecde739d786fe4294be686af60ebc311285d155",
+    "edits": [
+      [
+        329,
+        329,
+        "import type {FactProblem} from './storyFactDiagnostics.js';\n"
+      ],
+      [
+        2197,
+        2197,
+        "/** Shared by the parser and the chapter's bounded format repair. Report only\n * field names and reasons, never the supplied values or evidence. */\nexport function factShapeProblems(raw:unknown,ids:ReadonlySet<string>,story:boolean):FactProblem[] {\n  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [{field:'fact',reason:'not_object'}];\n  const f = raw as Record<string,unknown>;\n  const problems:FactProblem[] = [];\n  if (typeof f.kind !== 'string' || !kinds.has(f.kind)) problems.push({field:'kind',reason:'unsupported_kind'});\n  else if (story && f.kind === 'profile') problems.push({field:'kind',reason:'profile_forbidden'});\n  for (const field of ['subject','key','value','text'] as const) {\n    if (!memoryText(f[field])) problems.push({field,reason:'required_text'});\n  }\n  if (!Array.isArray(f.evidence)) problems.push({field:'evidence',reason:'expected_array'});\n  else if (!f.evidence.length) problems.push({field:'evidence',reason:'empty_array'});\n  if (!Array.isArray(f.replaces)) problems.push({field:'replaces',reason:'expected_array'});\n  else if (f.replaces.some(id=>typeof id!=='string')) problems.push({field:'replaces',reason:'invalid_id'});\n  else if (f.replaces.some(id=>!ids.has(id))) problems.push({field:'replaces',reason:'unknown_id'});\n  return problems;\n}\n\n"
+      ],
+      [
+        2669,
+        3007,
+        "    if(factShapeProblems(f,ids,story).length)throw Error('SUMMARY_FACT_INVALID');\n"
+      ]
+    ]
+  },
+  "api/services/storyFactDiagnostics.ts": {
+    "group": "app",
+    "base": null,
+    "result": "c3f0a8a2b1adcc7474b301567f42049228a3ca8bd68087b394ed07dae264e5b8",
+    "edits": [
+      [
+        0,
+        0,
+        "/** Ledger errors can leave the worker in a failure receipt. Only bounded\n * positions and known field/reason pairs may cross that boundary. */\nconst reasons = {\n  fact: ['not_object'],\n  kind: ['unsupported_kind', 'profile_forbidden'],\n  subject: ['required_text'],\n  key: ['required_text'],\n  value: ['required_text'],\n  text: ['required_text'],\n  evidence: ['expected_array', 'empty_array'],\n  replaces: ['expected_array', 'invalid_id', 'unknown_id'],\n} as const;\n\ntype Field = keyof typeof reasons;\nexport type FactProblem = {\n  [K in Field]: {field: K; reason: typeof reasons[K][number]}\n}[Field];\nexport type StoryFactIssue = FactProblem & {turn: number; factIndex: number};\nexport const MAX_STORY_FACT_ISSUES = 12;\n\nexport function safeStoryFactIssues(input: unknown): StoryFactIssue[] {\n  if (!Array.isArray(input)) return [];\n  const result: StoryFactIssue[] = [];\n  for (const item of input.slice(0, MAX_STORY_FACT_ISSUES)) {\n    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;\n    const {turn, factIndex, field, reason} = item;\n    if (!Number.isSafeInteger(turn) || turn < 1 || !Number.isSafeInteger(factIndex) || factIndex < 0) continue;\n    if (typeof field !== 'string' || !Object.prototype.hasOwnProperty.call(reasons, field)\n      || typeof reason !== 'string' || !(reasons[field as Field] as readonly string[]).includes(reason)) continue;\n    result.push({turn, factIndex, field, reason} as StoryFactIssue);\n  }\n  return result;\n}\n"
+      ]
+    ]
+  },
+  "api/services/storyFirstPassMemory.ts": {
+    "group": "app",
+    "base": "8b0f5b57707f3a112ecb7e3cfc02610767e328a30eaefcfc9f232c0d8a11a291",
+    "result": "27faab748daba96efd7b52c01d9a3fca4d998092d8fe2349bf910a3c81b0ee64",
+    "private": true
+  },
+  "api/services/storyOrganization.ts": {
+    "group": "app",
+    "base": "8c88aaf8149b22e6dd1f89b4059886be2d856c4efe93daf02667b0e5c79f0836",
+    "result": "916d4e073481148893330a89bf5c4a9484c47a85475fca15a6bbf1b7f7d66cc3",
+    "edits": [
+      [
+        2442,
+        2442,
+        "import {chapterDiagnostics,chapterFeedbackLookup,sharedChapterCooldown,type ChapterDiagnostics} from './chapterFailureDiagnostics.js';\nimport {safeStoryFactIssues} from './storyFactDiagnostics.js';\nimport {generationOutputStarted} from './upstreamApiError.js';\n"
+      ],
+      [
+        5079,
+        5079,
+        "interface Job extends ChapterDiagnostics {}\n"
+      ],
+      [
+        8667,
+        8667,
+        "const reportableFailure=(code:string)=>!(/SOURCE_CHANGED|USER_STOP|REQUEST_CANCELLED|MEMORY_(INTERRUPTED|AUTO_DISABLED|AUTHORIZATION_CHANGED|AUDIT_REJECTED)/.test(code));\n"
+      ],
+      [
+        9030,
+        9149,
+        "  if(!reportableFailure(j.error||''))continue;\n"
+      ],
+      [
+        10040,
+        10273,
+        "   context:JSON.stringify({jobId:j.id,observationId:j.observationId,from:j.from,to:j.to,policy:j.policyVersion,auditFlags:j.auditFlags,chargedEnergy:j.energy,trigger:j.trigger,...chapterDiagnostics(j),stages:j.calls?.map(c=>({stage:c.stage,outcome:c.outcome}))})},groupKey));\n"
+      ],
+      [
+        10606,
+        10606,
+        "function sharedRoutePause(d:Data,now:number){\n if(!canonicalOrganizationRecoveryRoute())return;\n const rows=[...Object.values(d.jobs),...(d.attempts??[])].filter(row=>row.canonicalRoute&&!row.testRunId&&(row.at>=now-300000||row.state==='running'));\n if(!rows.length)return;\n const eligible=new Set(rows.map(r=>r.owner).filter(owner=>{\n   const account=accountStore.getById(owner);\n   return account&&!isTestAccount(account)&&!isDeveloperAccount(account);\n }));\n return sharedChapterCooldown(rows.filter(row=>eligible.has(row.owner)),now);\n}\nexport function adminChapterFeedbackLookup(){\n const d=load();\n return chapterFeedbackLookup([...Object.values(d.jobs),...(d.attempts??[])]);\n}\n"
+      ],
+      [
+        10999,
+        10999,
+        " const routePause=sharedRoutePause(d,now);\n"
+      ],
+      [
+        11099,
+        11198,
+        "   recovery:d.recovery,excludedOwners,now,requestedDays:days,requestedPage:page,routePause,sourcePause:job=>{\n     if(job.retrySourceKey&&organizationRetryProtection(formalJobs,job.owner,job.scope,[],MEMORY_JOB_POLICY,now,job.retrySourceKey).automaticBlocked)\n       return {reason:'manual' as const};\n"
+      ],
+      [
+        11363,
+        11420,
+        "     if(gate?.reason==='provider'&&job.to-job.from===9&&canonicalOrganizationRecoveryRoute()){\n"
+      ],
+      [
+        11754,
+        11797,
+        " const invalidFacts=memoryFailureCode(error)==='SUMMARY_FACT_INVALID'?safeStoryFactIssues((error as {invalidFacts?:unknown})?.invalidFacts):[];\n if(!Array.isArray(flags)&&!detail&&!invalidFacts.length)return;\n"
+      ],
+      [
+        12024,
+        12024,
+        "   if(invalidFacts.length)j.invalidFacts=invalidFacts.filter(f=>f.turn>=j.from&&f.turn<=j.to);\n"
+      ],
+      [
+        24527,
+        24605,
+        " const routePause=automatic&&p&&!p.cached&&!testRunId?sharedRoutePause(d,now):undefined;\n const baseRetryAfter=Math.max(memoryRetryAfter||0,retryGuard.retryAfter||0,routePause?.checkAfter||0);\n"
+      ],
+      [
+        24651,
+        24651,
+        " if(routePause)recovery={reason:'provider',...routePause};\n"
+      ],
+      [
+        29327,
+        29803,
+        "export const canRetryOrganization=(error?:string)=>!!error&&/^(MEMORY_(INTERRUPTED|AUTO_DISABLED|AUTHORIZATION_CHANGED|RETRY_LIMIT|COST_LIMIT|USAGE_UNKNOWN)|AI_BUDGET_EXHAUSTED|UPSTREAM_TIMEOUT|UPSTREAM_UNAVAILABLE|ETIMEDOUT|ECONNRESET|SUMMARY_(FAILED|RECAP_TOO_LONG|RECAP_INVALID|HANDOFF_INVALID|HANDOFF_UNSUPPORTED|JSON_INVALID|OUTPUT_INCOMPLETE|SOURCE_(CHANGED|INCOMPLETE|MISMATCH)|LEDGER_CHANGED|AUDIT_(REJECTED|INVALID)|ENTITY_NAME_CHANGED|FACT[A-Z_]*|TURN_[A-Z_]+))$/.test(organizationFailureCode(error));\n"
+      ],
+      [
+        35434,
+        35434,
+        " if(!manual&&!p.cached&&!testRunId&&sharedRoutePause(d,now))throw Error('MEMORY_RECOVERY_PAUSED');\n"
+      ],
+      [
+        36375,
+        36375,
+        "   // Historical manual work and a later automatic chapter can both be pending.\n   // Retain only one draft per run and range, including older cancellation epochs.\n"
+      ],
+      [
+        36421,
+        36527,
+        "     if(prior.draft&&prior.owner===owner&&prior.from===q.from&&prior.to===q.to&&JSON.parse(prior.scope)[0]===runKey)delete prior.draft;\n"
+      ],
+      [
+        43622,
+        44055,
+        "  if(!error||error==='MEMORY_AUDIT_REJECTED')delete j.draft;\n  Object.assign(j,{state:error==='MEMORY_AUDIT_REJECTED'?'rejected':error?'failed':'completed',cached:undefined,actualEnergy:undefined,energy,platform,subsidy:0,ordinary,cost,error,detail:error?j.detail:undefined,feedbackPending:!!error&&reportableFailure(error),at:Date.now()});save(d);return false;\n"
+      ],
+      [
+        44347,
+        44347,
+        "}\n/** Keep a passed part of a legacy realignment on its receipt only. A retry\n * revalidates the entire batch and each part before the atomic ledger swap. */\nexport function checkpointOrganizationChapter(job:Job,scenario:string,mode:string,part:VerifiedConversationSummary){\n const d=load(),current=d.jobs[job.id];\n if(!current||current.state!=='running'||!job.observationId||current.observationId!==job.observationId||\n    current.owner!==job.owner||current.scope!==job.scope)throw Error('MEMORY_INTERRUPTED');\n if(current.billingPolicy!==STORY_ORGANIZATION_BILLING_POLICY)throw Error('MEMORY_AUTHORIZATION_CHANGED');\n if(current.trigger==='automatic'){\n   const access=runAuthorization(organizationRunKey(job.owner,scenario,mode));\n   if(!access.enabled||access.revision!==current.authorizationRevision)throw Error('MEMORY_AUTO_DISABLED');\n }\n const plan=prepare(job.owner,scenario,mode,d,current.from);\n if(!plan?.batchKey||plan.batchKey!==current.reviewBatchKey||plan.scope!==current.scope||!plan.sameSource(current)||\n    !part.checkedAt||part.rejected||!plan.matchesPart(part)||plan.readyParts.some(s=>s.from===part.from))throw Error('SUMMARY_SOURCE_CHANGED');\n (current.reviewBatchParts||=[]).push(part);\n delete current.draft;\n save(d);\n"
+      ],
+      [
+        53428,
+        53497,
+        "   // Missing usage is retained as null on the call. Job totals include known costs only.\n"
+      ],
+      [
+        53594,
+        53621,
+        "     const started=Date.now();\n     let outcome='failed',transport:ChapterDiagnostics['transport'];\n"
+      ],
+      [
+        54293,
+        54293,
+        "       else if(isOrganizationTransportFailure(memoryFailureCode(error))||memoryFailureCode(error)==='UPSTREAM_REQUEST_REJECTED'){\n         const status=(error as {status?:number})?.status;\n         transport=chapterDiagnostics({transport:{elapsedMs:Math.max(0,Date.now()-started),status,outputStarted:generationOutputStarted(error)?true:undefined}}).transport;\n       }\n"
+      ],
+      [
+        54494,
+        54494,
+        "         if(!hasFallback&&canonicalOrganizationRecoveryRoute())j.canonicalRoute=true;\n         if(transport)j.transport=transport;\n"
+      ]
+    ]
+  },
+  "api/services/storyOrganizationAccess.ts": {
+    "group": "app",
+    "base": "bce00902332222cd0e94fcf64e79d249dbc85911aee9a4c172c28f8cf66607a1",
+    "result": "16c7a2074271a85a02bd007f1ca8ccc823fd7ecb78422a126731b563f1df15fe",
+    "edits": [
+      [
+        3276,
+        3398,
+        " const perDay=Math.floor(v.perDay*10)/10;\n // A no-op save must not revoke an already authorized in-flight chapter.\n if(row.enabled===v.enabled&&row.perDay===perDay&&row.autoFrom===autoFrom)return;\n saveRunAuthorization(key,{...row,enabled:v.enabled,perDay,autoFrom,revision:row.revision+1});\n"
+      ]
+    ]
+  },
+  "api/services/storyOrganizationRetry.ts": {
+    "group": "app",
+    "base": "5fd713ca5425999ec983126da2f321e0af75be6787e1a050ec819d5a1ae42a14",
+    "result": "0f44658052da70317eb4a828e513be15499ba13fb72eca83dae52c41b4ffa540",
+    "edits": [
+      [
+        1574,
+        1574,
+        "/** A job and its archived attempt can refer to the same provider work. Keep\n * its newest receipt. Legacy receipts have no reliable identity to merge. */\nfunction distinctObservations<T extends RetryReceipt>(rows:readonly T[]):T[] {\n const byId=new Map<string,number>(),result:T[]=[];\n for(const row of rows){\n  const id=row.observationId;\n  if(!id){result.push(row);continue;}\n  const index=byId.get(id);\n  if(index===undefined){byId.set(id,result.length);result.push(row);}\n  else if(row.at>result[index].at)result[index]=row;\n }\n return result;\n}\n\n"
+      ],
+      [
+        1955,
+        2278,
+        " const history=distinctObservations(rows.filter(row=>row.owner===owner&&row.retrySourceKey===source&&row.at<=now&&row.state!=='running'))\n  .sort((a,b)=>b.at-a.at);\n"
+      ],
+      [
+        3847,
+        3998,
+        " const history=distinctObservations(rows.filter(r=>r.owner===owner&&(r.scope===scope||r.retrySourceKey===source)&&r.from===job.from&&r.to===job.to)).sort((a,b)=>b.at-a.at);\n"
+      ],
+      [
+        6228,
+        6228,
+        "/** The final request must have returned a document. A transport failure or\n * missing call record gives no evidence that structural repairs ran out. */\nfunction returnedStructureFailure(receipt:RetryReceipt):boolean {\n return receipt.calls?.at(-1)?.outcome==='returned'\n  &&/^SUMMARY_(?:JSON_INVALID|AUDIT_INVALID|TURN_COVERAGE_INVALID|FACT_INVALID|FACTS_INVALID|RECAP_INVALID|RECAP_TOO_LONG|HANDOFF_INVALID)$/.test(receipt.error||'');\n}\n"
+      ],
+      [
+        6414,
+        6785,
+        " const owned=distinctObservations(receipts.filter(j=>j.owner===owner));\n const semanticFailures=owned.filter(j=>{\n  if(j.state!=='failed'||j.policyVersion!==policy)return false;\n  const sameSource=retrySourceKey&&j.retrySourceKey?j.retrySourceKey===retrySourceKey:j.scope===scope&&signatures.includes(j.signature||'');\n  return sameSource&&(semanticOrganizationFailure(j.error)||returnedStructureFailure(j))&&!legacyTruncatedRecap(j);\n });\n const recent=owned.filter(j=>j.at>now-ORGANIZATION_RETRY_WINDOW_MS);\n"
+      ]
+    ]
+  },
+  "api/services/storyOrganizationWorker.ts": {
+    "group": "app",
+    "base": "26e48b9fce2a6835687415abff1b2e1327f134b216c1146899935c8d23a527de",
+    "result": "fb5646b5a5b5191d9eb6943de7cf0021bd19b930c4483c7d5fe57c88d3073b7f",
+    "edits": [
+      [
+        44,
+        44,
+        "import {preferenceStore} from './preferences.js';\n"
+      ],
+      [
+        6169,
+        6309,
+        "      const language=preferenceStore.explicitLanguage(scope.userId);\n      if(queueStoryVerifiedSummary({userId:scope.userId,scenarioId:scope.scenarioId,mode:scope.mode,lang:language==='zh-TW'||language==='en'?language:'zh',messages:[]}))stats.queued++;\n"
+      ]
+    ]
+  },
+  "api/services/storyVerifiedSummary.ts": {
+    "group": "app",
+    "base": "9737d7dd8ae4e891168774d047cecb78a90a3b7e6385d1e555ef09bcfc4bdb78",
+    "result": "80c97c223ae609ff122cd8958d2cb421ddf0c83b95c04edf2e2e08fd2de985c5",
+    "edits": [
+      [
+        982,
+        1244,
+        "import {organizationChapterResume,organizationMemoryRetryAfter,organizationStatus,reserveOrganization,organizationClient,finish,checkpointOrganizationChapter,rejectOrganizationMemory,canRetryOrganization,recordOrganizationFailure,releaseUnfinishedOrganization} from './storyOrganization.js';\n"
+      ],
+      [
+        11590,
+        11685,
+        "      const staged:VerifiedConversationSummary[]=[];\n"
+      ],
+      [
+        14755,
+        14972,
+        "      if(summary.rejected){rejectOrganizationMemory(organizationJob.id,{summary,review:summary.review||[],expected,offset});finish(organizationJob.id,0,meter!.total(),()=>{},'MEMORY_AUDIT_REJECTED');return;}\n"
+      ],
+      [
+        15024,
+        15077,
+        "      if(plan.length>1)checkpointOrganizationChapter(organizationJob,args.scenarioId,mode,accepted);\n      staged.push(accepted);\n"
+      ]
+    ]
+  },
+  "test/integration/storyChapterPrevention.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "5ca39ec35d11ae0e23a7553a1383ba0d4e0914fa539cde5ef0712c1046db84f7",
+    "private": true
+  },
+  "test/integration/storyOrganizationCheckpoint.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "782a33ee7697ac51221eaf1e7c6647e5b5f26f9a2a5080448d2d1510cbb69037",
+    "private": true
+  },
+  "test/integration/storyOrganizationWorker.test.ts": {
+    "group": "verification",
+    "base": "88568c6ae54395fb5f933553a1b30469e51ae4057bb20ccc758ffb123b996286",
+    "result": "a78690fff4f4d4e3fdcd16fd2e53a383c556b3b49cbaa2b41012ff324011f17b",
+    "private": true
+  },
+  "test/unit/chapterFailureDiagnostics.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "d1cf7d7ed0104c69db39c293013380b19406764e621c33e7bb32562062812db5",
+    "edits": [
+      [
+        0,
+        0,
+        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport {chapterFeedbackLookup,chapterDiagnostics,sharedChapterCooldown,chapterFailureKind} from '../../api/services/chapterFailureDiagnostics.js';\nimport {memoryFailureCode} from '../../api/services/memoryChapterPolicy.js';\n\nconst now=Date.parse('2026-12-13T22:00:00+08:00');\nconst stage='story-memory-audit';\nconst scope=(u:string,run='run')=>JSON.stringify([JSON.stringify([u,'story','solo',run]),0]);\nconst row=(id:string,owner='a',n=1)=>({\n owner,scope:scope(owner),observationId:id,retrySourceKey:'source',from:1,to:10,trigger:'automatic' as const,\n at:now-n,state:'failed',error:'UPSTREAM_TIMEOUT',canonicalRoute:true,calls:[{stage,outcome:'failed',at:now-n}]\n});\n\ntest('automatic route pauses require independent owners, actual same-stage failures and no later return',()=>{\n const a=row('1','a',3),b=row('2','b',2),c=row('3');\n const rows=[a,b,c];\n assert.deepEqual(sharedChapterCooldown(rows,now),{stage,checkAfter:now-1+120000});\n assert.equal(sharedChapterCooldown(rows,now-1+120000),undefined);\n for(const change of [{testRunId:'qa'},{canonicalRoute:false},{trigger:'manual' as const},{error:'SUMMARY_FAILED'},\n   {calls:[]},{calls:[{stage:'story-fact-ledger',at:now,outcome:'failed'}]},{at:now-400000}]){\n   assert.equal(sharedChapterCooldown([a,{...b,...change},c],now),undefined);\n }\n assert.equal(sharedChapterCooldown([a,b,b],now),undefined);\n assert.equal(sharedChapterCooldown([a,row('2'),c],now),undefined);\n assert.equal(sharedChapterCooldown([...rows,{...row('4'),state:'completed',calls:[{stage,at:now,outcome:'returned'}]}],now),undefined);\n assert.equal(sharedChapterCooldown([...rows,{...row('5'),state:'running',calls:[{stage,at:now,outcome:'returned'}]}],now),undefined);\n});\n\ntest('feedback resolves a later outcome by owner and event, separating new sources, runs and test records',()=>{\n const a=row('a','a',4),b=row('b','a',3),other=row('c','b',2),done={...row('d'),state:'completed'};\n const view=chapterFeedbackLookup([a,b,other,done]);\n assert.equal(view('a',['memory-a','memory-b'])?.status,'completed');\n assert.equal(view('b',['memory-a']),undefined);\n assert.equal(view('a',['memory-a','memory-missing']),undefined);\n assert.equal(view('a',['memory-a'],'qa'),undefined);\n assert.equal(chapterFeedbackLookup([a,a,done])('a',['memory-a']),undefined);\n assert.equal(chapterFeedbackLookup([a,{...done,scope:scope('a','copy')}])('a',['memory-a'])?.status,'unconfirmed');\n assert.equal(chapterFeedbackLookup([a,{...done,testRunId:'qa'}])('a',['memory-a'])?.status,'unconfirmed');\n assert.equal(chapterFeedbackLookup([a,{...done,retrySourceKey:'changed'}])('a',['memory-a'])?.status,'rangeCompleted');\n assert.equal(chapterFeedbackLookup([{...a,retrySourceKey:'old'},b,done])('a',['memory-a','memory-b'])?.status,'rangeCompleted');\n assert.equal(chapterFeedbackLookup([{...a,to:20,reviewBatchKey:'batch'},{...done,to:20,reviewBatchKey:'new'}])('a',['memory-a'])?.status,'rangeCompleted');\n assert.equal(chapterFeedbackLookup([a,{...done,state:'rejected',reviewDecision:{at:now}}])('a',['memory-a'])?.status,'accepted');\n});\n\ntest('only diagnostic coordinates and bounded enum fields can enter a report',()=>{\n const item={turn:1,factIndex:2,field:'key',reason:'required_text',value:'private'};\n const diagnostics=chapterDiagnostics({invalidFacts:[item,{...item,field:'private'}] as any,transport:{status:503,elapsedMs:12,outputStarted:true,message:'private'} as any});\n assert.deepEqual(diagnostics,{invalidFacts:[{turn:1,factIndex:2,field:'key',reason:'required_text'}],transport:{status:503,elapsedMs:12,outputStarted:true}});\n assert.equal(chapterDiagnostics({transport:{status:301,elapsedMs:-1}}).transport,undefined);\n for(const code of ['MEMORY_INTERRUPTED','MEMORY_AUTO_DISABLED','MEMORY_AUTHORIZATION_CHANGED']){\n   assert.equal(memoryFailureCode(Error(code)),code);\n   assert.equal(chapterFailureKind(code),'interruption');\n }\n assert.equal(chapterFailureKind('fetch failed'),'provider');\n assert.equal(chapterFailureKind('SUMMARY_FACT_INVALID'),'structure');\n assert.equal(chapterFailureKind('SUMMARY_TURN_SOURCE_MISMATCH'),'evidence');\n assert.equal(chapterFailureKind('MEMORY_COST_LIMIT'),'budget');\n assert.equal(chapterFailureKind('SUMMARY_OUTPUT_INCOMPLETE'),'output');\n});\n"
+      ]
+    ]
+  },
+  "test/unit/chapterMemoryOperations.test.ts": {
+    "group": "verification",
+    "base": "d5dfbaf373f1e26726785b822d5e47b2ebe6a23a4e09b13a6d9f160e2d6b32fa",
+    "result": "fb51fb243a3761401fb28adf40a4e11a8275a5167f29a63c55846119496544f6",
+    "private": true
+  },
+  "test/unit/storyFactDiagnostics.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "ab2ff6d651650af0eeb1a1b19f7738b7009ad7c3247918f07d372b311a82177b",
+    "edits": [
+      [
+        0,
+        0,
+        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport {setupTempCwd} from './setup.js';\nimport {safeStoryFactIssues} from '../../api/services/storyFactDiagnostics.js';\n\nsetupTempCwd();\nconst {factShapeProblems,parseExtractedFacts}=await import('../../api/services/memoryExtraction.js');\n\ntest('failure receipts keep numeric positions and compatible field/reason pairs only',()=>{\n  const issue={turn:7,factIndex:0,field:'kind',reason:'profile_forbidden'};\n  assert.deepEqual(safeStoryFactIssues(undefined),[]);\n  assert.deepEqual(safeStoryFactIssues([\n    null,'private',{}, {...issue,turn:0}, {...issue,turn:'7'}, {...issue,factIndex:-1},\n    {...issue,factIndex:1.5}, {...issue,field:'__proto__'}, {...issue,reason:'unknown_id'},\n    {...issue,reason:'secret'}, {...issue,draft:'private',quote:'private'},\n  ]),[issue]);\n  assert.equal(safeStoryFactIssues(Array(100).fill(issue)).length,12);\n});\n\ntest('fact diagnostics and the parser agree on every malformed field, without exposing its contents',()=>{\n  const valid={kind:'event',subject:'player',key:'action',value:'opens',text:'player opens',evidence:[{source:'p1'}],replaces:[]};\n  const parts=[{id:'p1',message:0,offset:0,role:'user',text:valid.text}];\n  const ids=new Set<string>();\n  assert.deepEqual(factShapeProblems(valid,ids,true),[]);\n  assert.deepEqual(factShapeProblems({...valid,kind:'profile'},ids,false),[]);\n  assert.equal(parseExtractedFacts([valid],parts,'story',[],true).length,1);\n  for(const [raw,field,reason] of [\n    [null,'fact','not_object'], [42,'fact','not_object'], [[],'fact','not_object'],\n    [{...valid,kind:'private'},'kind','unsupported_kind'], [{...valid,kind:'profile'},'kind','profile_forbidden'],\n    [{...valid,subject:''},'subject','required_text'], [{...valid,key:false},'key','required_text'],\n    [{...valid,value:[]},'value','required_text'], [{...valid,text:'  '},'text','required_text'],\n    [{...valid,evidence:null},'evidence','expected_array'], [{...valid,evidence:[]},'evidence','empty_array'],\n    [{...valid,replaces:'private'},'replaces','expected_array'], [{...valid,replaces:[null]},'replaces','invalid_id'],\n    [{...valid,replaces:['unknown']},'replaces','unknown_id'],\n  ] as const){\n    assert.deepEqual(factShapeProblems(raw,ids,true),[{field,reason}]);\n    const issue={turn:1,factIndex:0,field,reason};\n    assert.deepEqual(safeStoryFactIssues([issue]),[issue]);\n    assert.throws(()=>parseExtractedFacts([raw],parts,'story',[],true),/SUMMARY_FACT_INVALID/);\n  }\n});\n"
+      ]
+    ]
+  },
+  "test/unit/storyFirstPassMemory.test.ts": {
+    "group": "verification",
+    "base": "35b1fb12c8a130e9badf57031dba6184b35668db0eaf881fa04005c69219e8cb",
+    "result": "b892029b80be48a2b85260dcc9749dc381743f680c10881ae2648328ad7fe0ee",
+    "private": true
+  },
+  "test/unit/storyOrganizationRetry.test.ts": {
+    "group": "verification",
+    "base": "9610d375dc7c06ca01aee86579e23dd9150e972ccd912de7078dc6ca4d44cb91",
+    "result": "dd5de1b89685ccf3ca32d882a976eab2b0b7976b12c23456a2f9988f82ef4031",
+    "edits": [
+      [
+        9311,
+        9311,
+        "test('only two exhausted structural replies with a returned final call block automatic retries',()=>{\n const returned={stage:'story-fact-ledger',outcome:'returned'};\n for(const code of ['JSON_INVALID','AUDIT_INVALID','TURN_COVERAGE_INVALID','FACT_INVALID','FACTS_INVALID','RECAP_INVALID','RECAP_TOO_LONG','HANDOFF_INVALID']){\n  const rows=[1,2].map(n=>receipt(now-n*windowMs*3,0,{error:'SUMMARY_'+code,observationId:String(n),calls:[returned]}));\n  assert.equal(check(rows).automaticBlocked,true,code);\n  assert.equal(check(rows.slice(0,1)).automaticBlocked,false);\n  for(const outcome of ['failed','missing_finish_reason','output_length','other_finish_reason']){\n   assert.equal(check([rows[0],{...rows[1],calls:[returned,{...returned,outcome}]}]).automaticBlocked,false);\n  }\n  for(const calls of [undefined,[]])assert.equal(check(rows.map(r=>({...r,calls}))).automaticBlocked,false);\n  assert.equal(check(rows.map(r=>({...r,state:'completed'}))).automaticBlocked,false);\n }\n for(const error of ['SUMMARY_FAILED','SUMMARY_LEDGER_CHANGED','SUMMARY_SOURCE_CHANGED','UPSTREAM_TIMEOUT','UPSTREAM_UNAVAILABLE','MEMORY_INTERRUPTED']){\n  const rows=[1,2].map(n=>receipt(now-n,0,{error,calls:[returned]}));\n  assert.equal(check(rows).automaticBlocked,false,error);\n }\n});\n\ntest('a returned fact failure survives a restart but corrected originals, another owner and a repaired policy unlock it',()=>{\n const rows=[1,2].map(n=>receipt(now-n*windowMs*3,.1,{retrySourceKey:'first-ten',observationId:String(n),\n  error:'SUMMARY_FACT_INVALID',calls:[{stage:'story-fact-ledger',outcome:'returned'}]}));\n const inspect=(owner='a',scope='after-restart',policy='current',source='first-ten')=>\n  organizationRetryProtection(rows,owner,scope,['source'],policy,now,source);\n assert.equal(inspect().automaticBlocked,true);\n assert.equal(inspect('b').automaticBlocked,false);\n assert.equal(inspect('a','story','fixed').automaticBlocked,false);\n assert.equal(inspect('a','story','current','edited').automaticBlocked,false);\n});\n\ntest('duplicate job and attempt receipts count once for structural, short-term spend and failure limits',()=>{\n const first=receipt(now-2000,.55,{observationId:'first',error:'SUMMARY_FACT_INVALID',calls:[{stage:'story-fact-ledger',outcome:'returned'}]});\n const same=check([first,{...first},{...first}]);\n assert.equal(same.cost,.55);\n assert.equal(same.failures,1);\n assert.equal(same.semanticFailures,1);\n assert.equal(same.retryAfter,undefined);\n assert.equal(same.automaticBlocked,false);\n const second={...first,observationId:'second'};\n assert.equal(check([first,second]).automaticBlocked,true);\n const completed={...first,state:'completed',at:now};\n assert.deepEqual(check([first,completed,first]),check([]));\n assert.equal(check([{...first,observationId:undefined},{...second,observationId:undefined}]).semanticFailures,2);\n});\n\n"
+      ]
+    ]
+  }
+}
