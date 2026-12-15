@@ -1,0 +1,1653 @@
+{
+  "api/routes/payment.ts": {
+    "group": "app",
+    "base": "1aacbef72e688ee6e68ec5cd8fb29742a4b7e8a2d2a672eb963b242791b4abab",
+    "result": "26114ec976ce5228b3881c90e30cf5b984fefd30362bd857619c6e48bcf2644e",
+    "edits": [
+      [
+        2184,
+        2577,
+        "import { availableMembershipPlans, paymentStore, isPlanKey, isPurchase, lifetimeSalesEnabled, getDaysFor, getPriceIn, getLegacyPrice, effectiveMonthlyPrice, getSubscriptionPricing, SUB_TRIAL_ENABLED, PAY_CURRENCY_CODE, getCreditPack, creditPackPriceIn, memberPackPriceIn, isMemberPackEligible, FX_USD_CNY, FX_USD_HKD, type PlanKey, type Purchase, type PayCurrency } from '../services/payment.js';\n"
+      ],
+      [
+        4550,
+        4722,
+        "import { annualSalesEnabled } from '../services/membershipPolicy.js';\nimport { isSaleMemberPlan, memberPlanRank, paidPlanName } from '../../src/lib/memberPlans.js';\n"
+      ],
+      [
+        7723,
+        8199,
+        "function rejectUnavailablePlan(req: Request, res: Response): void {\n  const lang = req.get('X-Lang');\n  const error = lang === 'en'\n    ? 'This plan is no longer available. If you already paid, keep your receipt and contact support. Please do not pay again.'\n    : lang === 'zh-TW'\n      ? '此方案已停售。若已付款，請保留付款憑證並聯絡客服，請勿重複付款。'\n      : '该方案已停售。若已付款，请保留付款凭证并联系客服，请勿重复付款。';\n  res.status(400).json({ success: false, code: 'PLAN_NOT_AVAILABLE', error });\n}\n\nfunction allowPlanPurchase(req: Request, res: Response, userId: string, plan: PlanKey, purchase: Purchase): boolean {\n  if (!availableMembershipPlans().includes(plan)) {\n    rejectUnavailablePlan(req, res);\n"
+      ],
+      [
+        11298,
+        11382,
+        " * POST /api/payment/order  { plan?: 'plus' | 'pro' | 'max' }\n"
+      ],
+      [
+        11901,
+        12109,
+        "  if (!allowPlanPurchase(req, res, userId, plan, purchase)) return;\n  const days = purchase === 'monthly' ? Number(req.body?.days) || UNLOCK_DAYS_COUNT : undefined;\n"
+      ],
+      [
+        14380,
+        14380,
+        "  const [kind, plan] = rawItem.trim().split(':');\n  if ((kind === 'plan' || kind === 'features') && isPlanKey(plan) && !isSaleMemberPlan(plan)) return rejectUnavailablePlan(req, res);\n"
+      ],
+      [
+        16027,
+        16027,
+        "    if (!isFeatureMembershipPlan(reservedBundle.plan)) return rejectUnavailablePlan(req, res);\n"
+      ],
+      [
+        28542,
+        28620,
+        "    for (const plan of cfg.availablePlans) {\n"
+      ],
+      [
+        39256,
+        39256,
+        "  const plan = isPlanKey(req.body?.plan) ? req.body.plan : 'plus';\n  if (!isSaleMemberPlan(plan)) return rejectUnavailablePlan(req, res);\n"
+      ],
+      [
+        39366,
+        39502,
+        "  if (!allowPlanPurchase(req, res, user.userId, plan, 'monthly')) return;\n"
+      ],
+      [
+        41232,
+        41232,
+        "    if (error instanceof UpgradeError && error.code === 'PLAN_NOT_AVAILABLE') return rejectUnavailablePlan(req, res);\n"
+      ],
+      [
+        52873,
+        53149,
+        ""
+      ],
+      [
+        53327,
+        53413,
+        "    if (mode !== 'credit' && !allowPlanPurchase(req, res, userId, plan, purchase)) return;\n"
+      ]
+    ]
+  },
+  "api/routes/paymentAdmin.ts": {
+    "group": "app",
+    "base": "1d9529bd515381f942164772d2045dda7cfeacfd5e7732d08c4e213b19396bd2",
+    "result": "48315518d92b01cf4976d7e0044229abbda2e1e08a487761d0bf22535b73391d",
+    "private": true
+  },
+  "api/services/conversationContextPolicy.ts": {
+    "group": "app",
+    "base": "0eb432dc4bae5e177293bc2e973f2dd397d017e054ed26f412b4facadd991182",
+    "result": "b24acab243be7a3b0d6c3e79fb9edf6c54a12d1c31c780c92415af9bfe80ee32",
+    "edits": [
+      [
+        24,
+        24,
+        "import { SALE_MEMBER_PLANS } from '../../src/lib/memberPlans.js';\n"
+      ],
+      [
+        927,
+        927,
+        "/** Historical capacities remain valid for owners but are never upgrade candidates. */\nexport function nextAvailableContextPlan(inputTokens: number) {\n  return SALE_MEMBER_PLANS.find(plan => conversationContextLimits(plan).inputTokens > inputTokens);\n}\n"
+      ]
+    ]
+  },
+  "api/services/manualItems.ts": {
+    "group": "app",
+    "base": "4d30a9a3eeff32f65ee2e02e435c05b4552b28ae462e234fcaebdc1d6b51660f",
+    "result": "82ef6fba0ab208cd65883ade2af78afa5e31884f574b574322e006a19d87985d",
+    "edits": [
+      [
+        638,
+        832,
+        "import { getCreditPacks, getDaysFor, getLegacyPrice, getPriceFor, isMemberPackEligible, memberPackPriceIn, paymentStore, availableMembershipPlans, type PlanKey, type Purchase } from './payment.js';\n"
+      ],
+      [
+        893,
+        958,
+        ""
+      ],
+      [
+        2176,
+        2453,
+        ""
+      ],
+      [
+        3397,
+        3438,
+        "  for (const plan of availableMembershipPlans()) {\n"
+      ]
+    ]
+  },
+  "api/services/membershipUpgrade.ts": {
+    "group": "app",
+    "base": "65f80902c97366053a0ec71909cbd24ea0c14093acd18c6b516b2bebeb6f0384",
+    "result": "fdce294d6b80a0bd14892b38f18e9cb450ebd61c57e9c8556af40a51e01cb6d3",
+    "edits": [
+      [
+        441,
+        724,
+        "import { quotaStore, MEMBER_MONTHLY_PLUS_TIAO_COUNT, MEMBER_MONTHLY_PRO_TIAO_COUNT, MEMBER_MONTHLY_MAX_TIAO_COUNT } from './quota.js';\n"
+      ],
+      [
+        841,
+        904,
+        "import { isSaleMemberPlan, memberPlanRank } from '../../src/lib/memberPlans.js';\n"
+      ],
+      [
+        1239,
+        1321,
+        ""
+      ],
+      [
+        9303,
+        9422,
+        "  if (!isSaleMemberPlan(plan)) throw new UpgradeError('PLAN_NOT_AVAILABLE');\n"
+      ],
+      [
+        11649,
+        11797,
+        "  const smallBalanceDiscountMinor = difference > 0 && difference * rate(currency) < 500 ? difference : 0;\n"
+      ],
+      [
+        12056,
+        12154,
+        ""
+      ],
+      [
+        12889,
+        13318,
+        "    gifts: { energy: { plus: MEMBER_MONTHLY_PLUS_TIAO_COUNT, pro: MEMBER_MONTHLY_PRO_TIAO_COUNT, max: MEMBER_MONTHLY_MAX_TIAO_COUNT }[plan],\n      skins: Math.max(0, { plus: 1, pro: 2, max: 3 }[plan] - appearanceThemeStore.memberChoices(userId).total), },\n"
+      ],
+      [
+        15977,
+        15977,
+        "  // Also block old quote URLs before Stripe session reuse or test-mode simulation.\n  // Already paid sessions are reconciled separately in fulfillMembershipUpgrade.\n  if (!isSaleMemberPlan(q.plan)) throw new UpgradeError('PLAN_NOT_AVAILABLE');\n"
+      ]
+    ]
+  },
+  "api/services/payment.ts": {
+    "group": "app",
+    "base": "6b3ccfff65a14b8a943df23cc0ff4092bcdabbbcf8d55f93a04c037d0023320e",
+    "result": "56530fe05ec42ef30f5a1a79dddf2727a109498965037b29bb45d3dc1f5886ca",
+    "edits": [
+      [
+        2663,
+        2726,
+        "import { memberPlanRank, SALE_MEMBER_PLANS, isSaleMemberPlan } from '../../src/lib/memberPlans.js';\n"
+      ],
+      [
+        5115,
+        5247,
+        "/** Historical identifiers and prices remain readable for previously issued receipts. */\nexport function availableMembershipPlans(): readonly PlanKey[] {\n  return membershipPolicyEnabled() ? SALE_MEMBER_PLANS : ['plus', 'pro'];\n}\n"
+      ],
+      [
+        58889,
+        58889,
+        "    if ((item.kind === 'plan' || item.kind === 'features') && item.plan && !isSaleMemberPlan(item.plan)) throw Error('PLAN_NOT_AVAILABLE');\n"
+      ],
+      [
+        60052,
+        60182,
+        ""
+      ],
+      [
+        72834,
+        72834,
+        "    const availablePlans = availableMembershipPlans();\n"
+      ],
+      [
+        73680,
+        74280,
+        "      pricingVersion: crypto.createHash('sha256').update(JSON.stringify({ membershipPriceVersion:MEMBERSHIP_PRICE_VERSION,membershipPrices:MEMBERSHIP_PRICES, availablePlans, plans, weeklyMembership, featurePlans: FEATURE_MEMBERSHIP_CATALOG, featureEnergy: [FEATURE_ENERGY_VERSION,WELCOME_BUNDLE_MINOR], creditPacks, launchActive, schedule: PRICE_SCHEDULE, legacyCutoff: LEGACY_MEMBER_CUTOFF.getTime(), cacheSharing: CACHE_SHARING_POLICY, premiumPolicy: PREMIUM_MEMBERSHIP_VERSION, premiumDaily: [MINI_PREMIUM_ENERGY, FLAGSHIP_PREMIUM_ENERGY], sharedVoice: true, confirmedWallet: true })).digest('hex').slice(0, 16),\n"
+      ],
+      [
+        74650,
+        74826,
+        "      availablePlans,\n"
+      ]
+    ]
+  },
+  "api/services/storyContextEvidence.ts": {
+    "group": "app",
+    "base": "08ec3e32913500e09d2e9c7a4760f6ee13f5d5a9831d55754138fabd82e03424",
+    "result": "114bc4b3c03fd0a07da8d03c15b43369f27a62026d3061348025d6bcaadd311d",
+    "edits": [
+      [
+        489,
+        577,
+        "import {nextAvailableContextPlan,conversationContextLimits} from './conversationContextPolicy.js';\n"
+      ],
+      [
+        6307,
+        6438,
+        "    const plan=nextAvailableContextPlan(limits.inputTokens);\n    if(plan)try{\n"
+      ]
+    ]
+  },
+  "api/services/storyMemoryManagement.ts": {
+    "group": "app",
+    "base": "6e4d0032d2d0e443ef4244f34b0ca4fc0a1671297f2ed5cbfb9b2e9892f8f446",
+    "result": "1ffaa9a4e4f0f12f9d64774abed5d81bc2d10eee5f67d0cfff7ab1e03a1d032b",
+    "edits": [
+      [
+        637,
+        711,
+        "import {conversationContextLimits,nextAvailableContextPlan} from './conversationContextPolicy.js';\n"
+      ],
+      [
+        6633,
+        6763,
+        "  const upgradePlan=nextAvailableContextPlan(limits.inputTokens);\n"
+      ]
+    ]
+  },
+  "api/services/storyMemoryRecovery.ts": {
+    "group": "app",
+    "base": "57b2284197749d7800b8f225ca4b9995e8b631f122c0ea41188e61172d575510",
+    "result": "bf3a1c2a4290df5c71bda8aeb38410b5f768bde0cfa593fe2b6598213ee5db87",
+    "edits": [
+      [
+        84,
+        172,
+        "import {conversationContextLimits,nextAvailableContextPlan} from './conversationContextPolicy.js';\nimport {SALE_MEMBER_PLANS} from '../../src/lib/memberPlans.js';\n"
+      ],
+      [
+        1295,
+        1331,
+        "  for(const plan of SALE_MEMBER_PLANS){\n"
+      ],
+      [
+        1384,
+        1579,
+        "    if(candidate.inputTokens>limits.inputTokens&&fits({...candidate,automaticMemory:limits.automaticMemory}))return {...result,action:'capacity',suggestedTokens,upgradePlan:plan};\n"
+      ],
+      [
+        2464,
+        2772,
+        "  const explain=(capacity:import('../../src/lib/storyTurnPreview').StoryMemoryInputCapacity)=>({...capacity,entitlement:{plan,planInputLimit,upgradePlan:nextAvailableContextPlan(planInputLimit)}});\n"
+      ]
+    ]
+  },
+  "src/components/ActiveStoryPlaces.tsx": {
+    "group": "app",
+    "base": "985d60623a86521429b7450938f55c926d84d9e14e522af9a700ecfdfd806842",
+    "result": "209d048d74d7f86ac06571d726b4c3c2613d2f5e4e49d5dfb60851c1fc83bf9e",
+    "edits": [
+      [
+        1780,
+        1959,
+        "  const planName=recommendation==='max'?'Max':recommendation==='pro'?'Pro':'Plus';\n"
+      ],
+      [
+        9671,
+        9939,
+        "        {onMembership&&!needed&&usage?.limit!==null&&usage?.limit!==ACTIVE_STORY_LIMITS.max&&<button type=\"button\" className=\"min-h-9 rounded-lg px-1 text-primary-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary\" onClick={()=>onMembership('pro',usage?activeStoryUsed(usage):0)}>{copy.membership}</button>}\n"
+      ]
+    ]
+  },
+  "src/components/CharacterVoice.tsx": {
+    "group": "app",
+    "base": "4c51c73c2974bea3736ca4c4b8c038925a684e65458be19d95db85b8aa6d66aa",
+    "result": "7fc9815f628f196ab8aedf8a1e461feb3a774b12361dc5099fbc48816433b93e",
+    "edits": [
+      [
+        3181,
+        3493,
+        "  note: ['只朗读以下台词。生成失败不扣费。更换音色或情绪后，费用会重新计算。', 'Only the dialogue below will be voiced. Failed generations are free. Changing the voice or emotion updates the estimate.'],\n"
+      ]
+    ]
+  },
+  "src/components/EnergyMembershipAddon.tsx": {
+    "group": "app",
+    "base": "b0a436103e185060786053f13373c1ab3e8d03bb33fbe299deb6f4a48655b841",
+    "result": "3a3b0b09837b6ca2963be5e80656750d214b2cb429d1d82a0f485483746c5851",
+    "edits": [
+      [
+        256,
+        256,
+        "import { SALE_MEMBER_PLANS } from '../lib/memberPlans';\n"
+      ],
+      [
+        908,
+        975,
+        "    void Promise.all(SALE_MEMBER_PLANS.map(plan =>\n"
+      ],
+      [
+        1101,
+        1206,
+        "        .then(r => r.success ? r.data?.find(q => q.plan === plan && q.bundle.packId === pack.id && !q.blocked) : undefined)\n"
+      ]
+    ]
+  },
+  "src/components/FeatureMembershipPanel.tsx": {
+    "group": "app",
+    "base": "eda1ae22581825f1ed2c05d45f927dab5a0c1fff9fd67d766cf8eb8854364cee",
+    "result": "017f88b4a391b7c7532b34db223cb7b399e582162ac544de10e53207e79f25c2",
+    "edits": [
+      [
+        475,
+        659,
+        "import { apiRequest, stripeBuyFeatures, submitManualPayment, checkPayStatus, isLoggedIn, getStoredUser, observeFeaturePaymentQr, type PayConfig } from '../services/api';\nimport { paidPlanName, type SaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        1532,
+        1755,
+        "  onReadyChange: (ready: boolean) => void; config: PayConfig; plan: SaleMemberPlan; formId: string; onBusyChange: (busy: boolean) => void; onMessageChange: (message: string) => void; manualOpen: boolean; onNeedLogin?: () => void;\n"
+      ],
+      [
+        11003,
+        11169,
+        ""
+      ],
+      [
+        12583,
+        12795,
+        "    if (!window.confirm(receiptCopy.confirm.replace('{item}', paidPlanName(plan) + ' · ' + (bundle?bundle.energy+' '+words.unit+' · '+words.hint:copy.tab)).replace('{amount}', '¥' + qrItem.priceCny.toFixed(2)))) return;\n"
+      ],
+      [
+        17208,
+        17796,
+        "      <div className=\"flex items-center justify-between gap-2 text-xs\"><span className=\"text-sm font-semibold text-ink\">{en?`Add permanent energy to ${paidPlanName(plan)}`:tw?`給 ${paidPlanName(plan)} 配上永久元氣`:`给 ${paidPlanName(plan)} 配上永久元气`}</span><button type=\"button\" aria-pressed={!packId} onClick={()=>{const live=reserved?.orderId||quote?.pendingOrderId;const base=config.featurePurchaseQuotes?.[plan]?.pendingOrderId;if(live && base!==live)void cancelQuote('');else setPackId('');}} className=\"min-h-11 shrink-0 rounded-lg px-2 text-primary-text underline\">{en?'No energy':tw?'不加元氣':'不加元气'}</button></div>\n"
+      ],
+      [
+        20432,
+        20614,
+        "      <p className=\"font-semibold text-primary-text\">{en?'Selected: ':tw?'已選：':'已选：'}{paidPlanName(plan)} {en?'30 days':'30天'} + {bundle.energy} {en?'permanent energy':tw?'永久元氣':'永久元气'}</p>\n"
+      ],
+      [
+        23653,
+        23786,
+        "        <p className=\"text-xs text-ink-soft\">{paidPlanName(plan)} · {bundle?bundle.energy+' '+words.unit+' · '+words.hint:copy.noEnergy}</p>\n"
+      ]
+    ]
+  },
+  "src/components/home-membership.css": {
+    "group": "app",
+    "base": "df57075d3f536144fe8a8f0202772912b9975935c7abc949c67c7de289f4cf72",
+    "result": "279f0945cd36e67f82de9c94f1ff8badfefef21484be709c2f2025c917aa1b70",
+    "edits": [
+      [
+        691,
+        769,
+        ""
+      ],
+      [
+        1789,
+        1851,
+        ""
+      ],
+      [
+        2756,
+        2857,
+        "  .home-plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n"
+      ]
+    ]
+  },
+  "src/components/HomeMembershipPlans.tsx": {
+    "group": "app",
+    "base": "aa638bcf318407e95405363118975d38d0e6e13fd56d50ab4d5caee9076b199f",
+    "result": "8e8a9b6ed90a0b13369c69068bdb0552011ddc85b0ec15fec5f6ccdb5aa6742b",
+    "edits": [
+      [
+        68,
+        132,
+        "import { SALE_MEMBER_PLANS, type SaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        680,
+        783,
+        ""
+      ],
+      [
+        1459,
+        1738,
+        "  const standard = SALE_MEMBER_PLANS.filter(available);\n  const names = { plus: t('mPlusName'), pro: t('mProName'), max: 'Max' };\n  const card = (plan: SaleMemberPlan, wide = false) => {\n"
+      ],
+      [
+        1840,
+        1990,
+        "    const weekly=!featuresOnly?config.weeklyMembership?.plans[plan]:undefined;\n"
+      ],
+      [
+        2088,
+        2208,
+        "    const title=(featuresOnly?trust.featureName:trust.bundleName).replace('{plan}',names[plan]);\n"
+      ],
+      [
+        2398,
+        2605,
+        "    const daily = credit != null && unit != null && unit > 0 ? Math.floor(credit / unit) : undefined;\n"
+      ],
+      [
+        2671,
+        2783,
+        "      className={`home-plan-card ${wide ? 'home-plan-card-wide' : ''}`}\n"
+      ],
+      [
+        3245,
+        3542,
+        "        <span className=\"home-plan-price\">{mainPrice(config,price?.usd,price?.hkd,price?.cny)}<span className=\"home-plan-term\">{weekly?weeklyCopy.term:featuresOnly ? t('homeMemberTerm', { n: config.featureMembership!.days }) : t('memPerMonth')}</span></span>\n"
+      ],
+      [
+        3763,
+        4101,
+        "          {weekly?<span>{weeklyCopy.period.replace('{n}',String(weekly.energy))} · {weeklyCopy.total.replace('{n}',String(weekly.energy*4))}</span>:daily != null && <span>{t('homePlusQuota', { n: daily })}</span>}\n"
+      ],
+      [
+        4169,
+        4305,
+        "        {featuresOnly ? t('homeMemberNoEnergy') : <PricingOfferBadge config={config} plan={plan} />}\n"
+      ],
+      [
+        4562,
+        4685,
+        ""
+      ]
+    ]
+  },
+  "src/components/membership.css": {
+    "group": "app",
+    "base": "db3992e6a95c0f8662d70a44d7ea21f6fe18e9cf0e134a05b1f23543bc15cf83",
+    "result": "f7a2cd359c02b073b8119627c88c8dbbd754d776b491f221e754fadada69be09",
+    "edits": [
+      [
+        26205,
+        26205,
+        ".member-compare-options[data-count=\"4\"] { grid-template-columns:repeat(4,minmax(0,1fr)); }\n@media (max-width:374px) {\n  .member-compare-options[data-count=\"4\"] { grid-template-columns:repeat(2,minmax(0,1fr)); }\n}\n"
+      ]
+    ]
+  },
+  "src/components/MembershipCompare.tsx": {
+    "group": "app",
+    "base": "fa05ba9e9db1c178671bfa418a0f74ea1297d6c541e341a17cc085122793f5e9",
+    "result": "100d3fb5b7023edf7d2934534f673fa423abe44e2ca76bc1a7615e15770b7752",
+    "edits": [
+      [
+        993,
+        1130,
+        "import { Star, Gauge, MessageCircle, BookOpenText, ListChecks, VenetianMask, ChevronDown, Coffee, Sun, Gem } from 'lucide-react';\n"
+      ],
+      [
+        2068,
+        2164,
+        "import { isSaleMemberPlan, type SaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        2450,
+        2518,
+        ""
+      ],
+      [
+        2822,
+        2930,
+        "  onOpenPay?: (plan: SaleMemberPlan, term?: PayTerm, habit?: string) => void;\n"
+      ],
+      [
+        3151,
+        3283,
+        "  onSelectionChange?: (offer: { plan: SaleMemberPlan; term: PayTerm; price: string } | null) => void;\n"
+      ],
+      [
+        6330,
+        6541,
+        "  const entryPlan = membershipEntryPlan(initialPlan, currentPlan);\n"
+      ],
+      [
+        7053,
+        7053,
+        "    if (!isSaleMemberPlan(key)) return;\n"
+      ],
+      [
+        7451,
+        7608,
+        "    const current = membershipEntryPlan(undefined, currentPlan);\n"
+      ],
+      [
+        7955,
+        8279,
+        ""
+      ],
+      [
+        8626,
+        8802,
+        "    return Number.isFinite(value) ? value! : key === 'free' ? 24000 : key === 'plus' ? 40000 : key === 'pro' ? 56000 : 72000;\n"
+      ],
+      [
+        12269,
+        12473,
+        "  const recByUsage: 'free' | SaleMemberPlan = usageTiao <= freeTiao ? 'free' : usageTiao <= plusTiao ? 'plus' : hasMax && proTiao > 0 && usageTiao > proTiao ? 'max' : 'pro';\n"
+      ],
+      [
+        18416,
+        18537,
+        "  const cards: { key: 'free' | SaleMemberPlan; name: string; tag: string; price: string; note: string; orig: string; cta: string }[] = [\n"
+      ],
+      [
+        19069,
+        19446,
+        ""
+      ],
+      [
+        21179,
+        21281,
+        "  const PLAN_COLS: { key: 'free' | SaleMemberPlan; head: string }[] = [\n"
+      ],
+      [
+        21655,
+        21813,
+        ""
+      ],
+      [
+        25848,
+        26682,
+        ""
+      ],
+      [
+        28722,
+        29911,
+        "    daily: Number(c.key === 'max' ? toTiao(q?.maxDailyCredit) : c.key === 'pro' ? aiQuotaPro : aiQuotaPlus),\n    memory: c.key === 'max' ? q?.memoryMax ?? 240 : c.key === 'pro' ? memPro : memPlus,\n    context: c.key === 'plus' ? ctxPlus : c.key === 'max' ? ctxMax : ctxPro,\n    skins: c.key === 'max' ? 3 : c.key === 'pro' ? 2 : 1,\n    creative: c.key === 'max' ? q?.generationMax ?? 5 : c.key === 'pro' ? 3 : 0,\n    monthlyGift: Number(c.key === 'max' ? toTiao(q?.maxMonthlyCredit) : c.key === 'pro' ? proMonthlyTiao : plusMonthlyTiao),\n"
+      ],
+      [
+        30279,
+        31064,
+        "    const id = key === 'plus' ? 'daily' : key === 'pro' ? 'heavy' : 'premium';\n    const icon = key === 'plus' ? Sun : key === 'pro' ? BookOpenText : Gem;\n    const period = !featuresOnly&&weekly&&isWeeklyMembershipPlan(key)?weeklyCopy.term:featuresOnly ? featureIntro.cardTerm : term === 'yearly' ? featureIntro.cardYearly : term === 'lifetime' ? featureIntro.cardLifetime : featureIntro.cardMonthly;\n    const daily = weekly&&isWeeklyMembershipPlan(key)?weeklyCopy.period.replace('{n}',String(weekly.plans[key].energy)):featureIntro.cardDaily.replace('{n}', String(plan.daily));\n"
+      ],
+      [
+        31773,
+        32021,
+        "    featureAdvice.push({ id, icon, title: featureIntro.featureScenes[id], product: linkedProduct || (featuresOnly ? plan.name : `${plan.name} · ${daily}`), price: linkedPrice || plan.price + period,\n"
+      ],
+      [
+        32727,
+        33072,
+        "  const activeOffer = offers.find(p => p.key === selectedPlan) || offers[0];\n"
+      ],
+      [
+        35483,
+        35927,
+        "    { key: 'ai', group: storyGroup, label: weekly ? t('memFeatureAiQuota') : t('memberCompareDaily'), values: comparisonPlans.map(p => weekly&&isWeeklyMembershipPlan(p.key)?weeklyCopy.period.replace('{n}',String(weekly.plans[p.key].energy)):Number.isFinite(p.daily) ? String(p.daily) : UNL()), hint: weekly?weeklyCopy.rules:t('memFeatureAiQuotaHint') },\n"
+      ],
+      [
+        41485,
+        41750,
+        "        <p>{weekly&&isWeeklyMembershipPlan(selectedPlan)?weeklyCopy.rules:t(term === 'monthly' ? 'memBillingMonthly' : term === 'yearly' ? 'memBillingYearly' : 'memBillingLifetime')}</p>\n"
+      ]
+    ]
+  },
+  "src/components/MembershipModal.tsx": {
+    "group": "app",
+    "base": "284bcb549c5064f42b40d7cf3d0d9cae80a30a4b57613296ab6f8fc76f530a5f",
+    "result": "a539d7c3e15ec7e6211330895a3fe4de8e86e5cde50ed7ca2530b78d533a152d",
+    "edits": [
+      [
+        987,
+        1135,
+        "import { SALE_MEMBER_PLANS, paidPlanName, type SaleMemberPlan } from '../lib/memberPlans';\nimport { membershipEntryFamily, type MembershipComparisonState, type MembershipBenefit } from '../lib/membershipJourney';\n"
+      ],
+      [
+        2471,
+        2603,
+        "  onOpenPay: (plan: SaleMemberPlan, term?: PayTerm, habit?: string, channel?:PaymentChannel) => void;\n"
+      ],
+      [
+        3344,
+        3474,
+        "  onSelectionChange?: (plan: SaleMemberPlan, family: 'features' | 'bundle', term: PayTerm) => void;\n"
+      ],
+      [
+        4442,
+        4765,
+        "  const [offer, setOffer] = useState<{ plan: SaleMemberPlan; term: PayTerm; price: string } | null>(null);\n  const [familyChoice, setFamilyChoice] = useState(initialFamily);\n"
+      ],
+      [
+        6598,
+        6842,
+        "    void Promise.all(SALE_MEMBER_PLANS.map(plan=>apiRequest<FeatureEnergyQuote[]>('/api/payment/features/energy-quotes?plan='+plan,{cache:'no-store',retries:0}).then(r=>r.success?r.data?.find(q=>q.plan===plan && q.bundle.packId===featurePackId):undefined)))\n"
+      ],
+      [
+        11401,
+        11401,
+        "      if (result.data?.quote && result.data.quote.plan !== offer.plan) {\n        setBundleMessage(t('upgradeFailed'));\n        return;\n      }\n"
+      ],
+      [
+        14835,
+        15033,
+        "  const selectedName = offer ? paidPlanName(offer.plan) : '';\n"
+      ],
+      [
+        19188,
+        19361,
+        "    if (!weeklyBundle && offer.term === 'monthly') { onOpenPay(offer.plan, offer.term, undefined, 'stripe'); return; }\n"
+      ],
+      [
+        19418,
+        19606,
+        "      const result = await stripePay(offer.plan, weeklyBundle ? 28 : undefined, 'payment', offer.term, config?.pricingVersion);\n"
+      ]
+    ]
+  },
+  "src/components/MembershipPlanOverview.tsx": {
+    "group": "app",
+    "base": "bc783cc929c3921064d0af146e72c33898d4eb54ec69fd1034626219e8c5f294",
+    "result": "3152404ef82b2bb7bebcd905fc2dfee551abf6660aa6f5a0bc564d21ff82a188",
+    "edits": [
+      [
+        820,
+        820,
+        "import type { SaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        1009,
+        1099,
+        "  key: SaleMemberPlan; name: string; price: string; note: string; orig: string;\n"
+      ],
+      [
+        8798,
+        9187,
+        ""
+      ],
+      [
+        9514,
+        10031,
+        "    {!featuresOnly && <div className=\"member-benefit-strip\" data-testid=\"membership-benefit-strip\"><Gift size={14} aria-hidden=\"true\" /><span>{weekly ? weeklyCopy.period.replace('{n}',String(weekly.energy)) : intro.dailyShort.replace('{n}', String(offer.daily))}</span>{weekly&&<strong>{weeklyCopy.total.replace('{n}',String(weekly.energy*4))}</strong>}{!weekly&&offer.monthlyGift > 0 && <strong>{intro.giftShort.replace('{n}', String(offer.monthlyGift))}</strong>}</div>}\n"
+      ],
+      [
+        10671,
+        11410,
+        "        <p className=\"member-compare-caption\" id={`${sectionId}-limit`} role=\"status\"><strong>{intro.chooseCompare}</strong><span>{intro.compareLimit.replace('{n}', String(visiblePlans.length)).replace('{total}', String(comparisonPlans.length))}</span></p>\n        <div className=\"member-compare-options\" data-count={comparisonPlans.length}>{comparisonPlans.map(plan => <label key={plan.key} data-checked={compared.includes(plan.key)}>\n          <input type=\"checkbox\" value={plan.key} checked={compared.includes(plan.key)}\n            onChange={() => setCompared(previous => previous.includes(plan.key) ? previous.filter(key => key !== plan.key) : [...previous, plan.key])} />\n"
+      ]
+    ]
+  },
+  "src/components/MembershipRenewalSummary.tsx": {
+    "group": "app",
+    "base": "42ef4a4fc7ace46077baffd7ad0007507b888d52386124463c1a067fe11ad948",
+    "result": "38043c9c0626a0eec91ee4c4803f644fb8e2c42046133350b0112246b68da504",
+    "edits": [
+      [
+        188,
+        239,
+        "import { paidPlanName, type SaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        304,
+        394,
+        "import { getStripePortal,getToken, type PayConfig } from '../services/api';\n"
+      ],
+      [
+        626,
+        742,
+        "  beforePay?: ReactNode; context: MembershipPurchaseContext; plan: SaleMemberPlan; config: PayConfig | null; days: number;\n"
+      ],
+      [
+        3349,
+        3775,
+        "        {[30, 60, 90].map(value => <button key={value} type=\"button\" disabled={busy} aria-pressed={days === value} onClick={() => onDays(value)} className={`min-h-[44px] flex-1 rounded-xl border px-3 py-2 text-sm ${days === value ? 'border-primary bg-primary-lighter text-primary-text' : 'border-clay-border text-ink-soft'}`}>{t('purchaseDays', { days: value })}</button>)}\n"
+      ]
+    ]
+  },
+  "src/components/MembershipUpgradeSummary.tsx": {
+    "group": "app",
+    "base": "7d4a63267de5b0c806cf37ff42dfdb34b499e8844ace37710243f880a685585e",
+    "result": "81f807df95478f305aa83217f18c4bd4ff01409de452a71cc2e56ae696da18c6",
+    "edits": [
+      [
+        335,
+        386,
+        "import { isSaleMemberPlan, paidPlanName } from '../lib/memberPlans';\n"
+      ],
+      [
+        1294,
+        1294,
+        "  if (quote && !isSaleMemberPlan(quote.plan)) return <p role=\"alert\">{t('memberPlanUnavailable')}</p>;\n"
+      ],
+      [
+        2562,
+        2797,
+        "    {!quote?.weekly && <PaymentModeChoice currency={quote?.currency || currency} mode={mode} onChange={value => { setMessage(''); onMode(value); }} disabled={busy || loading} />}\n"
+      ]
+    ]
+  },
+  "src/components/MembershipUsageAdvice.tsx": {
+    "group": "app",
+    "base": "ed894424687da494a8d3287308c83e8653dec57c30bbc3c4a033c101758c2d68",
+    "result": "54a0d02966ab0ee3b21fbf8c34a9cbb6d24e0187f1b0651562dff714c0e6f829",
+    "edits": [
+      [
+        1169,
+        1257,
+        "  id: 'casual' | 'daily' | 'heavy' | 'premium'; icon: LucideIcon;\n"
+      ],
+      [
+        2372,
+        2503,
+        "      const title = option.title ?? intro.scenes[option.id];\n"
+      ]
+    ]
+  },
+  "src/components/MemoryCapacityNotice.tsx": {
+    "group": "app",
+    "base": "6856c9acc9e1456b8a121415867d766d0c8ec7ab3b07ab6c05db1e7e9b7d5dbd",
+    "result": "9515fbaeaba7c7c0953ec8ec3fe3a921726ba08e44999c33a0e9dab0cf944c6a",
+    "edits": [
+      [
+        341,
+        341,
+        "import {isSaleMemberPlan} from '../lib/memberPlans';\n"
+      ],
+      [
+        1915,
+        2186,
+        "  const show=capacityScope===scope&&!hidden&&capacity?.limited&&capacity.recommendUpgrade&&capacity.upgradeAvailable&&isSaleMemberPlan(capacity.upgradePlan);\n  useEffect(()=>{if(show)markMemoryUpgradeShown(owner);},[show,owner]);\n  if(!show)return null;\n"
+      ]
+    ]
+  },
+  "src/components/PayModal.tsx": {
+    "group": "app",
+    "base": "a787f95188203a92185974beb84473f3a8cb9992ff32e4473b4abad250f126fd",
+    "result": "e95b5b749f72a1a11defde9e3cc5fb1c7f6834fe27c664675c43046d158a78a2",
+    "edits": [
+      [
+        1256,
+        1323,
+        "import { isSaleMemberPlan, memberPlanRank, paidPlanName, type SaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        9374,
+        9435,
+        "  // Never map an old checkout to another charge. Credit-pack purchases remain independent.\n  const requestedPlan = isSaleMemberPlan(plan) ? plan : null;\n  const [localPlan, setLocalPlan] = useState<SaleMemberPlan>(requestedPlan ?? 'plus');\n"
+      ],
+      [
+        10264,
+        10408,
+        "  const billingMode = weekly ? 'payment' : term === 'monthly' ? checkoutMode : 'payment';\n"
+      ],
+      [
+        10968,
+        11032,
+        "  const checkUpgrade = open && mode === 'plan' && !!requestedPlan && isLoggedIn();\n"
+      ],
+      [
+        11282,
+        11423,
+        "    void getMembershipUpgradeQuote(localPlan, upgradeMode).then(result => {\n      if (result.data?.quote && result.data.quote.plan !== localPlan) {\n        if (alive) setUpgrade({ key: upgradeKey, quote: null, error: true });\n        return;\n      }\n"
+      ],
+      [
+        12600,
+        12638,
+        "    if (!open || planTouched || !requestedPlan) return;\n"
+      ],
+      [
+        12703,
+        12862,
+        "    setLocalPlan(isSaleMemberPlan(energyPlan) && memberPlanRank(energyPlan) > memberPlanRank(requestedPlan) ? energyPlan : requestedPlan);\n  }, [open, requestedPlan, planTouched, quota?.energyPlan, quota?.plan]);\n"
+      ],
+      [
+        15081,
+        15477,
+        "      const m: 'subscription' | 'payment' = term === 'monthly' ? mode : 'payment';\n      const r = await stripePay(localPlan, weekly ? 28 : term === 'monthly' ? (upgrade?.context?.intent === 'renew' ? renewDays : days) : undefined, m, term, config?.pricingVersion, habit);\n"
+      ],
+      [
+        17845,
+        17984,
+        "  const ratio = weekly ? 1 : term === 'monthly' && days && days > 0 ? days / 30 : 1;\n"
+      ],
+      [
+        19517,
+        19641,
+        "  const offerBadge = config?.legacyMember && term === 'monthly'\n"
+      ],
+      [
+        20720,
+        20783,
+        "  const [manualPlan, setManualPlan] = useState<SaleMemberPlan>(localPlan);\n"
+      ],
+      [
+        21882,
+        22131,
+        "  const manualPlanItems = manualItems.filter(i => i.kind === 'plan' && isSaleMemberPlan(i.plan) && i.purchase);\n  const manualTiers: SaleMemberPlan[] = [];\n  for (const item of manualPlanItems) if (isSaleMemberPlan(item.plan) && !manualTiers.includes(item.plan)) manualTiers.push(item.plan);\n"
+      ],
+      [
+        32167,
+        33011,
+        "                <p id=\"pay-qr-title\" className=\"text-sm font-semibold text-primary-text\">{t(manualCat === 'plan' && effectiveTerm === 'yearly' ? 'payAnnualFixedPrice' : 'payManualOffer')}</p>\n                <p className=\"payment-manual-selection\" data-testid=\"manual-selected-item\">{manualCat === 'plan' ? paidPlanName(effectivePlan) + ' · ' + (weekly ? (upgrade?.quote?.weekly?t('upgradeTitle'):weeklyCopy.term.slice(1)) : t(effectiveTerm === 'yearly' ? 'memTermYearly' : 'memberFixedTerm')) : manualCat === 'credit' ? t('payCreditTiao', { n: effectivePack?.tiao || 0 }) : archiveStory?.title || t('payManualPickStory')}</p>\n"
+      ],
+      [
+        36226,
+        36420,
+        "                        onChange={(k) => { if (!isSaleMemberPlan(k)) return; setManualTouched(true); setManualPlan(k); setPlanTouched(true); setLocalPlan(k); setManualStatus({ kind: 'idle', text: '' }); }}\n"
+      ],
+      [
+        44649,
+        44649,
+        "  if (!creditMode && !requestedPlan) return <Modal open={open} onClose={onClose} panelRef={panel} title={checkout.memberTitle} zClass=\"z-[130]\">\n    <p className=\"text-sm leading-relaxed text-ink\">{t('memberPlanUnavailable')}</p>\n    {onOpenMembership && <button type=\"button\" onClick={() => onOpenMembership('bundle')} className=\"mt-3 min-h-11 w-full rounded-xl bg-primary-strong px-4 text-white\">{membershipIntroCopy[getLang()].changePlan}</button>}\n  </Modal>;\n"
+      ],
+      [
+        47044,
+        47692,
+        "        {onSwitchPlan && config && <label className=\"payment-plan-select\"><span>{membershipIntroCopy[getLang()].checkoutPlanLabel}</span><select value={localPlan} onChange={event => { const next=event.target.value;if(!isSaleMemberPlan(next))return;setPlanTouched(true);setLocalPlan(next);onSwitchPlan(next); }} disabled={busy} data-testid=\"checkout-plan-select\">\n          {(config.availablePlans ?? ['plus','pro']).filter(key => isSaleMemberPlan(key) && memberPlanRank(key) >= memberPlanRank(quota?.energyPlan ?? quota?.plan ?? 'free')).map(key => <option key={key} value={key}>{paidPlanName(key)}</option>)}\n"
+      ],
+      [
+        48920,
+        49202,
+        "        {!weekly && term === 'monthly' && <PaymentModeChoice oncePrice={oncePrice} subscriptionPrice={subPrice} currency={cur} mode={billingMode} onChange={value => { setCheckoutMode(value); setMessage(''); }} disabled={busy} />}\n"
+      ],
+      [
+        49347,
+        49564,
+        "            <p className=\"checkout-order-name\">{energyTrustCopy[getLang()].bundleName.replace('{plan}',paidPlanName(localPlan))}</p>\n"
+      ],
+      [
+        50051,
+        50379,
+        "            <p className=\"checkout-order-entitlement\">{weekly ? weeklyCopy.period.replace('{n}',String(weekly.energy)) : allowance !== null ? checkout.daily.replace('{n}', String(allowance)) : membershipIntroCopy[getLang()].bundleSummary}</p>\n"
+      ],
+      [
+        51795,
+        52292,
+        ""
+      ],
+      [
+        52388,
+        52691,
+        "          <p className=\"font-semibold\">{t('memberCompareSkins')} · {t(localPlan === 'plus' ? 'memberSkinSingle' : 'memberSkinCount', { n: localPlan === 'max' ? 3 : localPlan === 'pro' ? 2 : 1 })}</p>\n"
+      ],
+      [
+        59182,
+        59516,
+        "        beforeAction={!manualOpen&&!creditMode&&!showUpgrade&&!renewalAction?(billingMode==='subscription'?<p data-testid=\"subscription-order-terms\">{checkout.renewal.replace('{price}',renewalSubPrice||subPrice)}</p>:term!=='monthly'?<p>{t('checkoutOnceTitle')}</p>:undefined):undefined}\n"
+      ],
+      [
+        59873,
+        60037,
+        "          onClick:manualOpen?()=>{void submitManual();}:showUpgrade||renewalAction?undefined:()=>{void(creditMode?handleCredit():handleStripe(billingMode));}}}/>}\n"
+      ]
+    ]
+  },
+  "src/components/PricingNotice.tsx": {
+    "group": "app",
+    "base": "2e4c61bbbc39ce5a05a6321970f58d39f8c4807bda2b9253d750bdb2a89af79f",
+    "result": "887e7f1533f87103547fe3707fe21b1380bcf58dca687028b544a04bb1472dc2",
+    "edits": [
+      [
+        1011,
+        1312,
+        "  if (plan === 'mini' || plan === 'flagship') return null;\n  if(config.weeklyMembership)return <div data-testid=\"membership-offer-rules\"><p>{weeklyMembershipCopy[getLang()].rules}</p><p>{weeklyMembershipCopy[getLang()].single}</p></div>;\n"
+      ]
+    ]
+  },
+  "src/components/RoleplayComposerTools.tsx": {
+    "group": "app",
+    "base": "f405914b14d81d98d93f0ae4c4ccf3acbdfbf138de34e8b77efb93ac9203e7b8",
+    "result": "4d997aa2e4dfa50bdeb9ac6d5bed6af78b9f5044a12d63002b16c55a5336cc0a",
+    "edits": [
+      [
+        5490,
+        5616,
+        "        <StoryToolAllowance version={String(loading)} onMembership={onMembership && (action => { setOpen(false); onMembership(action); })} />\n"
+      ]
+    ]
+  },
+  "src/components/RoleplayPage.tsx": {
+    "group": "app",
+    "base": "bc5473a131ddf9ac2dfe1d2185d253600d5a502093f97d883093593f46f021f6",
+    "result": "08b174638be9fd2835f314ca0e3942f618c2300050f12b127588cdd011ca1c01",
+    "edits": [
+      [
+        3109,
+        3109,
+        "import { storyToolUpgrade, type StoryToolAction } from '../lib/storyToolLimits';\n"
+      ],
+      [
+        135077,
+        135077,
+        "  const toolPlan = storyToolUpgrade(chatQuota?.plan);\n  const openToolMembership = onOpenMembership && toolPlan\n    ? (action?:StoryToolAction) => onOpenMembership(toolPlan, 'features', storyToolBenefit(action))\n    : undefined;\n"
+      ],
+      [
+        367687,
+        367889,
+        "            <div className=\"mt-2\"><StoryToolAllowance actions={['draft']} version={String(drafting)} onMembership={openToolMembership} /></div>\n"
+      ],
+      [
+        374986,
+        375305,
+        "            {draftError && (draftError === 'STORY_TOOL_DAILY_LIMIT' ? <StoryToolLimitNotice action=\"draft\" onDismiss={() => setDraftError('')} onMembership={openToolMembership} /> : <p role=\"alert\" className=\"text-[11px] text-red-500 mt-1.5\">{draftError}</p>)}\n"
+      ],
+      [
+        383679,
+        384000,
+        "              {draftError && (draftError === 'STORY_TOOL_DAILY_LIMIT' ? <StoryToolLimitNotice action=\"draft\" onDismiss={() => setDraftError('')} onMembership={openToolMembership} /> : <p role=\"alert\" className=\"mt-1.5 text-[11px] text-red-500\">{draftError}</p>)}\n"
+      ],
+      [
+        532664,
+        532959,
+        "        {sendFailed === 'STORY_TOOL_DAILY_LIMIT' && !sending && !regenerating && <StoryToolLimitNotice action={failedToolAction} onDismiss={() => setSendFailed(null)} className=\"mx-auto max-w-[92%]\" onMembership={openToolMembership} />}\n"
+      ],
+      [
+        535358,
+        536319,
+        "            extraActions={sendFailed==='STORY_INPUT_TOO_LARGE'?<button type=\"button\" className=\"min-h-11 rounded-xl px-3 text-primary-text\" onClick={()=>{setMemoryOmittedIds([]);setMemoryInitialView('settings');setMemoryOpen(true);}}>{storyTurnPreviewCopy[getLang()].viewOrganization}</button>:sendFailed === 'ACTIVE_STORY_LIMIT' ? <ActiveStoryPlaces expanded onCapacityAvailable={()=>setSendFailed(null)} onMembership={(plan,used) => onOpenMembership?.(plan, 'features',used)} /> : sendFailed === 'STORY_REMOVED' ? undefined : !['STORY_INPUT_TOO_LARGE','STORY_MEMORY_LIMIT'].includes(sendFailed||'') && sendFailed !== 'FAIR_USE_LIMIT' && sendFailed !== 'EDGE_UNAVAILABLE' ? <RoleplayChatModelPicker\n"
+      ],
+      [
+        547333,
+        547473,
+        "          onBoost={() => setBoostOpen(true)} onMembership={openToolMembership} />\n"
+      ],
+      [
+        550806,
+        551591,
+        "            suggestError ? suggestError === 'STORY_TOOL_DAILY_LIMIT' ? <StoryToolLimitNotice action=\"suggestions\" onDismiss={() => { setSuggestError(''); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid=\"rp-composer-suggest\"]')?.focus({preventScroll:true})); }} onMembership={openToolMembership} /> : <div className=\"rp-suggestion-error flex items-center gap-1 text-ink-soft\"><p role=\"alert\" className=\"min-w-0 flex-1 leading-relaxed\">{suggestError}</p><StoryNoticeClose testId=\"rp-suggest-error-close\" onClose={()=>{setSuggestError('');requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-testid=\"rp-composer-suggest\"]')?.focus({preventScroll:true}));}}/></div> : null\n"
+      ]
+    ]
+  },
+  "src/components/StoryAllowanceComparison.tsx": {
+    "group": "app",
+    "base": "6a4df2a519c5e80363ec7010b929555dc57bdde26d22fd748482214db7573045",
+    "result": "99f51f3c8f667571f0553c3b0eb70ebb69de53ae57d8285bf5edd52f03daba67",
+    "edits": [
+      [
+        38,
+        125,
+        "import { SALE_MEMBER_PLANS, paidPlanName, type MemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        723,
+        854,
+        "    <tbody>{(['free', ...SALE_MEMBER_PLANS] as const).map(plan => <tr key={plan} data-current={plan === currentPlan || undefined}>\n"
+      ]
+    ]
+  },
+  "src/components/StoryMemoryControlsSettings.tsx": {
+    "group": "app",
+    "base": "ba9bf85300d86ebfa05dc4f49f87a0693aa9e8bed4e813559c1feddc197dca4e",
+    "result": "6a8cf4153aa6aa7f21ff567d5375953d803cf5ee1a4d45f1766dfc33fdf98018",
+    "edits": [
+      [
+        69,
+        69,
+        "import { isSaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        4775,
+        4823,
+        "  const upgradePlan = isSaleMemberPlan(entitlement?.upgradePlan)?entitlement.upgradePlan:undefined;\n"
+      ]
+    ]
+  },
+  "src/components/StoryMemoryManager.tsx": {
+    "group": "app",
+    "base": "7988f2cda611fd13574e61a59af029a8a3b0639f177a51f2c9ae6354173dd0d2",
+    "result": "9dee003aef68217fad7d0b52966f4a19953a0447804573a74df85bbc0bb03ef4",
+    "edits": [
+      [
+        359,
+        359,
+        "import {SALE_MEMBER_PLANS,isSaleMemberPlan} from '../lib/memberPlans';\n"
+      ],
+      [
+        3471,
+        3586,
+        "import {STORY_MEMORY_CHUNK_TURNS, STORY_SETTING_KINDS, STORY_PIN_CHARS, type StorySettingKind} from '../lib/storyMemoryManagement';\n"
+      ],
+      [
+        13985,
+        13985,
+        "  const pinUpgrade=data&&data.pinChars>=data.pinLimit?SALE_MEMBER_PLANS.find(plan=>STORY_PIN_CHARS[plan]>data.pinChars):undefined;\n  const capacityUpgrade=data?.capacity?.upgradeAvailable&&isSaleMemberPlan(data.capacity.upgradePlan)?data.capacity.upgradePlan:undefined;\n"
+      ],
+      [
+        70137,
+        70338,
+        "          {pinUpgrade&&onUpgrade&&<button type=\"button\" className={button} disabled={locked} onClick={()=>onUpgrade(pinUpgrade,sessionId?'chat-pins':'story-pins')}>{c.plans}</button>}\n"
+      ],
+      [
+        77130,
+        77547,
+        "          {data.capacity?.limited && <aside data-testid=\"memory-manager-capacity\"><p className=\"font-semibold\">{capacityCopy.title}</p><p>{capacityUpgrade&&data.capacity.recommendUpgrade?capacityCopy.body:capacityCopy.highest}</p></aside>}\n          {capacityUpgrade&&onUpgrade && <button type=\"button\" className={button} disabled={locked} onClick={()=>onUpgrade(capacityUpgrade,sessionId?'memory':'story-input-limit')}>{c.plans}</button>}\n"
+      ]
+    ]
+  },
+  "src/components/StoryMemoryRecoveryNotice.tsx": {
+    "group": "app",
+    "base": "27165adcfff6ac9c3b29e9a0d9c031545e8f8283206f4cb8cb703d937e88bd31",
+    "result": "902afeff10c2e4b3c803695034ee46e847742b35f1e532af4b6c4bb1e11dccae",
+    "edits": [
+      [
+        273,
+        273,
+        "import {isSaleMemberPlan} from '../lib/memberPlans';\n"
+      ],
+      [
+        601,
+        601,
+        "  const upgradePlan=isSaleMemberPlan(recovery.upgradePlan)?recovery.upgradePlan:undefined;\n"
+      ],
+      [
+        861,
+        899,
+        "    <p>{text(c[recovery.action==='capacity'&&!upgradePlan?'reduce':recovery.action])}</p>\n"
+      ],
+      [
+        1465,
+        1791,
+        "      {upgradePlan&&<button type=\"button\" className=\"memory-action min-h-11 rounded-xl border border-current/30 px-3 focus-visible:outline-2 focus-visible:outline-current\" onClick={()=>onUpgrade?onUpgrade(upgradePlan):requestMembershipUpgrade('story-input-limit',upgradePlan)}>{c.plans}</button>}\n"
+      ]
+    ]
+  },
+  "src/components/StoryToolAllowance.tsx": {
+    "group": "app",
+    "base": "209cb97400f5f30a016e89192ab6779acf88e22f7b31af65676aff86afcdb86e",
+    "result": "10dcd0b473369a0322d70f1a34a770e9c3a44073f32fe9c12f22328ee0884fff",
+    "edits": [
+      [
+        200,
+        323,
+        "import { STORY_TOOL_ACTIONS, STORY_TOOL_LIMITS, storyToolUpgrade, type StoryToolAction, type StoryToolUsage } from '../lib/storyToolLimits';\n"
+      ],
+      [
+        899,
+        899,
+        "  const upgradeAction = usage && actions.find(action => usage.actions[action].limit !== null && storyToolUpgrade(usage.plan, action));\n"
+      ],
+      [
+        3671,
+        3884,
+        "      {onMembership && upgradeAction && <button type=\"button\" className=\"story-allowance-upgrade\" onClick={()=>onMembership(upgradeAction)}>{copy.chooseMembership}<ArrowUpRight className=\"h-3.5 w-3.5\" aria-hidden=\"true\" /></button>}\n"
+      ]
+    ]
+  },
+  "src/i18n/activeStoryCopy.ts": {
+    "group": "app",
+    "base": "441afa302e2da097b2ea8d9f5ab54e727735c6c3e9d5dca39887daadd9c5d1d2",
+    "result": "0ad32fdea36510dde5286bd1cbb01bf1df5aa86d131e788979c7c01d7751ce3d",
+    "edits": [
+      [
+        811,
+        885,
+        "  full:'正在玩的剧情名额已满。已有剧情仍可继续；新开剧情前，需将已存剧情总数减至当前上限以下。本次未生成、未扣元气。',\n"
+      ],
+      [
+        1226,
+        4985,
+        "const tw:typeof zh={deleteNeeded:'已佔用 {used} 部，還需刪除 {n} 部才能新開一部。',upgradeCapacity:'推薦 {plan}：可同時玩 {limit} 部，保留全部舊檔也能新開。',upgradeUnlimited:'推薦 {plan}：不限劇情部數，保留全部舊檔也能新開。',upgrade:'查看 {plan} 的劇情名額',checkoutTitle:'開通 {plan}',checkoutCapacity:'已佔用 {used} 部，{plan} 提供 {limit} 部名額。開通生效後無需刪除舊檔，即可新開劇情。',checkoutUnlimited:'已佔用 {used} 部，{plan} 不限劇情部數。開通生效後無需刪除舊檔，即可新開劇情。',otherPlans:'查看其他會員',rounds:'最高 {n} 回合',saves:'{n} 個存檔',roundsHint:'該劇情所有模式和存檔中的最高回合數，包含較早已封存的記錄。',rules:'名額說明',title:'正在玩的劇情',count:'已用 {used}／{limit} 部',unlimited:'不限部數',exempt:'舊檔保留',loading:'正在讀取名額…',failure:'暫時無法讀取名額，請重試。',retry:'重試',empty:'開始對話後，這部劇情才會佔用名額。',rule:'劇情記錄的儲存、讀取和同步會佔用伺服器儲存與執行資源，因此各檔提供不同的同時遊玩名額。全部已存劇情均計入名額，同一劇本的單人、群像和多個存檔合計佔1部；瀏覽和收藏不佔名額。',legacy:'超出名額的舊檔仍保留並可繼續遊玩。全部已存劇情計入佔用，總數低於目前上限後才能新開劇情。',full:'正在玩的劇情名額已滿。已有劇情仍可繼續；新開劇情前，需將已存劇情總數減至目前上限以下。本次未生成、未扣元氣。',remove:'刪除劇情記錄',confirm:'確認刪除這部劇情的記錄',cancel:'取消',warning:'將刪除《{title}》的單人、群像對話、章節記憶和全部存檔，無法恢復。收藏、私人設定及已購權益保留。',changed:'記錄已變動，請重新查看後再確認。',busy:'這部劇情正在生成，請完成或停止後再刪除。',removed:'這部劇情的記錄已刪除。請從劇情庫重新開始，舊頁面不會重新儲存它。',membership:'查看會員權益',perTier:'{n}部',hint:'全部已存劇情合計，同一劇本的不同模式和存檔合計佔1部。超額舊檔保留並可繼續，總數低於上限後才能新開。已售付費週期保留原權益至到期。'};\nconst en:typeof zh={deleteNeeded:'{used} places used. Delete {n} to start another story.',upgradeCapacity:'Recommended: {plan}, with {limit} story places. Keep every saved story and start another.',upgradeUnlimited:'Recommended: {plan}, with unlimited story places. Keep every saved story and start another.',upgrade:'Compare {plan} story places',checkoutTitle:'Get {plan}',checkoutCapacity:'{used} places used. {plan} provides {limit} places. Once active, keep every saved story and start another.',checkoutUnlimited:'{used} places used. {plan} provides unlimited story places. Once active, keep every saved story and start another.',otherPlans:'View other memberships',rounds:'Furthest turn: {n}',saves:'{n} saves',roundsHint:'Furthest progress across this story’s modes and saves, including older archived turns.',rules:'How places work',title:'Stories in progress',count:'{used} of {limit} stories used',unlimited:'No story count limit',exempt:'Retained story',loading:'Loading story places…',failure:'Story places are unavailable. Try again.',retry:'Retry',empty:'A story takes a place when you start a conversation.',rule:'Saving, loading and syncing story records uses server storage and computing resources. Each tier provides a different number of stories in progress. All saved stories count. Solo, ensemble and multiple saves of one story share one place. Browsing and collecting do not use places.',legacy:'Stories above the limit remain saved and playable. All saved stories count; start a new story once the total falls below your current limit.',full:'Your story places are full. Existing stories remain playable. To start another, reduce your saved story total below the current limit. Nothing was generated or charged.',remove:'Delete story records',confirm:'Confirm deletion of this story’s records',cancel:'Cancel',warning:'Delete all solo and ensemble conversations, chapter memory and saves for “{title}”. This cannot be undone. Collections, private settings and purchased rights stay.',changed:'The records changed. Review them again before confirming.',busy:'This story is generating. Finish or stop it before deleting its records.',removed:'These story records were deleted. Start again from the library; an old page cannot save them again.',membership:'View memberships',perTier:'{n} stories',hint:'All saved stories count. All modes and saves of one story share a place. Progress above the limit stays playable; start new stories once the total falls below the limit. Existing paid periods retain their original rights until expiry.'};\n"
+      ]
+    ]
+  },
+  "src/i18n/energyTrust.ts": {
+    "group": "app",
+    "base": "58eeb2973194d3a4d7d515a8b26e78182045362cd6708e12091d1ff5ad422eee",
+    "result": "616ae820e3481f8808ba0c13a2e7ffb6e6dfa5fb0195103590421c0d468ec1b7",
+    "edits": [
+      [
+        45,
+        194,
+        "  title:'元气使用设置', login:'登录后可设置账号消费预算。', wallet:'每日元气不足时', auto:'自动使用永久元气', ask:'先确认再使用永久元气', premium:'需要确认使用永久元气时，自动互动会暂停。',\n"
+      ],
+      [
+        664,
+        777,
+        "  guidance: '选购建议', flexible: '偶尔用：功能会员＋永久元气，余额不过期。', daily: '经常用：周期元气套餐，每7天刷新。',\n"
+      ],
+      [
+        1111,
+        1565,
+        "  featureName:'{plan} 功能会员', bundleName:'{plan} 周期元气套餐', per100:'每100元气约¥{n}', renewal:'本页为当前续费参考价。付款前请在Stripe收银台核对本次订单的后续扣款金额和日期；可在订阅管理中取消自动续费。', chargeRules: '计费规则', rules: 'AI按模型、输入上下文与输出长度扣元气；次数上限不等于免费。番外、分析、语音等生成前看报价。回看、重播已有音频、手动收藏不重复收生成费。永久商品仅用永久元气，购买前确认期限。', limitError:'达到你设置的元气上限，或永久元气尚未获授权。请在设置中的“元气使用设置”调整后重试。',\n"
+      ],
+      [
+        1581,
+        1731,
+        "  title:'元氣使用設定', login:'登入後可設定帳號消費預算。', wallet:'每日元氣不足時', auto:'自動使用永久元氣', ask:'先確認再使用永久元氣', premium:'需要確認使用永久元氣時，自動互動會暫停。',\n"
+      ],
+      [
+        2201,
+        2314,
+        "  guidance: '選購建議', flexible: '偶爾用：功能會員＋永久元氣，餘額不過期。', daily: '經常用：週期元氣套餐，每7天刷新。',\n"
+      ],
+      [
+        2648,
+        3102,
+        "  featureName:'{plan} 功能會員', bundleName:'{plan} 週期元氣套餐', per100:'每100元氣約¥{n}', renewal:'本頁為目前續費參考價。付款前請在Stripe收銀台核對本次訂單的後續扣款金額和日期；可在訂閱管理中取消自動續費。', chargeRules: '計費規則', rules: 'AI按模型、輸入上下文與輸出長度扣元氣；次數上限不等於免費。番外、分析、語音等生成前看報價。回看、重播已有音訊、手動收藏不重複收生成費。永久商品僅用永久元氣，購買前確認期限。', limitError:'達到你設定的元氣上限，或永久元氣尚未獲授權。請在設定中的「元氣使用設定」調整後重試。',\n"
+      ],
+      [
+        3113,
+        3465,
+        "  title:'Energy spending settings', login:'Sign in to set your account spending limits.', wallet:'When daily energy runs out', auto:'Use permanent energy automatically', ask:'Ask before using permanent energy', premium:'Automatic interactions pause when you need to confirm the use of permanent energy.',\n"
+      ],
+      [
+        4691,
+        4938,
+        "  guidance: 'Buying advice', flexible: 'Occasional use: features + permanent energy; no expiry.', daily: 'Regular use: energy refreshed every 7 days; no rollover.',\n"
+      ],
+      [
+        5722,
+        6742,
+        "  featureName:'{plan} feature membership', bundleName:'{plan} weekly energy bundle', per100:'About ¥{n} per 100 energy', renewal:'This is the current renewal reference price. Before paying, check the next charge amount and date for this order in Stripe Checkout. Cancel automatic renewal in subscription management.', chargeRules: 'Billing rules', rules: 'AI energy depends on model, input context and output length; usage limits are not free calls. Check quotes before optional stories, analysis or voice. Reading, saved-audio replay and manual saves have no repeat generation fee. Goods use permanent energy; check their duration.', limitError:'Your energy limit was reached or permanent energy was not authorized. Adjust Energy spending settings and retry.',\n"
+      ]
+    ]
+  },
+  "src/i18n/membershipCopy.ts": {
+    "group": "app",
+    "base": "e1518af9bf60da1161b5a9ba57290af5482a2939044aa3ffb5fa26707dd595ed",
+    "result": "124c31c251d1a10db752176b6cc5509b2198338abb9ca6d24109676bb13861cc",
+    "edits": [
+      [
+        587,
+        705,
+        ""
+      ],
+      [
+        908,
+        1191,
+        "    memberPremiumLegacy: '当前已购周期继续按原权益履行。', memberFixedTerm: '30天', memberPlanUnavailable: '这个方案已停售，请重新选择会员方案。',\n"
+      ],
+      [
+        1523,
+        1765,
+        "    memberValueShort: '元气价值', memberFlagshipName: '至尊',\n"
+      ],
+      [
+        2122,
+        2210,
+        ""
+      ],
+      [
+        5323,
+        5406,
+        ""
+      ],
+      [
+        8912,
+        9030,
+        ""
+      ],
+      [
+        9233,
+        9516,
+        "    memberPremiumLegacy: '目前已購週期繼續按原權益履行。', memberFixedTerm: '30天', memberPlanUnavailable: '這個方案已停售，請重新選擇會員方案。',\n"
+      ],
+      [
+        9848,
+        10090,
+        "    memberValueShort: '元氣價值', memberFlagshipName: '至尊',\n"
+      ],
+      [
+        10447,
+        10535,
+        ""
+      ],
+      [
+        13650,
+        13733,
+        ""
+      ],
+      [
+        17652,
+        17816,
+        ""
+      ],
+      [
+        18202,
+        18677,
+        "    memberPremiumLegacy: 'Your current purchased period keeps its original benefits.', memberFixedTerm: '30 days', memberPlanUnavailable: 'This plan is no longer available. Please choose another plan.',\n"
+      ],
+      [
+        19597,
+        19964,
+        "    memberValueShort: 'Energy worth', memberFlagshipName: 'Sovereign',\n"
+      ],
+      [
+        20979,
+        21199,
+        ""
+      ],
+      [
+        26934,
+        27150,
+        ""
+      ]
+    ]
+  },
+  "src/i18n/membershipIntroCopy.ts": {
+    "group": "app",
+    "base": "5b0c77a3e989258593be7cfb437bc9fb2e8593fc303b85f439e19c93cee4def0",
+    "result": "f9a5c050e8b66e82a358d03479b74c941a4d1939d7634597a396413074ac6434",
+    "edits": [
+      [
+        565,
+        786,
+        "    featureSummary: '不自动续费 · AI另扣元气', bundleSummary: 'AI按用量扣元气', premiumSummary: '指定基础模型文字无限用', freeRecap: '每章前20%', chooseCompare: '对比档位', compareLimit: '{n}/{total}', compareEmpty: '选择上方档位开始对比',\n"
+      ],
+      [
+        2824,
+        3045,
+        "    featureSummary: '不自動續費 · AI另扣元氣', bundleSummary: 'AI按用量扣元氣', premiumSummary: '指定基礎模型文字無限用', freeRecap: '每章前20%', chooseCompare: '對比檔位', compareLimit: '{n}/{total}', compareEmpty: '選擇上方檔位開始對比',\n"
+      ],
+      [
+        5244,
+        5591,
+        "    featureSummary: 'No auto-renewal · AI costs energy', bundleSummary: 'AI usage costs energy', premiumSummary: 'Unlimited designated basic text models', freeRecap: 'First 20% of each recap', chooseCompare: 'Compare plans', compareLimit: '{n}/{total} selected', compareEmpty: 'Select a plan above to compare',\n"
+      ]
+    ]
+  },
+  "src/i18n/storyMemoryManager.ts": {
+    "group": "app",
+    "base": "9e0d7dc59dfc7705ff24e2803fedb3202c5c1903c4b038447a074c0bf5b2c712",
+    "result": "8d77373633bf0c91b4f20ab12e215a8211488cccf47001bf7a2bfed24f7fe357",
+    "edits": [
+      [
+        110,
+        110,
+        "import { SALE_MEMBER_PLANS } from '../lib/memberPlans';\n"
+      ],
+      [
+        455,
+        851,
+        "const PLAN_ORDER = ['free', ...SALE_MEMBER_PLANS] as const;\nconst TIER_LABELS: Record<Lang, Record<typeof PLAN_ORDER[number], string>> = {\n  'zh-CN': { free: '免费', plus: 'Plus', pro: 'Pro', max: 'Max' },\n  'zh-TW': { free: '免費', plus: 'Plus', pro: 'Pro', max: 'Max' },\n  en: { free: 'Free', plus: 'Plus', pro: 'Pro', max: 'Max' },\n"
+      ],
+      [
+        854,
+        934,
+        ""
+      ]
+    ]
+  },
+  "src/i18n/storyToolCopy.ts": {
+    "group": "app",
+    "base": "bdd179db623c5380099beed9fe7ef67dcc9fd05affbf51dca72d1017009c9e29",
+    "result": "88e1dbfe1e961fbeda84d771519f8e86c1330d3536e49383056db9ac6d370ae6",
+    "edits": [
+      [
+        76,
+        262,
+        "  shortTitle: '剧情工具', usedUp: '{action}今日次数已用完', resetShort: '北京时间零点恢复', noCharge: '本次未扣元气', membershipShort: '会员权益', countRule: '次数全账号共用。元气余额不增加次数，会员赠礼生效后按有效档位计算。本次未生成内容。',\n"
+      ],
+      [
+        489,
+        579,
+        "  exhausted: '今日「{action}」次数已用完。北京时间零点恢复。元气余额不增加次数，会员赠礼生效后按有效档位计算。本次未生成、未扣元气。',\n"
+      ],
+      [
+        813,
+        999,
+        "  shortTitle: '劇情工具', usedUp: '{action}今日次數已用完', resetShort: '北京時間零點恢復', noCharge: '本次未扣元氣', membershipShort: '會員權益', countRule: '次數全帳號共用。元氣餘額不增加次數，會員贈禮生效後按有效檔位計算。本次未生成內容。',\n"
+      ],
+      [
+        1226,
+        1316,
+        "  exhausted: '今日「{action}」次數已用完。北京時間零點恢復。元氣餘額不增加次數，會員贈禮生效後按有效檔位計算。本次未生成、未扣元氣。',\n"
+      ],
+      [
+        1516,
+        1895,
+        "  shortTitle: 'Story tools', usedUp: 'Daily allowance used up: {action}', resetShort: 'Resets at midnight Beijing time', noCharge: 'No energy charged', membershipShort: 'Memberships', countRule: 'Uses are shared across your account. Energy balances do not add uses. An active membership gift uses its tier’s allowance. No content was generated.',\n"
+      ],
+      [
+        2357,
+        2610,
+        "  exhausted: 'Today’s allowance for {action} is used up. It resets at midnight Beijing time. Energy balances do not add uses. An active membership gift uses its tier’s allowance. Nothing was generated or charged.',\n"
+      ]
+    ]
+  },
+  "src/lib/activeStoryPlaces.ts": {
+    "group": "app",
+    "base": "cf429be5108cf4207e4d11a001b0a4e9e49fb899f82b4a22febfe87d09493130",
+    "result": "87e48562ffb8920a3d4cbfba92cc885e8514ead2e9c7bb20537d70ce7d800451",
+    "edits": [
+      [
+        116,
+        188,
+        "import { SALE_MEMBER_PLANS, type PaidMemberPlan, type SaleMemberPlan } from './memberPlans';\n"
+      ],
+      [
+        682,
+        810,
+        "export function activeStoryUpgrade(usage: ActiveStoryUsage, available: readonly PaidMemberPlan[]): SaleMemberPlan | undefined {\n"
+      ],
+      [
+        870,
+        938,
+        "  return SALE_MEMBER_PLANS.find(plan => available.includes(plan) &&\n"
+      ]
+    ]
+  },
+  "src/lib/memberPlans.ts": {
+    "group": "app",
+    "base": "27d3bd1bb019f7bad9b47756a1198dfcdf110e88dfe5edf79a55209fee66bb57",
+    "result": "fcb2efb3fcf2b49d1ef8dc7bcb8ecc6fe466c1357a55d61a7b42dcc18a4d8799",
+    "edits": [
+      [
+        0,
+        154,
+        "/** Catalogue ceiling for new sales. A cached configuration may still list retired offers. */\nexport const SALE_MEMBER_PLANS = ['plus', 'pro', 'max'] as const;\nexport type SaleMemberPlan = typeof SALE_MEMBER_PLANS[number];\nexport function isSaleMemberPlan(value: unknown): value is SaleMemberPlan {\n  return SALE_MEMBER_PLANS.some(plan => plan === value);\n}\n/** Retain legacy tiers for entitlement checks, status and order history. */\nexport const PAID_MEMBER_PLANS = [...SALE_MEMBER_PLANS, 'mini', 'flagship'] as const;\n"
+      ]
+    ]
+  },
+  "src/lib/membershipJourney.ts": {
+    "group": "app",
+    "base": "055b6afa85619c6427cbbfa2cb94fdd7d61a455921920d469c55a9f53019a479",
+    "result": "7f4d43b181c75ec070aa29745ea930a5f305f518de50bb509123fbff901f3e90",
+    "edits": [
+      [
+        0,
+        71,
+        "import { isSaleMemberPlan, memberPlanRank, SALE_MEMBER_PLANS, type PaidMemberPlan, type SaleMemberPlan } from './memberPlans';\n\nexport type MemberPlan = PaidMemberPlan;\n"
+      ],
+      [
+        121,
+        440,
+        ""
+      ],
+      [
+        1270,
+        1270,
+        "  if (!isSaleMemberPlan(plan)) return;\n"
+      ],
+      [
+        1875,
+        1982,
+        ""
+      ],
+      [
+        2200,
+        2310,
+        "  return explicit ?? (memberPlanRank(energy) > 0 && memberPlanRank(energy) >= memberPlanRank(feature) ? 'bundle' : 'features');\n"
+      ],
+      [
+        2439,
+        2594,
+        "export const initialMembershipComparison = (): MembershipComparisonState => ({plans:['free',...SALE_MEMBER_PLANS],differencesOnly:true,explanations:false});\n"
+      ],
+      [
+        2809,
+        2946,
+        "  const plans=state.plans.filter(p=>p==='free'||isSaleMemberPlan(p));\n  if((plan==='free'||isSaleMemberPlan(plan))&&!plans.includes(plan))plans.push(plan);\n  if(plans.length===state.plans.length&&plans.every((p,i)=>state.plans[i]===p))return state;\n"
+      ],
+      [
+        2975,
+        3377,
+        "export const memberPlan = (value: unknown): SaleMemberPlan | undefined =>\n  isSaleMemberPlan(value) ? value : undefined;\n/** Legacy entitlements still display on the account. Only select a live comparison column. */\nexport function membershipEntryPlan(explicit: unknown, current: unknown): SaleMemberPlan {\n  return memberPlan(explicit) ?? memberPlan(current) ?? (memberPlanRank(current)>memberPlanRank('max')?'max':'plus');\n"
+      ],
+      [
+        3379,
+        3471,
+        "export function membershipLink(search: string): {plan?: SaleMemberPlan; family: MemberFamily} {\n"
+      ]
+    ]
+  },
+  "src/lib/storyToolLimits.ts": {
+    "group": "app",
+    "base": "71f4c7c4db83b3ca3ce698a76274061623888808430af3871d71d5a06b9ad1d0",
+    "result": "59743751b5103c9458c7996372f79824012f767b65d9bd185996d9372cfba34f",
+    "edits": [
+      [
+        1203,
+        1203,
+        "/** Free and Plus enter at Pro. No offer when the action is already unlimited or Max is active. */\nexport function storyToolUpgrade(plan: MemberPlan | undefined, action?: StoryToolAction) {\n  if (!plan || (action && STORY_TOOL_LIMITS[plan][action] === null)) return undefined;\n  if (plan === 'pro') return 'max';\n  if (plan === 'free' || plan === 'plus') return 'pro';\n  return undefined;\n}\n"
+      ]
+    ]
+  },
+  "src/pages/Home.tsx": {
+    "group": "app",
+    "base": "06058ddafee26b62f40ff70ebeb0fdc37cfc6c348ea083488d06ef359cd5d737",
+    "result": "8cd3094810f999f3e015ae5ecb591af5d36406049ecdebfbac93a5c1f669533f",
+    "edits": [
+      [
+        889,
+        889,
+        "import { isSaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        25786,
+        26069,
+        "    const upgrade = (event: Event) => {\n      const entry = (event as CustomEvent<MembershipUpgradeEntry>).detail;\n      if (!entry || !MEMBERSHIP_BENEFITS.includes(entry.benefit)) return;\n      if (entry.plan !== undefined && !isSaleMemberPlan(entry.plan)) return;\n      membershipOpener.current(memberPlan(entry.plan), entry.family === 'bundle' ? 'bundle' : 'features', 'monthly', entry.benefit);\n    };\n"
+      ],
+      [
+        38507,
+        38632,
+        "        // A cancelled checkout for a retired plan must not select a different purchase.\n        if (plan && !isSaleMemberPlan(plan) && p.get('pay') !== 'credit') {\n          setMembershipOpen(true);\n          window.history.replaceState(window.history.state, '', window.location.pathname);\n          return;\n        }\n        if (isSaleMemberPlan(plan)) setPayPlan(plan);\n"
+      ],
+      [
+        44949,
+        44971,
+        "    if (q.lifetime || q.plan === 'mini' || q.plan === 'flagship') {\n"
+      ],
+      [
+        72321,
+        72411,
+        "    if(quota?.energyPlan==='free'){openMembership(memberPlan(quota.featureMembership?.plan));return;}\n"
+      ],
+      [
+        72463,
+        72623,
+        "    if (!isSaleMemberPlan(energyPlan)) { openMembership(); return; }\n    setPayPlan(energyPlan);\n"
+      ],
+      [
+        82677,
+        83252,
+        "          {effectivePricingMode === 'features' ? <ReadingDisclosure title={t('homeMemberFeatureRules')} className=\"pricing-disclosure\"><div className=\"reading-copy\"><p>{featureMembershipCopy[getLang()].terms}</p><p>{featureMembershipCopy[getLang()].preserve}</p></div></ReadingDisclosure> : <PricingNotice config={payCfg} />}\n"
+      ],
+      [
+        93370,
+        93609,
+        ""
+      ]
+    ]
+  },
+  "src/store/useAppStore.ts": {
+    "group": "app",
+    "base": "179688e0d547898a5e8545577f540d804b18e89185c3dfb2015b2b5af7e0a268",
+    "result": "4acbd9621838f1fde051d136058802452f333f11000ddcaf9ffdb968b197d122",
+    "edits": [
+      [
+        119,
+        119,
+        "import { isSaleMemberPlan, type SaleMemberPlan } from '../lib/memberPlans';\n"
+      ],
+      [
+        889,
+        968,
+        "  payPlan: SaleMemberPlan;\n"
+      ],
+      [
+        6760,
+        6807,
+        "    setPayPlan: (payPlan) => { if (isSaleMemberPlan(payPlan)) set({ payPlan }); },\n"
+      ],
+      [
+        6901,
+        7028,
+        "    openPay: (plan = 'plus', term, days) => {\n      if (isSaleMemberPlan(plan)) set({ payPlan: plan, payTerm: term ?? 'monthly', payDays: days, payOpen: true });\n    },\n"
+      ],
+      [
+        9712,
+        9715,
+        "));\n"
+      ]
+    ]
+  },
+  "test/integration/maxMembershipPurchase.test.ts": {
+    "group": "verification",
+    "base": "86bf8e025b9979e5ce8a4e4800f57de63497c915eb2155851555be8d8f0f6b54",
+    "result": "98505566bcc8553d394f7e31a512f04ab8b48ca3b19db22c93648791c1c9d9e8",
+    "private": true
+  },
+  "test/unit/activeStoryPlaces.test.ts": {
+    "group": "verification",
+    "base": "832b6f5abbcef0f81f20bab5bdf17437170b03e5a338c6d1644436a0728557c9",
+    "result": "dd7eb7a5fbcdfcb9e12aa8e0b38f5a10832eeca617a38a47b79e9a1c6298d254",
+    "edits": [
+      [
+        2307,
+        2442,
+        "  for(const [used,expected] of [[5,'plus'],[9,'plus'],[10,'pro'],[19,'pro'],[20,'max'],[39,'max'],[40,undefined],[100,undefined]] as const){\n"
+      ],
+      [
+        2591,
+        2688,
+        "  assert.equal(activeStoryUpgrade(snapshot(40,[]),['plus','pro','max','flagship']), undefined);\n"
+      ]
+    ]
+  },
+  "test/unit/contextTierRollout.test.ts": {
+    "group": "verification",
+    "base": "293149504142e0836e3e2a2c1010c7afc912a916db652920c351eb354914d4a9",
+    "result": "79c967e8ae58c3f7e57c7eb46c3c299e83e13ec304ff2de4385c42c9da1bda50",
+    "edits": [
+      [
+        4839,
+        4905,
+        " assert.equal(memoryCapacityNotice([],'pro').upgradePlan,'max');\n assert.equal(memoryCapacityNotice([],'max').upgradePlan,undefined);\n assert.equal(memoryCapacityNotice([],'mini').upgradeAvailable,false);\n"
+      ]
+    ]
+  },
+  "test/unit/flagshipMembership.test.ts": {
+    "group": "verification",
+    "base": "c3b169ba7612232bc52a53f74da4538f7133232917ebda517316b01cfb318798",
+    "result": "d6cdd4a1d218a1474e9afb46aeb24018c9ca25e54ce99b9b4c9a840b80bd1153",
+    "edits": [
+      [
+        3059,
+        3171,
+        "test('fixed flagship price and 30-day receipts survive closure of new sales',()=>{\n"
+      ],
+      [
+        3432,
+        3741,
+        " assert.ok(!listQrManualItems().some(i=>i.plan==='flagship'));\n"
+      ],
+      [
+        3923,
+        3964,
+        ""
+      ],
+      [
+        4039,
+        4163,
+        " assert.throws(()=>paymentStore.createManualOrder('test',{key:'plan:flagship:monthly',kind:'plan',plan:'flagship',priceCny:1994,label:'old'}),/PLAN_NOT_AVAILABLE/);\n"
+      ]
+    ]
+  },
+  "test/unit/membershipJourney.test.ts": {
+    "group": "verification",
+    "base": "1feace8116f67a5ee8b5f4a95823f4c729fd9710db49f10bfc863a2a91ad3f2f",
+    "result": "c99ec9f650d70556b4aeb2454babfce5f8676d854c359c012e744fbf5a0a819f",
+    "edits": [
+      [
+        71,
+        307,
+        "import {requestMembershipUpgrade,membershipEntryPlan,membershipLink,membershipEntryFamily,comparisonWithPlan,initialMembershipComparison,membershipBenefit,storyToolBenefit,MEMBERSHIP_BENEFITS} from '../../src/lib/membershipJourney.js';\nimport {storyToolUpgrade} from '../../src/lib/storyToolLimits.js';\n"
+      ],
+      [
+        405,
+        519,
+        " for(const plan of ['plus','pro','max'])assert.equal(membershipEntryPlan(undefined,plan),plan);\n for(const plan of ['mini','flagship'])assert.equal(membershipEntryPlan(undefined,plan),'max');\n"
+      ],
+      [
+        1466,
+        1575,
+        " for(const plan of ['mini','flagship'])assert.deepEqual(membershipLink('?open=membership&family=bundle&plan='+plan),{family:'bundle',plan:undefined});\n"
+      ],
+      [
+        2017,
+        2120,
+        " assert.equal(comparisonWithPlan(initial,'mini'),initial);\n assert.deepEqual(comparisonWithPlan({...initial,plans:['free','mini','flagship']},'max').plans,['free','max']);\n"
+      ],
+      [
+        2940,
+        3323,
+        "test('stale premium recovery calls never dispatch a membership event',()=>{\n for(const plan of ['mini','flagship'] as const){\n  assert.doesNotThrow(()=>requestMembershipUpgrade('story-input-limit',plan,'bundle'));\n  assert.equal(membershipEntryPlan(plan,'pro'),'pro');\n }\n"
+      ],
+      [
+        3327,
+        3327,
+        "test('daily limits only route to a higher live allowance',()=>{\n assert.equal(storyToolUpgrade('free','regenerate'),'pro');\n assert.equal(storyToolUpgrade('plus','regenerate'),undefined);\n assert.equal(storyToolUpgrade('plus','draft'),'pro');\n assert.equal(storyToolUpgrade('pro','advance'),'max');\n for(const plan of ['max','mini','flagship'] as const)assert.equal(storyToolUpgrade(plan,'suggestions'),undefined);\n});\n"
+      ]
+    ]
+  },
+  "test/unit/memoryReliabilityPolicy.test.ts": {
+    "group": "verification",
+    "base": "09efe1573260ba694b0545afccc99f2743b7ad412f66a29ad438b045c3dbc53d",
+    "result": "a73f97c45bc75f8c5fce98ba2978a27bbd21f7aa9b9a5c232b89d92a1912cf88",
+    "edits": [
+      [
+        8733,
+        8927,
+        "  assert.equal(memoryCapacityNotice(items,'max').upgradePlan,undefined,'No larger plan is sold');\n  assert.equal(memoryCapacityNotice(items,'mini').upgradePlan,undefined);\n"
+      ]
+    ]
+  },
+  "test/unit/miniFlagshipMembership.test.ts": {
+    "group": "verification",
+    "base": "2d090490677e9008cc8d64c87654549ab4b9fb01bb985433a9407387b808304a",
+    "result": "93801c0a4f7137a19b4dd7c99f6a20fae8d62e76ea9470cae6794fe3b27463a4",
+    "edits": [
+      [
+        1665,
+        1812,
+        "test('mini receipts retain fixed 1499 price and 30-day term while the catalogue stays closed',()=>{\n"
+      ],
+      [
+        2088,
+        2299,
+        " assert.ok(!listQrManualItems().some(i=>i.plan==='mini'));\n"
+      ],
+      [
+        2545,
+        3032,
+        " const config=paymentStore.getConfig();assert.ok(!config.availablePlans.includes('mini'));assert.equal(config.plans.mini.fixedPrice,true);assert.equal(config.plans.mini.subscriptionEnabled,false);\n assert.throws(()=>paymentStore.createManualOrder(id,{key:'plan:mini:monthly',kind:'plan',plan:'mini',priceCny:1494,label:'old'}),/PLAN_NOT_AVAILABLE/);\n"
+      ],
+      [
+        6247,
+        6327,
+        "test('three languages retain purchased terms without advertising a pilot',()=>{\n"
+      ],
+      [
+        6378,
+        6528,
+        "  assert.ok(copy.memberMiniTerms.includes('30'));assert.ok(copy.memberMiniTerms.includes('600'));assert.ok(!('memberFlagshipPilot' in copy));\n"
+      ]
+    ]
+  },
+  "test/unit/planCapabilities.test.ts": {
+    "group": "verification",
+    "base": "0162937bf2342f2b6f78a2a1dec6c8eb12784be92e53a44f6fd69ea694447734",
+    "result": "5e0e20f13ce723592d2d6c24f53b9b4d879f7bc74c61cb00738802eec458796f",
+    "edits": [
+      [
+        2203,
+        2228,
+        " * 仅列出免费和在售档位的字数，上方测试仍核对所有历史档位的能力。\n"
+      ],
+      [
+        2406,
+        2580,
+        "    const listed = plan !== 'mini' && plan !== 'flagship';\n    assert.equal(hint.includes(String(STORY_PIN_CHARS[plan])),listed);\n    for(const lang of ['zh-CN','zh-TW','en'] as const)assert.equal(planCharsLine(lang).includes(String(STORY_PIN_CHARS[plan])),listed);\n"
+      ]
+    ]
+  },
+  "test/unit/retiredMembershipOffers.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "9039e393963b72428b096c5f72d061517b1c7e1726428befe215303c5a4bebb9",
+    "edits": [
+      [
+        0,
+        0,
+        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { registerHooks } from 'node:module';\nimport { createElement } from 'react';\nimport { renderToStaticMarkup } from 'react-dom/server';\nimport { setDefaultLang, t } from '../../src/i18n';\nimport { __resetPayConfigStoreForTests, publishPayConfig } from '../../src/lib/payConfigStore';\nimport { getCheckoutCurrency } from '../../src/lib/paymentCurrency';\nimport { isSaleMemberPlan, memberPlanRank } from '../../src/lib/memberPlans';\nimport { WEEKLY_MEMBERSHIP } from '../../src/lib/weeklyMembership';\nimport type { PayConfig } from '../../src/services/api';\n\n// The Node renderer has no Vite stylesheet loader or import.meta.env.\nconst hooks = registerHooks({ load(url, context, nextLoad) {\n  if (url.endsWith('.css')) return { format: 'module', source: 'export {};', shortCircuit: true };\n  const result = nextLoad(url, context);\n  return url.endsWith('/src/services/api.ts') ? { ...result, source: String(result.source).replaceAll('import.meta.env', '({})') } : result;\n} });\nconst [HomeMembershipPlans, MembershipCompare, PayModal] = await Promise.all([\n  import('../../src/components/HomeMembershipPlans').then(m => m.default),\n  import('../../src/components/MembershipCompare').then(m => m.default),\n  import('../../src/components/PayModal').then(m => m.default),\n]).finally(() => hooks.deregister());\n\nconst availablePlans = ['plus', 'pro', 'max', 'mini', 'flagship'];\nconst plans = Object.fromEntries(availablePlans.map((key, i) => [key, { cny: 10 + i, usd: 10 + i }]));\nconst oldConfig = () => ({\n  payCurrency: getCheckoutCurrency(), availablePlans, pricing: { plans },\n  featureMembership: { days: 30, plans }, weeklyMembership: { plans: WEEKLY_MEMBERSHIP },\n  quota: { unitCredit: 10, roleplayPinnedChars: {} }, creditPacks: [],\n  payQrUrl: '/test-qr', manualItems: availablePlans.map(plan => ({\n    kind: 'plan', plan, key: 'plan:' + plan + ':monthly', purchase: 'monthly', priceCny: plans[plan].cny,\n  })),\n}) as unknown as PayConfig;\nconst noop = () => {};\nconst retired = /尊享|至尊|Prestige|Sovereign|[\"-](?:mini|flagship)\"/;\n\ntest('the live catalogue excludes retired plans while preserving historical ranks', () => {\n  assert.deepEqual(availablePlans.filter(isSaleMemberPlan), ['plus', 'pro', 'max']);\n  assert.ok(memberPlanRank('flagship') > memberPlanRank('mini'));\n  assert.ok(memberPlanRank('mini') > memberPlanRank('max'));\n});\n\nfor (const lang of ['zh-CN', 'zh-TW', 'en'] as const) {\n  test(lang + ' rejects retired checkout links and filters stale membership catalogues', () => {\n    setDefaultLang(lang);\n    const config = oldConfig();\n    publishPayConfig(config);\n    try {\n      for (const featuresOnly of [true, false]) {\n        const home = renderToStaticMarkup(createElement(HomeMembershipPlans, {\n          config, error: null, onRetry: noop, onOpen: noop, currentPlan: 'free', featuresOnly,\n        }));\n        assert.deepEqual([...home.matchAll(/data-home-plan=\"([^\"]+)\"/g)].map(m => m[1]), ['plus', 'pro', 'max']);\n        const comparison = renderToStaticMarkup(createElement(MembershipCompare, {\n          config, featuresOnly, initialPlan: 'flagship', currentPlan: 'free',\n        }));\n        assert.doesNotMatch(home + comparison, retired);\n        assert.match(comparison, /data-plan=\"max\"/);\n      }\n      for (const plan of ['mini', 'flagship'] as const) {\n        const closed = renderToStaticMarkup(createElement(PayModal, { open: true, plan, onClose: noop }));\n        assert.ok(closed.includes(t('memberPlanUnavailable')));\n        assert.doesNotMatch(closed, /checkout-submit|manual-submit|upgrade-submit|renewal-submit/);\n      }\n      const checkout = renderToStaticMarkup(createElement(PayModal, { open: true, plan: 'plus', onClose: noop, onSwitchPlan: noop }));\n      assert.match(checkout, /<option value=\"max\"/);\n      assert.doesNotMatch(checkout, retired);\n      if (lang === 'zh-CN') {\n        const manual = renderToStaticMarkup(createElement(PayModal, {\n          open: true, plan: 'max', onClose: noop, initialChannel: 'wechat',\n        }));\n        assert.match(manual, /payment-plan-options/);\n        assert.match(manual, /data-testid=\"manual-selected-item\">Max/);\n        assert.doesNotMatch(manual, retired);\n      }\n    } finally {\n      __resetPayConfigStoreForTests();\n      setDefaultLang('zh-CN');\n    }\n  });\n}\n"
+      ]
+    ]
+  },
+  "test/unit/retiredPremiumCheckout.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "f3a8f62cc8e3ff1c5b27209c081653a6c23e6d098e920614c7987ce67fadf91a",
+    "private": true
+  },
+  "test/unit/storyMemoryRecovery.test.ts": {
+    "group": "verification",
+    "base": "b73681453bd04f0cc1d10f3f95cf56be26a3fc6e3edd8eaccbef46bacdbce187",
+    "result": "a40f273e87f8f7afbb4f1be2b5ce4b964e61cf580485fbf5de7500fa1af8171e",
+    "private": true
+  }
+}
