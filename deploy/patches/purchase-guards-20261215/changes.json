@@ -1,0 +1,322 @@
+{
+  "api/routes/skinAdmin.ts": {
+    "group": "app",
+    "base": "fa7490441cd8220124dd3f744de2304afe00eedb723c5580d83ed9f622a1822f",
+    "result": "4f10509598825be9b342f371dd97696ea0861c0c901fdb854511c1591577830b",
+    "private": true
+  },
+  "api/routes/station.ts": {
+    "group": "app",
+    "base": "b606a5cfdd59f34f549cd157c52d9332851010b2ca1d07069f90544c6d3acda8",
+    "result": "9dd54c6e47c89a2b0640fcd33debdfc79d2be29e169e78c17006a760ad135248",
+    "edits": [
+      [
+        15690,
+        15690,
+        "  let watchdog: ReturnType<typeof setTimeout> | undefined;\n  let upstreamTimeout = false;\n"
+      ],
+      [
+        15857,
+        15857,
+        "    clearTimeout(watchdog);\n"
+      ],
+      [
+        16571,
+        16716,
+        "      ...(transcript ? {replyTextObserved:transcript.hasReplyText(), ...(wantStream?{upstreamDone:transcriptStreamDone}:{})} : {}), ...extra,\n      ...(upstreamTimeout && !clientClosed ? { errorCode: 'UPSTREAM_TIMEOUT' } : {}) });\n"
+      ],
+      [
+        22326,
+        22326,
+        "  // Bound idle holds even when a supplier sends keep-alives without generating anything.\n  const renewDeadline = () => {\n    if (completed || abort.signal.aborted) return;\n    clearTimeout(watchdog);\n    watchdog = setTimeout(() => {\n      upstreamTimeout = true;\n      abort.abort(new DOMException('Station upstream stalled', 'TimeoutError'));\n    }, 300_000);\n    watchdog.unref();\n  };\n  renewDeadline();\n"
+      ],
+      [
+        22944,
+        22944,
+        "  renewDeadline();\n"
+      ],
+      [
+        28972,
+        28972,
+        "  let reportedTokens = 0;\n"
+      ],
+      [
+        29644,
+        29644,
+        "      const tokens = parsed ? parsed.prompt_tokens + parsed.completion_tokens : 0;\n      const progressed = Array.isArray(value?.choices) && value.choices.some((choice: {delta?: Record<string, unknown>; message?: Record<string, unknown>}) => {\n        const delta = choice?.delta ?? choice?.message;\n        return delta && [delta.content, delta.reasoning_content, delta.reasoning, delta.tool_calls].some(part =>\n          (typeof part === 'string' || Array.isArray(part)) && part.length > 0);\n      });\n      if (progressed || tokens > reportedTokens) renewDeadline();\n      reportedTokens = Math.max(tokens, reportedTokens);\n"
+      ]
+    ]
+  },
+  "api/routes/textgame.ts": {
+    "group": "app",
+    "base": "2988e41c9f9ada2b6303eec5972ec39359a9af27604dcc161667184d8f1c4619",
+    "result": "e259244a99f46ff45cdf938891b56f46f2707a1da6ad0171d8b320e54d22b436",
+    "edits": [
+      [
+        4223,
+        4299,
+        "function genMsg(lang: string, kind: 'pro' | 'limit' | 'rejected' | 'busy'): string {\n  if (kind === 'busy') {\n    if (lang === 'en') return 'A scenario is already being generated. Please wait for it to finish.';\n    if (lang === 'zh-TW') return '劇本正在生成中，請等這次完成後再試。';\n    return '剧本正在生成中，请等这次完成后再试。';\n  }\n"
+      ],
+      [
+        16935,
+        16935,
+        "// Single-writer server. A slot spans the whole generation, including every batch and retry.\n// JSON and SSE use the same inputs. Existing IDs only affect the final scenario ID.\nconst pendingScenarios = new Map<string, Set<string>>();\nfunction holdScenarioSlot(userId: string, key: string, remaining: number): (() => void) | undefined {\n  const jobs = pendingScenarios.get(userId) ?? new Set<string>();\n  if (jobs.size >= remaining || jobs.has(key)) return;\n  jobs.add(key);\n  pendingScenarios.set(userId, jobs);\n  return () => {\n    jobs.delete(key);\n    if (!jobs.size) pendingScenarios.delete(userId);\n  };\n}\n\n"
+      ],
+      [
+        16939,
+        16998,
+        " * AI 生成剧本：从主题生成整份文游剧本（骨架 + 本地事件池），会员每日名额或额外赠额。\n"
+      ],
+      [
+        17265,
+        17265,
+        "  let releaseSlot: (() => void) | undefined;\n"
+      ],
+      [
+        19388,
+        19388,
+        "      return;\n    }\n    // Check and hold without an await. No credit reservation or supplier call on contention.\n    releaseSlot = holdScenarioSlot(userId, JSON.stringify([cleanTheme, targetNum, langKey]), gen.remainToday);\n    if (!releaseSlot) {\n      res.status(409).json({ success: false, error: genMsg(langKey, 'busy'), code: 'AI_ACCOUNT_BUSY' });\n"
+      ],
+      [
+        22724,
+        22764,
+        ""
+      ],
+      [
+        23265,
+        23265,
+        "    quotaStore.consumeGenerate(userId);\n"
+      ],
+      [
+        24600,
+        24600,
+        "  } finally {\n    releaseSlot?.();\n"
+      ]
+    ]
+  },
+  "api/services/chatDailyLife.ts": {
+    "group": "app",
+    "base": "8f0021bd00388a018499272294ecc12e29d26b775fb1c8530db1c234a1659fdd",
+    "result": "5b4d32ebd1bc43b57fbba334d2ad7e00a3c3573d9640d217d0547e8d96524409",
+    "edits": [
+      [
+        10001,
+        10001,
+        "      if (!dailyLifeAllowed(userId)) throw Error('DAILY_LIFE_DISABLED');\n"
+      ],
+      [
+        12036,
+        12036,
+        "      if (!dailyLifeAllowed(userId)) throw Error('DAILY_LIFE_DISABLED');\n"
+      ],
+      [
+        13082,
+        13157,
+        ""
+      ],
+      [
+        13228,
+        13228,
+        "      if (!dailyLifeAllowed(userId) || (e as Error)?.message === 'DAILY_LIFE_DISABLED') return [];\n"
+      ],
+      [
+        13354,
+        13354,
+        "      console.warn('[DailyLife] Generation or settlement failed. Using the static pool.');\n      // A rejected settlement must never publish its model result outside the\n      // transaction. Keep the existing per-day fallback to avoid buying it again.\n      return chatDailyLifeStore.put(userId, characterId, dateKey, fallbackItems(dateKey, lang), 'fallback');\n"
+      ],
+      [
+        13360,
+        13567,
+        ""
+      ]
+    ]
+  },
+  "api/services/deepseek.ts": {
+    "group": "app",
+    "base": "4ca21c4db2bc8f0eb0b6786672487bbf55ccd9cfda8c321643b6c1daef3e2c27",
+    "result": "2425484f06b0be30077718fa3e419f34a5c0c18f2018e4bec975f8b5515ee0e3",
+    "private": true
+  },
+  "api/services/reengage.ts": {
+    "group": "app",
+    "base": "0cbd373564f93c467cfd3c725554d51d446c2d81d82d1d05f1d7ba53bacd77c5",
+    "result": "f9cf16c9e1678d818ccb6e85d20d4ca804e2517e0902680f749254a2e830a32e",
+    "edits": [
+      [
+        766,
+        841,
+        "import { dataFile, readJson, writeJson, writeJsonStrict } from '../storage/persistence.js';\n"
+      ],
+      [
+        10863,
+        10863,
+        "  /** Attempts without confirmed delivery, independent of successful contact quotas. */\n  pendingOutreach?: { attempts: number; retryAfter: number };\n"
+      ],
+      [
+        14471,
+        14471,
+        "  /** Persist before purchasing copy so a restart cannot turn a failed delivery\n   * into a fresh attempt. Never record a send until the channel confirms it. */\n  beginOutreach(userId: string, now: number): boolean {\n    const previous = this.map.get(userId);\n    if ((previous?.pendingOutreach?.retryAfter || 0) > now) return false;\n    const attempts = Math.min(3, (previous?.pendingOutreach?.attempts || 0) + 1);\n    const retryAfter = now + (attempts === 3 ? DAY : attempts * HOUR);\n    this.map.set(userId, {...this.ensure(userId),pendingOutreach:{attempts,retryAfter}});\n    try { writeJsonStrict(FILE, Array.from(this.map.values())); }\n    catch {\n      if (previous) this.map.set(userId, previous); else this.map.delete(userId);\n      return false;\n    }\n    return true;\n  }\n\n"
+      ],
+      [
+        14745,
+        14745,
+        "    delete r.pendingOutreach;\n"
+      ],
+      [
+        39775,
+        39847,
+        "export function planCandidates(now: number = Date.now(), onlyUserId?: string): Candidate[] {\n"
+      ],
+      [
+        39878,
+        39924,
+        "  for (const acc of onlyUserId ? [accountStore.getById(onlyUserId)] : accountStore.listAll()) {\n    if (!acc) continue;\n"
+      ],
+      [
+        62599,
+        62599,
+        "      if (opts.apply && (reengageStore.get(c.userId)?.pendingOutreach?.retryAfter || 0) > now) continue;\n"
+      ],
+      [
+        62922,
+        62922,
+        "      // Earlier candidates can take long enough for consent, quiet hours or\n      // the selected conversation to change before this account's turn.\n      const current = () => {\n        const [fresh] = planCandidates(opts.now ?? Date.now(), cand.userId);\n        return fresh?.subjectKey === cand.subjectKey && fresh.channel === cand.channel && fresh.intent === cand.intent\n          && fresh.recentText === cand.recentText && fresh.deepLink === cand.deepLink;\n      };\n      if (opts.apply && !current()) { skipped++; continue; }\n      if (opts.apply && !reengageStore.beginOutreach(cand.userId, opts.now ?? Date.now())) { errors++; continue; }\n"
+      ],
+      [
+        63550,
+        63550,
+        "      if (!current()) { skipped++; continue; }\n"
+      ],
+      [
+        73406,
+        73460,
+        "// The same account-wide window also covers empty/invalid responses. Store no\n// substitute text, and never hand a previous subject's line to a new subject.\nconst touchCache = new Map<string, { generatedAt: number; touch: ProactiveTouch | null }>();\nconst touchFlights = new Map<string, Promise<ProactiveTouch | null>>();\n"
+      ],
+      [
+        75107,
+        75210,
+        "  if (cached && now - cached.generatedAt < TOUCH_CACHE_TTL) return cached.touch?.subjectKey === subject.key ? cached.touch : null;\n  const active = touchFlights.get(userId);\n  if (active) {\n    const touch = await active;\n    return touch?.subjectKey === subject.key && pickProactiveSubject(userId, now)?.key === subject.key ? touch : null;\n  }\n  const work = prepareProactiveTouch(userId, subject, now);\n  touchFlights.set(userId, work);\n  try {\n    const touch = await work;\n    touchCache.set(userId, {generatedAt: now, touch});\n    expireTouch(userId, now);\n    return touch;\n  } finally { touchFlights.delete(userId); }\n}\n\nfunction expireTouch(userId: string, generatedAt: number) {\n  setTimeout(() => {\n    if (touchCache.get(userId)?.generatedAt === generatedAt) touchCache.delete(userId);\n  }, TOUCH_CACHE_TTL).unref();\n}\n\nasync function prepareProactiveTouch(userId: string, subject: OutreachSubject, now: number): Promise<ProactiveTouch | null> {\n"
+      ],
+      [
+        76451,
+        76484,
+        ""
+      ]
+    ]
+  },
+  "api/services/seedream.ts": {
+    "group": "app",
+    "base": "3b4a4ff06691199fad537b4f83d8e602f87a66fdeba211d1bbbc3059f927cc66",
+    "result": "1d79f26e82290ecb1271e9bf3a59396c2b44c923cfa8adfd553bc95599ddb11f",
+    "private": true
+  },
+  "api/services/shopMoments.ts": {
+    "group": "app",
+    "base": "ff7cc2d076158a10431fe8d511a8f82a29917ea41697b1867e432101d3921792",
+    "result": "56331dfeda98423372344437d30ec544a9a8e57e7076c8b16f9b5fc07d610034",
+    "edits": [
+      [
+        2851,
+        3036,
+        "import { initialMomentDue,giftMomentDue,giftWorkAt,MOMENT_GIFT_WINDOW_MS,MOMENT_ACTIVE_MS,MOMENT_UNREAD_CAP,type PendingMomentGift } from './momentsScheduling.js';\n"
+      ],
+      [
+        6057,
+        6057,
+        "  ordinaryAttempts?: number;\n"
+      ],
+      [
+        81675,
+        81770,
+        "    const pending=this.items.get(userId);\n    if(!pending||!quotaStore.momentsAiEnabled(userId)||this.runtime.validOwner&&!this.runtime.validOwner(userId))return 0;\n    if(!giftJob){\n      if(!this.ordinaryCapacity(pending,this.clock()))return 0;\n      // A crash, a rejected response or an unsuccessful publish must not\n      // leave an immediately due job. Only a successful ordinary post resets it.\n      const attempts=Math.min(3,(pending.ordinaryAttempts||0)+1);\n      const delay=attempts<3?RETRY_MS:GAP_HOURS*3600000;\n      this.items.set(userId,{...pending,ordinaryAttempts:attempts,retryAfter:this.clock()+delay});\n      try{this.save();}catch(error){this.items.set(userId,pending);throw error;}\n    }\n"
+      ],
+      [
+        87088,
+        87337,
+        "    if (valid.length === 0) return 0;\n"
+      ],
+      [
+        87910,
+        87910,
+        "      delete fresh.retryAfter;\n      delete fresh.ordinaryAttempts;\n"
+      ],
+      [
+        88454,
+        88483,
+        ""
+      ]
+    ]
+  },
+  "api/services/skinGenerator.ts": {
+    "group": "app",
+    "base": "b5803f748b9fecfcc646f294954be0ad5e4a874824db3b2ac825411c9688ffd7",
+    "result": "b2747700618cb4f6604adf4d3bb91cf6021ab3a9cadad47aa64cffebc2175170",
+    "private": true
+  },
+  "api/services/sms.ts": {
+    "group": "app",
+    "base": "91733c77744ff86289a0f5ef238ea6c0f004bf7dd45ce54d3b404f53aa9ce588",
+    "result": "e21b2de2b24dee2fd27b0c993cb2984162a82d0699e8a3923eb9a23f8d809922",
+    "private": true
+  },
+  "test/integration/billedFailureRetry.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "b66344421a1397447dbe19002e35383dfd25df0097066708c277455002b4027c",
+    "private": true
+  },
+  "test/integration/chatDailyLifeBilling.test.ts": {
+    "group": "verification",
+    "base": "57af3200f7b9fbda4c5dc1434eec4ffd7f78d253ab1ba0acff4d77116f5cb2a5",
+    "result": "a2d30754791c2a7a19f3842c9a7e932a980d080e670cb77aeae3aebc27957cfa",
+    "private": true
+  },
+  "test/integration/momentsDemand.test.ts": {
+    "group": "verification",
+    "base": "0349d8f779e8879266a4e44667eaa580ad3f80c85e4bb65dc54b2025cac2a819",
+    "result": "6a640f5d4b62e2d2d040e8b8e6f113127d64fc1e160420f8f06c3fd3a0130c6e",
+    "private": true
+  },
+  "test/integration/reengageTouch.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "daa834de944eae908be6d1bf9dd89be7b0d4c207403e8dbf9c112ab83ad4ddd2",
+    "private": true
+  },
+  "test/integration/skinGenerationCosts.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "c5495a3b672ceb3eb422948712f698b59644fd8a15fe900b3d850543ab98b02e",
+    "private": true
+  },
+  "test/integration/stationMonitoring.test.ts": {
+    "group": "verification",
+    "base": "4dc0d61a790102f455b40f98186482798eedce1520ead9dec43e932daa7e3bd5",
+    "result": "897d3408576f21f75d7cf3eb4b3ec4959df4697987369ee6bbff51a8b52bdd8b",
+    "private": true
+  },
+  "test/integration/textgameGeneration.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "b84399fd2196f8c50bd9d4b7d8fd8a51082e4d225fd918ffae1914d0c8282de2",
+    "private": true
+  },
+  "test/unit/imageOverload.test.ts": {
+    "group": "verification",
+    "base": "5c5102d642041a933f7072ece450323295142c203077f45fb89331bb0c3cbf1b",
+    "result": "cdac6b34cc10f416ad12196561f62ee1482755e91fde367459827a74ec492c92",
+    "private": true
+  },
+  "test/unit/scenarioGenerator.test.ts": {
+    "group": "verification",
+    "base": "3ef248c805261b648714fc92fce9b50d5f71a2073d6f4cedf03d4efa49b50e4e",
+    "result": "e68bf26508e0dbc50446a230e73dd8782af25539c9440d6aca09b1b757864874",
+    "private": true
+  },
+  "test/unit/smsSpendGuard.test.ts": {
+    "group": "verification",
+    "base": null,
+    "result": "2e87b02bcba20a737e650e9f28adfdf7004aeabfd17061f7af4ea60eeae9593b",
+    "private": true
+  }
+}
