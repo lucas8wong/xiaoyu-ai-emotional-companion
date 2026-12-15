@@ -1,5 +1,17 @@
 # Xiaoyu Home • 15 December 2026
 
+## 2026-12-15 23:30 (UTC+8) · Play Together artwork
+
+The website update uses full illustrations for the three main entrances in all 12 premium themes. Each set of playing cards features artwork from the same theme. Three more themes use new layered foregrounds. The two remaining illustrations and all gameplay are unchanged. Apply `home.patch` first. Then run the following in the same source tree.
+
+```sh
+git apply --check --binary /path/to/play.patch
+git apply --binary /path/to/play.patch
+node scripts/run-tests.mjs tsx --test test/unit/homeEntryScene.test.ts
+```
+
+Play patch SHA-256 `4a73349edd57f73fffdebbb49bb6d1edd8ed520c1a773dddb5a8c5a103a3a151`
+
 The website release uses the theme-specific artwork for five destinations and a preview before applying a theme. The attached Git binary patch includes 25 transparent WebP files, interface changes and the entry artwork test. It targets the matching December 15 application source. The public main tree predates some of those components.
 
 From an offline copy of the matching application source, verify the patch before applying it. If the check fails, compare revisions first. The release requires the existing skin artwork, shop bags and wallet scene files.
@@ -14,6 +26,10 @@ npm run check
 Patch SHA-256 `d5b893cb543923116f19c97f53da41b1a3596aaad96ffbaf69f3fd13ad7b81e4`
 
 <a id="zh"></a>
+
+## 2026-12-15 北京时间 23:30 · 一起玩插画
+
+网页版已更新。12 套付费皮肤的三个主入口均采用完整场景插画，牌面取材于同一套皮肤的原画。经典、星空和小愈治愈系也更新了前景，棉花糖与东方禅意保持原样，玩法不变。请先应用 `home.patch`，再按上方命令校验并应用 `play.patch`。
 
 # 小愈首页 · 2026 年 12 月 15 日
 

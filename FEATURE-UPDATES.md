@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 15, 23:30 | [**Play Together artwork**](deploy/patches/home-scenes-20261215/) now matches the letters and storybooks in 15 themes, with illustrated cards and a Go board. |
 | Dec 15, 22:45 | [**Home artwork.**](deploy/patches/home-scenes-20261215/) Five destinations now have illustrations for each of 17 themes. Preview themes before applying them. The shop, Square, bookshelf, journey and energy dialogs have updated mobile layouts. |
 | Dec 15, 18:26 | [**Membership options.**](deploy/patches/retire-premium-20261215/) Plus, Pro and Max remain on sale. Prestige and Sovereign are closed to new purchases. Current benefits are preserved. |
 | Dec 13, 21:53 | [**Story friends and Home.**](deploy/patches/story-friends-20261213/) Add the lead after editing a story or adding a supporting character. Go home in one tap from Small WeChat or the story details. |
@@ -30,6 +31,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 15 日 23:30 | [**一起玩插画**](deploy/patches/home-scenes-20261215/) 15 套皮肤换上呼应信笺和书页的牌面或棋盘，沿用各自的光影和纹理。 |
 | 12 月 15 日 22:45 | [**首页主题插画**](deploy/patches/home-scenes-20261215/)17 套皮肤各有一组玩法、商城和广场插画，外观可先预览。商城、广场、旅程、书架和元气弹窗同步调整手机排版。 |
 | 12 月 15 日 18:26 | [**会员方案**](deploy/patches/retire-premium-20261215/)新购保留 Plus、Pro 和 Max。尊享和至尊已停售，已购权益不变。 |
 | 12 月 13 日 21:53 | [**剧情好友与回首页**](deploy/patches/story-friends-20261213/)修改私人设定或先加配角后，仍能添加萧晏等主角。退出聊天后，可从小微信底栏或剧情详情页顶栏一键回首页。 |
