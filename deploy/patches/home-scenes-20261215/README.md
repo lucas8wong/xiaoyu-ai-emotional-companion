@@ -1,5 +1,19 @@
 # Xiaoyu Home • 15 December 2026
 
+## 2026-12-16 00:13 (UTC+8) · Faster theme changes and shared scenery
+
+The website uses lightweight picker images, avatars and companion portraits. Phone hero images and backgrounds match the responsive layout. Browsing and applying use the same image URLs as the home screen. The Zen and Healing storybooks reuse their neighbours’ landscape.
+
+Apply `home.patch` and `play.patch` in order to the matching application source first. Then verify and apply the incremental update. The public main branch does not include all of the original art and components.
+
+```sh
+git apply --check --binary /path/to/speed.patch
+git apply --binary /path/to/speed.patch
+node scripts/run-tests.mjs tsx --test test/unit/homeEntryScene.test.ts test/unit/skinArtwork.test.ts
+```
+
+Speed patch SHA-256 `2bfcba10a8efdb2683248377882a56ece07526060a1875fda64ca6b8bbfb2c0d`
+
 ## 2026-12-15 23:30 (UTC+8) · Play Together artwork
 
 The website update uses full illustrations for the three main entrances in all 12 premium themes. Each set of playing cards features artwork from the same theme. Three more themes use new layered foregrounds. The two remaining illustrations and all gameplay are unchanged. Apply `home.patch` first. Then run the following in the same source tree.
@@ -26,6 +40,10 @@ npm run check
 Patch SHA-256 `d5b893cb543923116f19c97f53da41b1a3596aaad96ffbaf69f3fd13ad7b81e4`
 
 <a id="zh"></a>
+
+## 2026-12-16 北京时间 00:13 · 换肤提速与首页场景统一
+
+网页版的主题卡片、头像和精灵列表使用缩略图。手机背景和主图按屏幕尺寸加载，东方禅意和小愈治愈系的书卷沿用相邻入口的风景。在对应应用源码依次应用 `home.patch` 和 `play.patch` 后，按上方命令校验并应用 `speed.patch`。
 
 ## 2026-12-15 北京时间 23:30 · 一起玩插画
 
