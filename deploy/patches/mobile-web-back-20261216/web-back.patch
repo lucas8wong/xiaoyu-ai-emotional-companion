@@ -1,0 +1,211 @@
+diff --git a/src/lib/browserBack.ts b/src/lib/browserBack.ts
+index 351d3b9f..9319c770 100644
+--- a/src/lib/browserBack.ts
++++ b/src/lib/browserBack.ts
+@@ -1,6 +1,6 @@
+-/** One reusable browser checkpoint. Never pushState from popstate: Chrome skips those entries. */
++/** Reuse the active browser checkpoint. Never push from popstate. */
+ const KEY = 'xiaoyuBack';
+-type Checkpoint = { session: string; position: number };
++type Checkpoint = { session: string; position: number; interactive?: boolean };
+ type HomeBack = { back: () => boolean; reset: () => void };
+ let homeBack: HomeBack | undefined;
+ let appBack: (() => void) | undefined;
+@@ -44,13 +44,14 @@ export function installBrowserBack(target: Window, consumeBack: () => boolean):
+   const previous = read(history.state);
+   const session = previous?.session ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+   let position = previous?.position ?? 0;
++  let interactive = previous?.interactive === true;
+   let exiting = false;
+   let restoring: number | null = null;
+   let sourceUrl = target.location.href;
+   let sourceState = history.state;
+   const tagged = (state: unknown, at: number) => ({
+     ...(state && typeof state === 'object' ? state : {}),
+-    [KEY]: { session, position: at },
++    [KEY]: { session, position: at, interactive: interactive && at > 0 },
+   });
+   const remember = () => { sourceUrl = target.location.href; sourceState = history.state; };
+ 
+@@ -69,11 +70,34 @@ export function installBrowserBack(target: Window, consumeBack: () => boolean):
+   const originalScrollRestoration = history.scrollRestoration;
+   history.scrollRestoration = 'manual';
+   replace(history.state, '', sourceUrl);
+-  // StrictMode, reload and BFCache restoration reuse the existing checkpoint.
++  // Keep a fallback for direct links before any input. WebKit may skip this
++  // script-created entry on a swipe even when history.back() works.
+   if (position === 0 && !previous) push(history.state, '', sourceUrl);
+ 
++  // Establish the interactive entry synchronously with the first real action.
++  // A new tab can stay at entry zero after an attempted exit (no previous
++  // document). In that case the next tap must start navigation again.
++  const activate = (event: MouseEvent | KeyboardEvent) => {
++    if (!event.isTrusted || target.__XIAOYU_ANDROID__) return;
++    if ('key' in event && (event.repeat || (event.key !== 'Enter' && event.key !== ' '))) return;
++    if (history.length === 1 && position > 0) {
++      // Some restored tabs keep history.state but discard the older entries.
++      position = 0;
++      replace(history.state, '', target.location.href);
++    }
++    if (position > 0 && interactive && !exiting) return;
++    if (exiting) resetHomeExit();
++    exiting = false;
++    restoring = null;
++    interactive = true;
++    push(history.state, '', target.location.href);
++  };
++  target.addEventListener('click', activate, true);
++  target.addEventListener('keydown', activate, true);
++
+   const leave = () => {
+     exiting = true;
++    restoring = null;
+     // First reach the original document entry; its pop then hands Back to the browser.
+     if (position > 0) history.go(-position);
+     else history.back();
+@@ -94,7 +118,11 @@ export function installBrowserBack(target: Window, consumeBack: () => boolean):
+     if (exiting) {
+       position = nextPosition;
+       if (position > 0) history.go(-position);
+-      else history.back();
++      else {
++        // Do not leave a stale deep link underneath a confirmed Home exit.
++        replace(sourceState, '', sourceUrl);
++        history.back();
++      }
+       return;
+     }
+     if (restoring !== null && nextPosition === restoring) {
+@@ -125,6 +153,7 @@ export function installBrowserBack(target: Window, consumeBack: () => boolean):
+   const onPageShow = (event: PageTransitionEvent) => {
+     if (!event.persisted) return;
+     exiting = false;
++    restoring = null;
+     position = read(history.state)?.position ?? 0;
+     remember();
+     resetHomeExit();
+@@ -133,6 +162,8 @@ export function installBrowserBack(target: Window, consumeBack: () => boolean):
+   target.addEventListener('pageshow', onPageShow);
+   if (position === 0 && previous) { restoring = 1; history.go(1); }
+   return () => {
++    target.removeEventListener('click', activate, true);
++    target.removeEventListener('keydown', activate, true);
+     target.removeEventListener('popstate', onPop, true);
+     target.removeEventListener('pageshow', onPageShow);
+     if (history.pushState === push) history.pushState = originalPush;
+diff --git a/test/unit/browserBack.test.ts b/test/unit/browserBack.test.ts
+index 3a6395ff..ebd6d57e 100644
+--- a/test/unit/browserBack.test.ts
++++ b/test/unit/browserBack.test.ts
+@@ -3,19 +3,20 @@ import assert from 'node:assert/strict';
+ import { installBrowserBack, parentRoute, requestAppBack } from '../../src/lib/browserBack.js';
+ 
+ /** Real traversal semantics: only same-document entries dispatch popstate to this document. */
+-function browser() {
++function browser(direct = false) {
+   const entries: Array<{url:string;state:unknown;document:string}> = [
+     { url: 'https://previous.example/', state: null, document: 'previous' },
+     { url: 'https://myxiaoyu.com/?rp=sample#start', state: { idx: 0, key: 'root', usr: null }, document: 'app' },
+   ];
+-  let index = 1;
++  if (direct) entries.shift();
++  let index = entries.length - 1;
+   let activationSinceTraversal = false;
+   let appSkippable = false;
+   let pushes = 0;
+   let deferred = false;
+   const traversals: (() => void)[] = [];
+   const listeners = new Map<string, Set<(event: unknown) => void>>();
+-  const emit = (type: string, event: { state?: unknown; stopImmediatePropagation?: () => void; persisted?: boolean; }) => { for (const fn of listeners.get(type) ?? []) fn(event); };
++  const emit = (type: string, event: { state?: unknown; stopImmediatePropagation?: () => void; persisted?: boolean; isTrusted?: boolean; key?: string }) => { for (const fn of listeners.get(type) ?? []) fn(event); };
+   const target = {
+     location: { get href() { return entries[index].url; } },
+     addEventListener(type: string, fn: (event: unknown) => void) {
+@@ -55,6 +56,11 @@ function browser() {
+   return {
+     target: target as unknown as Window, emit,
+     gesture() { activationSinceTraversal = true; appSkippable = false; },
++    tap() {
++      activationSinceTraversal = true; appSkippable = false;
++      emit('click', { isTrusted: true });
++    },
++    trimHistory() { entries.splice(index + 1); entries.splice(0, index); index = 0; },
+     hardwareBack() {
+       // Chromium's UI skips all same-document entries after an unactivated push;
+       // history.back() and CDP navigation do not model this Android behavior.
+@@ -78,12 +84,75 @@ test('route parents work on direct links and while a nested page is still loadin
+   }
+ });
+ 
++test('direct tab after a no-op exit: every new visit to Account can still back out to Profile and Home', () => {
++  const mock = browser(true);
++  let layer = 0;
++  const dispose = installBrowserBack(mock.target, () => {
++    if (layer === -1) { layer = 0; return false; }
++    layer--;
++    return true;
++  });
++  for (let attempt = 0; attempt < 6; attempt++) {
++    mock.tap();
++    layer = 2;
++    mock.tap();
++    for (const expected of [1, 0, -1, 0]) {
++      mock.hardwareBack();
++      assert.equal(layer, expected);
++    }
++    assert.equal(mock.target.history.state.xiaoyuBack.position, 0);
++    assert.ok(mock.target.history.length <= 3, 'reopening must reuse the tab, not grow history every time');
++  }
++  dispose();
++});
++
++test('a real opening action establishes the swipe entry once, without duplicating it on remount', () => {
++  const mock = browser();
++  const { target } = mock;
++  let calls = 0;
++  const consume = () => ++calls <= 2;
++  const dispose = installBrowserBack(target, consume);
++  const initial = mock.pushes;
++  mock.emit('click', { isTrusted: false });
++  mock.emit('keydown', { key: 'BrowserBack', isTrusted: true });
++  assert.equal(mock.pushes, initial);
++  mock.tap();
++  assert.equal(mock.pushes, initial + 1);
++  assert.equal(target.history.state.xiaoyuBack.interactive, true);
++  assert.equal(target.history.state.key, 'root');
++  dispose();
++  const remount = installBrowserBack(target, consume);
++  for (let i = 0; i < 10; i++) mock.tap();
++  mock.hardwareBack();
++  mock.hardwareBack();
++  assert.equal(mock.pushes, initial + 1);
++  assert.equal(calls, 2);
++  mock.hardwareBack();
++  assert.equal(target.location.href, 'https://previous.example/');
++  remount();
++});
++
++test('a tab with a restored state but no usable history can navigate again on activation', () => {
++  const mock = browser(true);
++  let calls = 0;
++  const dispose = installBrowserBack(mock.target, () => { calls++; return true; });
++  mock.tap();
++  mock.trimHistory();
++  mock.gesture();
++  mock.emit('keydown', { isTrusted: true, key: 'Enter' });
++  assert.equal(mock.target.history.state.xiaoyuBack.position, 1);
++  mock.hardwareBack();
++  assert.equal(calls, 1);
++  dispose();
++});
++
+ test('native Back consumes one layer without waiting for browser history, then reports confirmed exit', () => {
+   const mock = browser();
+   const target = mock.target;
+   target.__XIAOYU_ANDROID__ = { versionCode: 36, versionName: '1.1.22', backendOrigin: '', backendOrigins: [] };
+   const layers = ['home hint', 'inbox', 'conversation', 'emoji'];
+   const dispose = installBrowserBack(target, () => !!layers.pop());
++  mock.tap();
+   const checkpoint = target.history.state;
+   for (const left of [3, 2, 1, 0]) {
+     assert.equal(target.__XIAOYU_HANDLE_BACK__?.(), true);

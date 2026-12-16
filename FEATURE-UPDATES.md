@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 22:55 | [**Mobile web Back**](deploy/patches/mobile-web-back-20261216/) works again when a tab has nowhere to go after a confirmed exit and you open another view. |
 | Dec 16, 22:17 web · 22:36 Android | [**Mobile Back**](deploy/patches/mobile-back-20261216/) closes the top menu or preview first. Inbox returns to Profile. Android users can install 1.1.23 over the existing app. |
 | Dec 16, 21:57 | [**Mobile story replies**](deploy/patches/story-align-20261216/) keep actions, voice, costs and the friend button aligned with the dialogue. |
 | Dec 16, 21:28 | [**Play Together in-game controls**](deploy/patches/play-round-20261216/) include Gomoku replay, player filters, public clue search, Werewolf mentions and editable Life Simulator actions. |
@@ -49,6 +50,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 22:55 | [**手机网页返回键**](deploy/patches/mobile-web-back-20261216/) 修复了在新标签页尝试退出后，再次进入账号页无法返回「我的」的问题。 |
 | 12 月 16 日 网页 22:17 · 安卓 22:36 | [**手机返回键**](deploy/patches/mobile-back-20261216/) 先收起最上层的菜单或预览，从信箱可回到「我的」。安卓用户请直接覆盖安装 1.1.23。 |
 | 12 月 16 日 21:57 | [**手机剧情回复**](deploy/patches/story-align-20261216/) 的两排工具对齐上方气泡或状态卡，复制时重写按钮保持原位。 |
 | 12 月 16 日 21:28 | [**一起玩局内操作**](deploy/patches/play-round-20261216/) 支持五子棋回看、按玩家查记录、搜索公开线索、狼人杀发言时提及玩家，人生模拟器行动失败后可改稿。 |
