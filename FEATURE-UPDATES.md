@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 22:41 | [**Xiaoyu API Station**](deploy/patches/station-mobile-20261216/) brings connection settings together, masks keys, and makes it easier to filter usage and compare estimates on a phone. |
 | Dec 16, 21:57 | [**Mobile story replies**](deploy/patches/story-align-20261216/) keep actions, voice, costs and the friend button aligned with the dialogue. |
 | Dec 16, 21:28 | [**Play Together in-game controls**](deploy/patches/play-round-20261216/) include Gomoku replay, player filters, public clue search, Werewolf mentions and editable Life Simulator actions. |
 | Dec 16, 20:38 | [**Play Together on mobile**](deploy/patches/play-deep-20261216/) covers six games. Review public moves, switch clues without losing draft answers, revisit Werewolf events and browse Life Simulator saves. |
@@ -48,6 +49,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 22:41 | [**小愈API站**](deploy/patches/station-mobile-20261216/) 在手机上集中展示接入参数，默认遮住密钥，支持筛选用量、切换模型试算。 |
 | 12 月 16 日 21:57 | [**手机剧情回复**](deploy/patches/story-align-20261216/) 的两排工具对齐上方气泡或状态卡，复制时重写按钮保持原位。 |
 | 12 月 16 日 21:28 | [**一起玩局内操作**](deploy/patches/play-round-20261216/) 支持五子棋回看、按玩家查记录、搜索公开线索、狼人杀发言时提及玩家，人生模拟器行动失败后可改稿。 |
 | 12 月 16 日 20:38 | [**一起玩手机版**](deploy/patches/play-deep-20261216/) 优化六种玩法。棋桌可查公开记录，共演可保留未提交的推理，狼人杀可回看本局事件，人生模拟器简化存档操作。 |
