@@ -1,0 +1,2054 @@
+diff --git a/src/components/RoleplayContinueShelf.tsx b/src/components/RoleplayContinueShelf.tsx
+index b4174998..073f4629 100644
+--- a/src/components/RoleplayContinueShelf.tsx
++++ b/src/components/RoleplayContinueShelf.tsx
+@@ -21,6 +21,9 @@ export default function RoleplayContinueShelf({ items, total, busy, onContinue,
+   return (
+     <section id="rp-sec-recent" className="rp-continue-shelf scroll-mt-28" data-testid="rp-recent-row" aria-labelledby="rp-journey-heading">
+       <h2 id="rp-journey-heading" className="sr-only">{t('rpLibraryContinue')}</h2>
++      <button type="button" onClick={() => setArchiveOpen(true)} data-testid="rp-open-archives" aria-haspopup="dialog" className="rp-open-archives">
++        {total === undefined ? t('rpArchiveAll') : t('rpArchiveAllCount', { n: total })}<ChevronRight className="h-3.5 w-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
++      </button>
+       {latest && <button type="button" disabled={!latest.available || !!busy} aria-busy={busy === latest.scenarioId} data-testid="rp-journey-continue"
+         title={label} onClick={() => onContinue(latest)}
+         className="rp-continue-feature group relative flex w-full overflow-hidden text-start">
+@@ -46,14 +49,11 @@ export default function RoleplayContinueShelf({ items, total, busy, onContinue,
+           </span>
+         </span>
+       </button>}
+-      <div className="mt-2">
++      {others.length > 0 && <div className="rp-recent-more mt-2">
+         <div className="rp-recent-preview-heading">
+-          {others.length > 0 && <span className="text-[11px] font-semibold text-ink-soft">{t('rpJourneyOtherTitle')}</span>}
+-          <button type="button" onClick={() => setArchiveOpen(true)} data-testid="rp-open-archives" aria-haspopup="dialog" className="rp-open-archives">
+-            {total === undefined ? t('rpArchiveAll') : t('rpArchiveAllCount', { n: total })}<ChevronRight className="h-3.5 w-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
+-          </button>
++          <span className="text-[11px] font-semibold text-ink-soft">{t('rpJourneyOtherTitle')}</span>
+         </div>
+-        {others.length > 0 && <div className="rp-recent-preview-grid" role="group" aria-label={t('rpJourneyOtherTitle')}>
++        <div className="rp-recent-preview-grid" role="group" aria-label={t('rpJourneyOtherTitle')}>
+           {others.slice(0, 2).map(item => {
+             const title = item.title || item.aiName || t('journeyCustomStory');
+             return <button key={item.scenarioId + '::' + item.mode} type="button"
+@@ -71,8 +71,8 @@ export default function RoleplayContinueShelf({ items, total, busy, onContinue,
+               </span>
+             </button>;
+           })}
+-        </div>}
+-      </div>
++        </div>
++      </div>}
+       {archiveOpen && createPortal(<RoleplayArchiveBrowser busy={busy} onClose={() => setArchiveOpen(false)} onContinue={onContinue} renderCover={renderCover} />, document.body)}
+     </section>
+   );
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index 8de63af6..ee737e70 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -18,6 +18,7 @@ import './story-panel-design.css';
+ import RPDetailStart from './RPDetailStart';
+ import './story-reading.css';
+ import './roleplay-creator-workbench.css';
++import HomeEntryArt, { HomeSideArt } from './HomeEntryArt';
+ import {creatorWorkbenchCopy} from '../i18n/creatorWorkbench';
+ import { storyJourneyCopy } from '../i18n/storyJourney';
+ import { roleplayRewriteCopy } from '../i18n/roleplayRewrite';
+@@ -114,7 +115,7 @@ const StoryMemoryManager = lazy(() => import('./StoryMemoryManager'));
+ const warmMemoryModule = () => prefetchPageModule(() => import('./StoryMemoryManager'));
+ import { createPortal } from 'react-dom';
+ import { bottomAnchorPx } from '../lib/viewportAnchor';
+-import { GitBranch, FolderOpen, ArrowLeft, ArrowDown, ArrowUpRight, House, Send, Square, Sparkles, RotateCcw, RefreshCw, ChevronDown, ChevronLeft, ChevronRight, User, Users, UsersRound, Heart, ScrollText, BookOpen, AlertTriangle, Coins, Gift, Info, HelpCircle, Pencil, Trash2, Search, X, Check, Share2, Star, ExternalLink, SlidersHorizontal, Music, Volume2, MoreHorizontal, Palette, Image as ImageIcon, ListTree, Lock, Megaphone } from 'lucide-react';
++import { GitBranch, FolderOpen, ArrowLeft, ArrowDown, ArrowUpRight, House, Send, Square, Sparkles, RotateCcw, RefreshCw, ChevronDown, ChevronLeft, ChevronRight, User, Users, Heart, ScrollText, BookOpen, AlertTriangle, Coins, Gift, Info, HelpCircle, Pencil, Trash2, Search, X, Check, Share2, Star, ExternalLink, SlidersHorizontal, Music, Volume2, MoreHorizontal, Palette, Image as ImageIcon, ListTree, Lock, Megaphone } from 'lucide-react';
+ import { refreshQuota } from '../lib/quotaStore';
+ import { useLiveQuota } from '../hooks/useLiveQuota';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+@@ -221,6 +222,10 @@ import StoryPlayHints from './StoryPlayHints';
+ import { playHintsLabel } from '../i18n/storyPlayHints';
+ const ImageUploadCrop = lazyPanel(() => import('./ImageUploadCrop'));
+ import { wwT } from '../werewolf/i18n';
++import './story-shelf-finish.css';
++import './story-detail-finish.css';
++import './story-reader-finish.css';
++import './story-dialogs-finish.css';
+ import Modal from './ui/Modal';
+ import { ROLEPLAY_OVERLAY, ROLEPLAY_PANEL_SHADOW, ROLEPLAY_PANEL_SURFACE, ROLEPLAY_SAFE_MAX_HEIGHT, ROLEPLAY_SAFE_Y_PADDING, RoleplayOverlayGlow, RoleplayOverlayHeader } from './RoleplayOverlayChrome';
+ // AI 文游（千世书引擎 + 字体）体积大，且仅在点开「AI 文游」时才需要 → 懒加载独立分包，
+@@ -650,7 +655,8 @@ function RPStoryCard({ s, onOpen, onLike, liked, count, showLike = true, shareab
+     </div>
+     {!immersive && <>
+       <h3 className="rp-story-readable-title"><button type="button" onClick={onOpen}>{s.title}</button></h3>
+-      <RoleplayStoryIntro key={s.id} text={s.tagline || ''} title={s.title} onViewStory={onOpen} />
++      <RoleplayStoryIntro key={s.id} text={s.tagline || ''} title={s.title} onViewStory={onOpen}
++        cover={<RPCover s={s} imgClass="h-full w-full" fallbackClass="flex h-full w-full items-center justify-center text-3xl" />} />
+     </>}
+     {favoriteError && <p role="alert" className="px-3 pb-2 text-xs leading-relaxed text-ink">{sc('failed')}</p>}
+     </div>
+@@ -1751,6 +1757,13 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+   const chatModelPickerRef = useRef<RoleplayChatModelPickerHandle>(null);
+   const [welcomeOpen, setWelcomeOpen] = useState(false);
+   const [playGuideOpen, setPlayGuideOpen] = useState(false);
++  const storyInfoPanel = useRef<HTMLDivElement>(null);
++  const returnToMore = () => requestAnimationFrame(() => rpMoreRef.current?.querySelector('button')?.focus({ preventScroll: true }));
++  const closeStoryInfo = () => {
++    setStoryInfoOpen(false);
++    returnToMore();
++  };
++  useDialogFocus(storyInfoOpen && !memoryOpen, storyInfoPanel, closeStoryInfo);
+   const [welcomePickerOpen, setWelcomePickerOpen] = useState(false);
+   const welcomeMemoryPanel = useRef<HTMLDivElement | null>(null);
+   const [welcomeMemoryReady, setWelcomeMemoryReady] = useState(false);
+@@ -3269,7 +3282,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         else if (d.overlay === 'confirmPublish') setCustomConfirm(null);
+         else if (d.overlay === 'memoryKeepsake') setMemoryKeepsake(null);
+         else if (d.overlay === 'memory') stepBackMemoryRef.current();
+-        else if (d.overlay === 'storyInfo') setStoryInfoOpen(false);
++        else if (d.overlay === 'storyInfo') closeStoryInfo();
+         else if (d.overlay === 'tip') setTipOpen(false);
+         else if (d.overlay === 'more') {
+           setRpMoreOpen(false);
+@@ -4508,7 +4521,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+ 
+   // 这枚确认框会被列表、详情与编辑页共用，必须在任何按 stage 提前 return 之前声明。
+   const restorePersonalizationDialog = restorePersonalizationTarget ? (
+-    <Modal panelRef={restorePersonalizationPanel} title={t('rpPersonalizeRestore')} ariaLabel={t('rpPersonalizeRestore')} onClose={() => { if (!creating) setRestorePersonalizationTarget(null); }} width="max-w-sm" padding="p-5">
++    <Modal panelRef={restorePersonalizationPanel} title={t('rpPersonalizeRestore')} ariaLabel={t('rpPersonalizeRestore')} onClose={() => { if (!creating) setRestorePersonalizationTarget(null); }} width="max-w-sm" padding="p-5" panelClassName="rp-detail-restore skin-scene">
+       <p className="text-sm leading-relaxed text-gray-600">{t('rpPersonalizeRestoreConfirm')}</p>
+       {restorePersonalizationError && <p ref={restorePersonalizationErrorRef} tabIndex={-1} role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm leading-relaxed text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{restorePersonalizationError}</p>}
+       <div className="mt-4 space-y-2">
+@@ -5771,7 +5784,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       { key: 'roleplay', icon: Sparkles, name: t('roleplayTitle'), body: t('rpIntroModeRoleplayBody'), locked: false },
+     ];
+     return (
+-      <div className="min-h-[100dvh] bg-brand">
++      <div className="rp-guide-page skin-scene min-h-[100dvh] bg-brand">
+         <div className="sticky top-0 z-10 bg-white/85 backdrop-blur border-b border-gray-100">
+           <div className="max-w-2xl mx-auto px-3 py-2 flex items-center justify-between">
+             <button onClick={rpGoUp} aria-label={t('rpBackPrevious')} title={t('rpBackPrevious')} className="flex items-center text-sm text-ink-soft hover:text-gray-700 transition-colors p-2 -ml-2 min-h-[44px] min-w-[48px]">
+@@ -5783,9 +5796,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         </div>
+         <div className="max-w-2xl mx-auto px-4 py-3 space-y-4">
+           <div className="text-center pt-2">
+-            <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-primary-soft to-accent-soft flex items-center justify-center mx-auto mb-3">
+-              <Sparkles className="w-8 h-8 text-primary" />
+-            </div>
++            <div className="rp-guide-art"><HomeEntryArt entry="story" /></div>
+             <h1 className="text-xl font-bold text-gray-800">{t('rpModuleTitle')}</h1>
+             <p className="text-sm text-ink-soft mt-1">{characterPlayCopy().introSub}</p>
+           </div>
+@@ -5938,6 +5949,10 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+      */
+     const communityShelf = (kind: 'favorites' | 'discovery') => (
+       <StoryCommunityShelf kind={kind} onItemsChange={kind === 'discovery' ? setCommunityTrialIds : undefined} accountId={authUser?.userId} onLogin={onNeedLogin}
++              emptyAction={kind === 'favorites' && <button type="button" onClick={() => {
++                setLibraryTab('explore');
++                requestAnimationFrame(() => document.getElementById('rp-library-tab-explore')?.focus());
++              }}>{discoveryTab.label}<ChevronRight size={16} aria-hidden="true" /></button>}
+               resolveStory={async id => {
+                 const official = scenarios.find(story => story.id === id);
+                 if (official) return applyScenarioPersonalization(official);
+@@ -6001,7 +6016,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     return (
+       <>
+         {adultOverlays}
+-      <div className="rp-library-page min-h-[100dvh] bg-brand">
++      <div className="rp-library-page skin-scene min-h-[100dvh] bg-brand">
+         {/* 狼人杀未开放提示条：挂在最外层（祖先里没有 backdrop-filter，`fixed` 才真的相对视口定位） */}
+         {wwWipTip && (
+           <div
+@@ -6093,7 +6108,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         </div>
+         <div className="rp-library-content max-w-2xl mx-auto px-4 py-3">
+           {/* 搜索框 */}
+-          <div className="rp-library-search ui-screen-reveal relative">
++          <div className="rp-library-search ui-screen-reveal relative" role="search">
+             <input
+               ref={searchInputRef}
+               value={searchQuery}
+@@ -6119,7 +6134,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+ 
+           {/* 搜索结果 */}
+           {searchResults && (
+-            <div className="mt-5">
++            <div className="rp-search-results mt-5">
+               {searching ? (
+                 <div role="status" className="text-center text-ink-soft py-6">{t('rpSearchLoading')}</div>
+               ) : searchFailed ? (
+@@ -6136,7 +6151,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                   <button type="button" onClick={clearSearch} className="mt-2 min-h-11 rounded-xl px-5 text-sm text-primary-text underline underline-offset-4">{t('rpSearchClear')}</button>
+                 </div>
+               ) : (
+-                <div className="grid grid-cols-2 gap-3">
++                <div className={'grid gap-3 ' + (searchResults.length === 1 ? 'rp-search-single' : 'grid-cols-2')}>
+                   {searchResults.map(s => (
+                     <RPStoryCard accountId={authUser?.userId} onLogin={onNeedLogin}
+                       key={s.id}
+@@ -6155,7 +6170,10 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           {/* AI 创剧本入口已移入「创作」标签（2026-10-13 用户口径）：原位只留一行指路小提示，
+               点它直接切到「创作」标签；创剧本入口对所有用户（含游客）都在这条路上。 */}
+           <div className="rp-library-utilities" data-testid="rp-library-utilities">
+-          {onOpenCommunity && <button type="button" onClick={onOpenCommunity} className="rp-library-utility" data-testid="rp-library-community"><UsersRound className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{t('communityTitle')}</span><CommunityUnreadDot /><ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /></button>}
++          {onOpenCommunity && <button type="button" onClick={onOpenCommunity} className="rp-library-utility" data-testid="rp-library-community">
++            <span className="rp-utility-illustration"><HomeSideArt /></span>
++            <span>{t('communityTitle')}</span><CommunityUnreadDot /><ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
++          </button>}
+           <button
+             type="button"
+             data-testid="rp-create-moved-hint"
+@@ -6165,17 +6183,17 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+               // 用户会以为「点了没反应」（真机反馈）。rAF 等这一帧的渲染落定再滚。
+               requestAnimationFrame(() => {
+                 const target = document.getElementById('rp-library-tabs') || document.getElementById('rp-library-panel');
+-                target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
++                target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+               });
+             }}
+             aria-label={t('rpCreateMovedHint')}
+             className="rp-library-utility"
+           >
+-            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
++            <span className="rp-utility-illustration"><HomeEntryArt entry="story" /></span>
+             <span>{t('rpLibraryCreate')}</span><ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+           </button>
+           </div>
+-          <div className={'rp-library-resume' + (searchResults === null && !recentSessions.length ? ' rp-library-resume--idle' : '')}>
++          <div className={'rp-library-resume' + (searchResults === null ? recentSessions.length ? ' rp-library-resume--featured' : ' rp-library-resume--idle' : '')}>
+           <ActiveStoryPlaces compact={searchResults === null && recentSessions.length > 0} onMembership={(plan,used) => onOpenMembership?.(plan, 'features',used)} onDeleted={id => {
+             const owner = getResolvedUserId();
+             setRecentSessions(list => list.filter(item => item.scenarioId !== id));
+@@ -6275,7 +6293,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                     onClick={() => handleCreateClick()}
+                     className="rp-creator-new"
+                   >
+-                    <span className="rp-creator-new-icon" aria-hidden="true"><Sparkles /></span>
++                    <span className="rp-creator-new-icon" aria-hidden="true"><HomeEntryArt entry="story" /></span>
+                     <span className="rp-creator-new-copy"><strong>{t('rpCustomCreate')}</strong></span>
+                     <ChevronRight aria-hidden="true" className="rp-creator-new-arrow" />
+                   </button>
+@@ -6922,7 +6940,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         {/* 公共浮层（游客提示 / 瞬时提示）必须挂所有 stage，缺一层就会让点击像没反应。 */}
+         {adultOverlays}
+         {restorePersonalizationDialog}
+-      <div className={'rp-creator-page min-h-[100dvh] bg-brand' + (isPersonalizing ? ' rp-personalization-page' : '')}>
++      <div className={'rp-creator-page skin-scene min-h-[100dvh] bg-brand' + (isPersonalizing ? ' rp-personalization-page' : '')}>
+         <div className="sticky top-0 z-10 bg-white/85 backdrop-blur border-b border-gray-100">
+           <div className="max-w-2xl mx-auto px-3 py-2 flex items-center justify-between">
+             <button onClick={rpGoUp} aria-label={t('roleplayBack')} title={t('roleplayBack')} className="flex items-center text-sm text-gray-700 hover:text-primary-text p-2 -ml-2 min-h-[44px] min-w-[48px]">
+@@ -7621,7 +7639,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+             onClose={() => setAuthorWorks(null)}
+           />
+         )}
+-      <div className="rp-detail-shell rp-detail-simple min-h-[100dvh] bg-brand">
++      <div className="rp-detail-shell rp-detail-simple skin-scene min-h-[100dvh] bg-brand">
+         {/* 🔴 2026-09-15 用户要求：剧情自己的浏览首页（进入聊天前）也用上场景图。
+             用的是**该剧本的主场景图**（"整部剧发生在属于它的空间里"），缺失时
+             `StorySceneBackdrop` 会自动退回共享主题池。
+@@ -8181,7 +8199,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           )}
+           {/* 进入剧情前的温馨提示 */}
+           {tipOpen && (
+-            <Modal onClose={() => setTipOpen(false)} panelRef={tipPanelRef} ariaLabel={t('roleplayTipTitle')} showClose={false} width="max-w-sm" padding="p-5" maxHeight="max-h-[calc(100dvh-2rem)]" panelClassName="overscroll-contain">
++            <Modal onClose={() => setTipOpen(false)} panelRef={tipPanelRef} ariaLabel={t('roleplayTipTitle')} showClose={false} width="max-w-sm" padding="p-5" maxHeight="max-h-[calc(100dvh-2rem)]" panelClassName="overscroll-contain rp-detail-tip skin-scene">
+                 <div className="flex items-center justify-center gap-2 mb-2">
+                   <AlertTriangle className="w-5 h-5 text-amber-700" />
+                   <h3 className="text-lg font-bold text-gray-800">{t('roleplayTipTitle')}</h3>
+@@ -8387,7 +8405,10 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         busy={sending || regenerating || continuing || generationActive || suggestLoading || modelSwitching || !!input.trim() || welcomeOpen || rpMoreOpen || memoryOpen || prefOpen || archivesOpen || storySettingsOpen || statusSettingsOpen}
+         completed={messages.filter(m => m.role === 'assistant' && !m.incomplete && !m.rejectedBySafety).length - 1}
+         completion={String(messages.filter(m => m.role === 'assistant' && !m.incomplete && !m.rejectedBySafety).at(-1)?.timestamp || '')}
+-        guideOpen={playGuideOpen} onCloseGuide={() => setPlayGuideOpen(false)} />
++        guideOpen={playGuideOpen} onCloseGuide={() => {
++          setPlayGuideOpen(false);
++          returnToMore();
++        }} />
+       {characterVoiceOpen && s && <VoiceDialog key={`${s.id}:${rpMode}:${getStoryRun(s.id, rpMode)}`} scenarioId={s.id} mode={rpMode} cast={castNames} onClose={() => setCharacterVoiceOpen(false)} />}
+       {/* 角色相册：常驻挂载（主动照片靠「新回复」触发，卸载就断），只在抽屉打开时占屏。
+           入口在顶栏「⋯」菜单里，不再排在消息流末尾。 */}
+@@ -8847,7 +8868,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           <span>{rpSceneArt.msg}</span><StoryNoticeClose onClose={()=>setRpSceneArt(previous=>({...previous,msg:null}))}/>
+         </div>
+       ) : null}
+-      <div ref={scrollRef} onScroll={updateRPScrollState} onWheel={rpMarkUserScrolling} onTouchStart={rpMarkUserScrolling} onTouchMove={rpMarkUserScrolling} onPointerDown={rpMarkUserScrolling} onKeyDown={rpMarkUserScrolling} className={'relative z-10 h-full overflow-y-auto px-3 sm:px-4 space-y-3 [overflow-anchor:none] ' + (rpSceneArt.msg ? 'pt-12 pb-4' : 'py-4')}>
++      <div ref={scrollRef} data-testid="rp-transcript" onScroll={updateRPScrollState} onWheel={rpMarkUserScrolling} onTouchStart={rpMarkUserScrolling} onTouchMove={rpMarkUserScrolling} onPointerDown={rpMarkUserScrolling} onKeyDown={rpMarkUserScrolling} className={'relative z-10 h-full overflow-y-auto px-3 sm:px-4 space-y-3 [overflow-anchor:none] ' + (rpSceneArt.msg ? 'pt-12 pb-4' : 'py-4')}>
+         {/* 渲染窗口的「更早」入口：只影响 DOM；消息本身一条不少，点一下往上补一批（脚本见 showEarlierMessages）。
+             实时窗口读完之后（renderStart === 0），如果服务端 transcript 还有更早的，就换成「只读归档」入口。 */}
+         {renderStart > 0 ? (
+@@ -8928,7 +8949,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           const segs = castActive && m.role === 'assistant' ? parseCastSegments(visibleShown, castNames) : [];
+           const multi = castActive && hasCastSpeaker(segs);
+           return (
+-          <div key={i} className={'flex items-end gap-2 ' + (m.role === 'user' ? 'justify-end' : 'justify-start')}>
++          <div key={i} data-rp-side={m.role} className={'flex items-end gap-2 ' + (m.role === 'user' ? 'justify-end' : 'justify-start')}>
+             {m.role === 'assistant' && !multi && (
+               <div className="w-8 h-8 rounded-full overflow-hidden bg-primary-soft flex items-center justify-center flex-shrink-0 text-base ring-1 ring-primary/20 shadow-sm">
+                 <RPCover s={s} imgClass="w-full h-full" fallbackClass="text-base" />
+@@ -9569,6 +9590,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           <div
+             className={ROLEPLAY_PANEL_SURFACE + ' ' + ROLEPLAY_PANEL_SHADOW + ' relative isolate flex max-h-full w-full flex-col overflow-hidden rounded-t-[28px] sm:max-w-md sm:rounded-[28px]'}
+             ref={welcomePreferencePanel}
++            data-testid="rp-reply-preferences"
+             role="dialog" aria-modal="true" aria-label={storyPersonalizationCopy().reply}
+             style={{
+               transform: prefSheetDy ? 'translateY(' + prefSheetDy + 'px)' : undefined,
+@@ -9716,7 +9738,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           shadow={ROLEPLAY_PANEL_SHADOW}
+           surface={ROLEPLAY_PANEL_SURFACE}
+           overlayClassName={ROLEPLAY_OVERLAY}
+-          panelClassName="isolate"
++          panelClassName="isolate rp-rewrite-panel"
+         >
+             <RoleplayOverlayGlow tone="creative" />
+             <RoleplayOverlayHeader
+@@ -9797,7 +9819,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           ⚠️ 结构必须是「面板不滚、正文自己滚」两层（2026-10-11 用户反馈「这个位置划不动」）：
+           原先是 overflow-visible + max-h，内容一旦超过一屏就被切掉，而遮罩层本身没有滚动，
+           用户根本够不到海报下方的保存/分享与主题卡片。关闭按钮放在滚动区之外才能一直悬在右上。 */}
+-      {sideStoryAnchor&&selected&&<Modal onClose={()=>setSideStoryAnchor(null)} ariaLabel={storyLibraryCopy().perspective} overlayClassName="z-[90] flex items-center justify-center bg-[#070818]/70 p-3 backdrop-blur-sm" showClose={false} panelRef={sideStoryPanel} width="max-w-md" padding="p-0" surface="bg-[#10132b]" radius="rounded-[28px]" maxHeight={ROLEPLAY_SAFE_MAX_HEIGHT}>
++      {sideStoryAnchor&&selected&&<Modal onClose={()=>setSideStoryAnchor(null)} ariaLabel={storyLibraryCopy().perspective} overlayClassName="z-[90] flex items-center justify-center bg-[#070818]/70 p-3 backdrop-blur-sm" showClose={false} panelRef={sideStoryPanel} width="max-w-md" padding="p-0" surface="bg-[#10132b]" panelClassName="rp-perspective-panel" radius="rounded-[28px]" maxHeight={ROLEPLAY_SAFE_MAX_HEIGHT}>
+         <header className="flex min-h-16 items-center justify-between gap-3 px-4 pt-3 text-white"><h2 className="text-lg font-semibold">{storyLibraryCopy().perspective}</h2><button type="button" aria-label={t('rpPrefClose')} className="h-11 w-11 shrink-0 rounded-full border border-white/15 text-white/80" onClick={()=>setSideStoryAnchor(null)}><X className="mx-auto h-5 w-5"/></button></header>
+         <div style={{'--rp-memory-accent':'#f8dc75','--rp-memory-accent-fg':'#241a0e'} as import('react').CSSProperties}><RoleplaySideStories key={JSON.stringify(sideStoryAnchor)} {...sideStoryAnchor} scenarioId={selected.id} mode={rpMode} onCreated={()=>{refreshLiveQuota({ afterMutation: true });setSideStoryRevision(v=>v+1);}}/>
+         </div>
+@@ -9937,7 +9959,8 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       {storyInfoOpen && s && (
+         <Modal
+           suspended={memoryOpen}
+-          onClose={() => setStoryInfoOpen(false)}
++          panelRef={storyInfoPanel}
++          onClose={closeStoryInfo}
+           showClose={false}
+           ariaLabel={t('rpStoryInfo')}
+           width="max-w-md"
+@@ -9949,7 +9972,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           shadow={ROLEPLAY_PANEL_SHADOW}
+           surface={ROLEPLAY_PANEL_SURFACE}
+           overlayClassName={ROLEPLAY_OVERLAY}
+-          panelClassName="isolate"
++          panelClassName="isolate rp-story-background"
+         >
+             <RoleplayOverlayGlow tone="story" />
+             <RoleplayOverlayHeader
+@@ -9957,7 +9980,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+               eyebrow={t('rpStoryInfo')}
+               title={s.title}
+               subtitle={s.tagline}
+-              onClose={() => setStoryInfoOpen(false)}
++              onClose={closeStoryInfo}
+               closeLabel={t('rpPrefClose')}
+               tone="story"
+             />
+diff --git a/src/components/RoleplayStoryIntro.tsx b/src/components/RoleplayStoryIntro.tsx
+index a44db8ba..131c1a42 100644
+--- a/src/components/RoleplayStoryIntro.tsx
++++ b/src/components/RoleplayStoryIntro.tsx
+@@ -1,4 +1,4 @@
+-import { useRef, useState } from 'react';
++import { useRef, useState, type ReactNode } from 'react';
+ import { createPortal } from 'react-dom';
+ import { ArrowUpRight, ChevronRight, X } from 'lucide-react';
+ import { t } from '../i18n';
+@@ -6,7 +6,8 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
+ import Modal from './ui/Modal';
+ 
+ /** A quiet caption and full reading view keep the story grid at a steady rhythm. */
+-export default function RoleplayStoryIntro({ text, title, onViewStory }: {
++export default function RoleplayStoryIntro({ text, title, cover, onViewStory }: {
++  cover?: ReactNode;
+   text: string;
+   title: string;
+   onViewStory?: () => void;
+@@ -32,7 +33,11 @@ export default function RoleplayStoryIntro({ text, title, onViewStory }: {
+     </div>
+     {open && createPortal(
+       <Modal
+-        title={title}
++        title={<span className="rp-synopsis-title">
++          {cover && <span className="rp-synopsis-cover" aria-hidden="true">{cover}</span>}
++          <span>{title}</span>
++        </span>}
++        panelClassName="rp-synopsis skin-scene"
+         ariaLabel={`${t('rpMatchIntro')} · ${title}`}
+         onClose={() => setOpen(false)}
+         panelRef={panel}
+diff --git a/src/components/StoryCommunity.tsx b/src/components/StoryCommunity.tsx
+index 624ea402..985f8cf7 100644
+--- a/src/components/StoryCommunity.tsx
++++ b/src/components/StoryCommunity.tsx
+@@ -122,7 +122,7 @@ export function StoryFavoriteButton({ id, title, accountId, onLogin, onError }:
+   </button>;
+ }
+ 
+-export function StoryCommunityShelf({ kind, accountId, onLogin, onOpen, resolveStory, renderStory, onItemsChange }: { kind: 'favorites' | 'discovery'; accountId?: string; onLogin: () => void; onOpen: (id: string, story?: RoleplayScenarioInfo) => Promise<void>; resolveStory?: (id: string) => Promise<RoleplayScenarioInfo | undefined>; renderStory?: (story: RoleplayScenarioInfo, onOpen: () => void) => ReactNode; onItemsChange?: (ids: string[]) => void }) {
++export function StoryCommunityShelf({ kind, emptyAction, accountId, onLogin, onOpen, resolveStory, renderStory, onItemsChange }: { kind: 'favorites' | 'discovery'; emptyAction?: ReactNode; accountId?: string; onLogin: () => void; onOpen: (id: string, story?: RoleplayScenarioInfo) => Promise<void>; resolveStory?: (id: string) => Promise<RoleplayScenarioInfo | undefined>; renderStory?: (story: RoleplayScenarioInfo, onOpen: () => void) => ReactNode; onItemsChange?: (ids: string[]) => void }) {
+   const [items, setItems] = useState<ShelfItem[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(false), [tick, setTick] = useState(0), [busy, setBusy] = useState(false);
+   /** 「我关注的作者」只在收藏页取（与收藏同一个 /me 响应），拿到后渲染在收藏列表上方 */
+   const [mine, setMine] = useState<Mine | null>(null);
+@@ -192,7 +192,12 @@ export function StoryCommunityShelf({ kind, accountId, onLogin, onOpen, resolveS
+         </li>)}
+       </ul>
+     </section> : null}
+-    {kind === 'favorites' && !accountId ? <button type="button" className={button} onClick={onLogin}>{sc('login')}</button> : loading ? <p role="status" data-testid="story-shelf-state" className="rp-list-note">{sc('loading')}</p> : !items.length && !error ? <p className="py-8 text-sm text-ink-soft"><span data-testid="story-shelf-empty" className="rp-list-note text-ink-soft">{sc(kind === 'favorites' ? 'empty' : 'discoveryEmpty')}</span></p> : <div className="grid grid-cols-2 items-start gap-3">{items.map(f => <article key={f.scenarioId} data-story-id={f.scenarioId} className={f.story && renderStory ? 'min-w-0' : 'min-w-0 rounded-2xl border border-clay-border bg-clay-surface p-3'}>
++    {kind === 'favorites' && !accountId ? <button type="button" className={button} onClick={onLogin}>{sc('login')}</button> : loading ? <p role="status" data-testid="story-shelf-state" className="rp-list-note">{sc('loading')}</p> : !items.length && !error ? (
++      <div className="rp-library-empty">
++        <span data-testid="story-shelf-empty">{sc(kind === 'favorites' ? 'empty' : 'discoveryEmpty')}</span>
++        {emptyAction}
++      </div>
++    ) : <div className="grid grid-cols-2 items-start gap-3">{items.map(f => <article key={f.scenarioId} data-story-id={f.scenarioId} className={f.story && renderStory ? 'min-w-0' : 'min-w-0 rounded-2xl border border-clay-border bg-clay-surface p-3'}>
+       {f.pinned && <p data-testid="story-pin" className="mb-2 flex min-h-6 items-center gap-1 text-xs font-medium text-primary-text"><Pin className="h-3.5 w-3.5" aria-hidden="true" /><span className="rp-list-note">{sc('pin')}</span></p>}
+       {f.story && renderStory ? renderStory(f.story, () => void action(async () => { await onOpen(f.scenarioId, f.story); if (kind === 'discovery' && accountId) void apiRequest(root + '/activity', { method: 'POST', body: JSON.stringify({ ids: [f.scenarioId], kind: 'open' }), retries: 0 }); })) : <h3 className="break-words text-base font-semibold text-ink">{f.title}</h3>}
+       {!f.available && <p data-testid="story-unavailable" className="rp-list-note mt-2 text-xs text-ink-soft">{sc('unavailable')}</p>}
+diff --git a/src/components/StoryLinkShare.tsx b/src/components/StoryLinkShare.tsx
+index 9225dba7..5bb609bd 100644
+--- a/src/components/StoryLinkShare.tsx
++++ b/src/components/StoryLinkShare.tsx
+@@ -76,7 +76,7 @@ export default function StoryLinkShare({ id, title, variant = 'card' }: { id: st
+       <Share2 className="h-4 w-4 shrink-0" strokeWidth={variant === 'compact' || variant === 'cover' ? 1.5 : 2} aria-hidden="true"/>{variant !== 'compact' && variant !== 'cover' && c.share}
+     </button>
+     {variant === 'detail' && <p className="mt-1 text-center text-xs leading-relaxed text-ink-soft">{c.hint}</p>}
+-    {open && createPortal(<Modal title={c.title} onClose={() => setOpen(false)} panelRef={panel} zClass="z-[100]" ariaLabel={c.title} layout="flex" overflow="overflow-hidden" headerClassName="shrink-0">
++    {open && createPortal(<Modal title={c.title} onClose={() => setOpen(false)} panelRef={panel} zClass="z-[100]" ariaLabel={c.title} layout="flex" overflow="overflow-hidden" headerClassName="shrink-0" panelClassName="rp-share-sheet skin-scene">
+       <div data-testid="story-link-share" className="flex min-h-0 min-w-0 flex-col">
+       <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+         <p className="break-words font-semibold text-ink">{title}</p>
+diff --git a/src/components/StoryPlayHints.tsx b/src/components/StoryPlayHints.tsx
+index 258f60a8..e6d7b995 100644
+--- a/src/components/StoryPlayHints.tsx
++++ b/src/components/StoryPlayHints.tsx
+@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
+ import { X } from 'lucide-react';
+ import Modal from './ui/Modal';
++import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { getLang, t } from '../i18n';
+ import { PLAY_HINTS, canShowPlayHint, readPlayHintState, type PlayHint } from '../lib/storyPlayHints';
+ import { playHintsLabel } from '../i18n/storyPlayHints';
+@@ -20,6 +21,8 @@ export default function StoryPlayHints({ owner, busy, completed, completion, sco
+   const [enabled, setEnabled] = useState(state.current.enabled);
+   const [active, setActive] = useState<Active | null>(null);
+   const bubble = useRef<HTMLDivElement>(null);
++  const guidePanel = useRef<HTMLDivElement>(null);
++  useDialogFocus(guideOpen, guidePanel, onCloseGuide);
+   const visit = useRef((() => {try {return Number(sessionStorage.getItem(key + '.visit')) || 0;} catch {return 0;}})()), idleAt = useRef(Date.now());
+   const latest = useRef({ busy, completed, guideOpen });
+   latest.current = { busy, completed, guideOpen };
+@@ -145,7 +148,9 @@ export default function StoryPlayHints({ owner, busy, completed, completion, sco
+         <button type="button" className="min-h-11 px-2 text-xs text-ink-soft underline" onClick={() => {state.current.enabled=false;save();setEnabled(false);dismiss();}}>{label('不再提示','不再提示','Turn off tips')}</button>
+       </div>
+     </div>, document.body)}
+-    {guideOpen && <Modal title={playHintsLabel()} onClose={onCloseGuide} surface="bg-clay-surface" panelClassName="text-ink">
++    {guideOpen && <Modal title={playHintsLabel()} onClose={onCloseGuide} panelRef={guidePanel} surface="bg-clay-surface"
++      panelClassName="rp-play-guide skin-scene text-ink" layout="flex" overflow="overflow-hidden" headerClassName="shrink-0">
++      <div className="min-h-0 overflow-y-auto overscroll-contain">
+       <label className="mb-4 flex min-h-11 items-center justify-between gap-3 rounded-xl bg-primary-lighter px-3 py-2 text-sm"><span>{label('聊天时显示玩法提示','聊天時顯示玩法提示','Show tips while chatting')}</span><input type="checkbox" checked={enabled} onChange={e=>{state.current.enabled=e.target.checked;save();setEnabled(e.target.checked);}} /></label>
+       <p className="mb-4 text-xs leading-relaxed text-ink-soft">{label('提示偏好仅保存在当前浏览器，按账号区分。功能是否可用及费用，以当前入口为准。','提示偏好僅儲存在目前瀏覽器，按帳號區分。功能是否可用及費用，以目前入口為準。','Tip preferences stay in this browser, separately for each account. Availability and costs follow the current controls.')}</p>
+       <details className="mb-4 rounded-xl border border-clay-border px-3 text-sm" data-testid="rp-format-help">
+@@ -153,6 +158,7 @@ export default function StoryPlayHints({ owner, busy, completed, completion, sco
+         <p className="pb-3 text-xs leading-relaxed text-ink">{t('rpTextLegend')}</p>
+       </details>
+       <div className="space-y-4">{PLAY_HINTS.map(h=><div key={h.id}><h3 className="text-sm font-semibold">{text(h)[0]}</h3><p className="mt-1 text-xs leading-relaxed text-ink-soft">{text(h)[2]}</p></div>)}</div>
++      </div>
+     </Modal>}
+   </>;
+ }
+diff --git a/src/components/story-detail-finish.css b/src/components/story-detail-finish.css
+new file mode 100644
+index 00000000..8253e155
+--- /dev/null
++++ b/src/components/story-detail-finish.css
+@@ -0,0 +1,487 @@
++/* The story supplies the cover and the room behind it. Keep type and paper
++   consistent over both very bright and very dark scene art. */
++.rp-detail-shell.rp-detail-simple {
++  --detail-sheet: rgb(var(--color-surface-rgb) / calc(.92 + var(--card-bg-alpha, .36) * .08));
++  --detail-edge: rgb(var(--color-primary-rgb) / .18);
++  --detail-faint: rgb(var(--color-primary-rgb) / .075);
++  --detail-shadow: 0 3px 14px rgb(13 19 30 / .1);
++  --detail-radius: clamp(14px, var(--wallet-radius, 17px), 20px);
++  --detail-side: clamp(12px, 4vw, 20px);
++  --detail-inset: clamp(14px, 4.3vw, 23px);
++  --detail-type: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", Georgia, serif;
++  --detail-warning: #874114;
++  --detail-error: #ac2939;
++}
++[data-color-mode="dark"] .rp-detail-shell.rp-detail-simple {
++  --detail-warning: #ffcd91;
++  --detail-error: #ffacb5;
++}
++.rp-detail-simple > .chrome-white {
++  background: var(--detail-sheet);
++  border-color: var(--detail-edge);
++  box-shadow: 0 1px 10px rgb(12 20 35 / .07);
++}
++.rp-detail-simple > .chrome-white > div { padding: 6px var(--detail-side); }
++.rp-detail-simple > .chrome-white > div > div > button { min-width: 44px; min-height: 44px; }
++.rp-detail-simple > .chrome-white > div > p {
++  padding-inline: 5px;
++  color: var(--color-fg);
++  font-size: 14px;
++}
++.rp-detail-simple [data-testid="rp-detail-home"] { gap: 4px; font-size: 13px; }
++.rp-detail-simple .rp-detail-body {
++  padding: 12px var(--detail-side);
++  gap: 12px;
++  overflow-wrap: anywhere;
++}
++.rp-detail-simple .rp-detail-body > * { min-width: 0; }
++
++/* Anchor the lower gradient to the start of the copy. A long translated title
++   or a paid preview must still have dark backing on its first line. */
++.rp-detail-simple .ui-detail-cover-enter {
++  --detail-photo: clamp(123px, 40vw, 255px);
++  background: linear-gradient(142deg, #515566, #272939 65%, #11141d);
++  isolation: isolate;
++  border-radius: calc(var(--detail-radius) + 4px);
++  box-shadow: 0 5px 18px rgb(13 19 30 / .23);
++}
++.rp-detail-simple .ui-detail-cover-enter > span.absolute {
++  align-items: flex-start;
++  padding-top: calc(var(--detail-photo) * .28);
++}
++.rp-detail-simple .ui-detail-cover-enter > .absolute.bg-gradient-to-t {
++  background: linear-gradient(to bottom, rgb(9 12 22 / .06), transparent calc(var(--detail-photo) * .55),
++    rgb(9 12 22 / .62) var(--detail-photo), rgb(9 12 22 / .93) 100%);
++}
++.rp-detail-simple .ui-detail-cover-enter > .relative {
++  padding: var(--detail-photo) var(--detail-inset) 16px;
++}
++.rp-detail-simple .ui-detail-cover-enter h1 {
++  margin: 0;
++  color: #fff;
++  font-family: var(--detail-type);
++  font-size: clamp(20px, 5.65vw, 31px);
++  line-height: 1.32;
++  font-weight: 700;
++  text-wrap: balance;
++  filter: none;
++  text-shadow: 0 1px 5px #100f18a8;
++}
++.rp-detail-simple .ui-detail-cover-enter h1:lang(en) { font-size: clamp(21px, 6.1vw, 32px); }
++.rp-detail-simple .ui-detail-cover-enter .relative > p {
++  margin-top: 7px;
++  color: #fff;
++  font-size: 14px;
++  line-height: 1.65;
++  text-shadow: 0 1px 3px #0007;
++}
++.rp-detail-simple .ui-detail-cover-enter h1 + .flex,
++.rp-detail-simple .ui-detail-cover-enter .relative > p + .flex {
++  margin-top: 11px;
++  align-items: center;
++  gap: 6px;
++}
++.rp-detail-simple .ui-detail-cover-enter .relative > .flex > .mt-2\.5 { margin-top: 0; }
++.rp-detail-simple .ui-detail-cover-enter .relative > .flex > .mt-2\.5 > span {
++  display: inline-flex;
++  align-items: center;
++  min-height: 22px;
++  padding: 3px 7px;
++  line-height: 1.35;
++  font-size: 11px;
++  background: rgb(255 255 255 / .15);
++  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14);
++  color: #fff;
++  backdrop-filter: none;
++}
++.rp-detail-simple .ui-detail-cover-enter .relative > .flex > .mt-2\.5 > [data-testid="rp-multi-badge-detail"] {
++  background: var(--wallet-paper, #fff);
++  color: var(--wallet-ink, #243b2e);
++}
++.rp-detail-simple .ui-detail-cover-enter [data-testid="rp-detail-like"] { min-height: 44px; }
++
++/* The same button moves into a dock when its inline position scrolls away. */
++.rp-detail-simple [data-testid="rp-detail-start-top"],
++.rp-detail-tip [data-testid="rp-tip-confirm"] {
++  min-height: 50px;
++  padding: 12px 14px;
++  border-radius: var(--wallet-radius, 14px);
++  background: var(--wallet-action, var(--color-primary-strong));
++  color: var(--wallet-action-ink, #fff);
++  box-shadow: inset 0 1px 0 #ffffff42, 0 3px 11px rgb(12 19 32 / .18);
++  line-height: 1.45;
++  font-size: 16px;
++  font-weight: 700;
++}
++.rp-detail-simple [data-testid="rp-detail-start-top"] > span { font-size: 13px; font-weight: 500; }
++.rp-detail-simple [data-testid="rp-detail-start-top"] > svg { order: 1; flex: none; }
++.rp-detail-simple .rp-detail-start-docked {
++  left: 0;
++  right: 0;
++  padding: 9px var(--detail-side) max(9px, env(safe-area-inset-bottom));
++  background: var(--detail-sheet);
++  border-top: 1px solid var(--detail-edge);
++  box-shadow: 0 -3px 14px rgb(13 19 30 / .09);
++}
++.rp-detail-simple [data-testid="rp-personalize-actions-top"] > button,
++.rp-detail-simple .rp-detail-body > button {
++  padding: 8px 12px;
++  min-width: 0;
++  min-height: 44px;
++  background: var(--detail-sheet);
++  border-color: var(--detail-edge);
++  border-radius: var(--detail-radius);
++  color: var(--color-primary-text);
++  font-size: 14px;
++  line-height: 1.45;
++  box-shadow: var(--detail-shadow);
++}
++.rp-detail-simple [data-testid="rp-personalize-actions-top"] svg { flex: none; }
++.rp-detail-simple [data-testid="rp-personalize-actions-top"] > [data-testid="rp-personalize-restore-detail"] {
++  color: var(--detail-warning);
++}
++.rp-detail-simple .rp-detail-body > .bg-amber-50 {
++  background: var(--detail-sheet);
++  border-color: var(--detail-edge);
++  border-inline-start: 3px solid #ca8e3d;
++  padding: 13px var(--detail-inset);
++}
++.rp-detail-simple .rp-detail-body > .bg-amber-50 p { color: var(--detail-warning); font-size: 13px; }
++.rp-detail-simple .rp-detail-body > p.text-red-500,
++.rp-detail-simple .rp-detail-body > p.text-amber-600,
++.rp-detail-simple [data-testid="rp-detail-promo-author"] {
++  padding: 10px var(--detail-inset);
++  background: var(--detail-sheet);
++  color: var(--detail-warning);
++  border-radius: var(--detail-radius);
++  font-size: 13px;
++}
++.rp-detail-simple .rp-detail-body > p.text-red-500 { color: var(--detail-error); }
++.rp-detail-simple .rp-detail-body > .rp-detail-handoff + p {
++  align-self: center;
++  gap: 6px;
++  padding: 6px 12px;
++  background: var(--detail-sheet);
++  border-radius: 12px;
++  font-size: 12px;
++  color: var(--color-fg);
++}
++.rp-detail-simple .rp-detail-handoff + p > a {
++  width: 44px;
++  height: 44px;
++  margin: -5px -10px -5px 0;
++  border: none;
++  background: transparent;
++  color: var(--color-primary-text);
++}
++.rp-detail-simple .rp-detail-handoff + p > a > svg { width: 15px; height: 15px; }
++.rp-detail-simple [data-testid="rp-detail-author"],
++.rp-detail-simple [data-testid="rp-promo-author-link"] {
++  min-height: 44px;
++  background: var(--detail-sheet);
++  color: var(--color-fg);
++  font-size: 13px;
++}
++
++/* Chapter headings and disclosures. No extra scroll region around long text. */
++.rp-detail-simple .rp-detail-section,
++.rp-detail-simple .rp-detail-handoff {
++  border-radius: var(--detail-radius);
++  padding: var(--detail-inset);
++  background: var(--detail-sheet);
++  border: 1px solid var(--detail-edge);
++  box-shadow: var(--detail-shadow);
++  color: var(--color-fg);
++}
++.rp-detail-simple .rp-detail-section > h2 {
++  display: flex;
++  align-items: center;
++  gap: 13px;
++  font: 700 19px/1.4 var(--detail-type);
++  color: var(--color-fg);
++  letter-spacing: .025em;
++}
++.rp-detail-simple .rp-detail-section > h2::after {
++  content: "";
++  flex: 1;
++  height: 1px;
++  background: linear-gradient(90deg, rgb(var(--color-primary-rgb) / .35), transparent);
++}
++.rp-detail-simple .rp-detail-section > details { margin-top: 6px; }
++.rp-detail-simple .rp-detail-section .rp-detail-disclosure + .rp-detail-disclosure {
++  padding-top: 0;
++  margin-top: 0;
++  border-color: var(--detail-edge);
++}
++.rp-detail-simple .rp-detail-disclosure > summary {
++  gap: 10px;
++  padding-block: 12px;
++  line-height: 1.5;
++}
++.rp-detail-simple .rp-detail-disclosure > summary > svg:last-child {
++  margin-top: 3px;
++  color: var(--color-primary-text);
++}
++.rp-detail-simple .rp-detail-disclosure > div { font-size: 14px; line-height: 1.8; }
++.rp-detail-simple [data-testid="rp-cast-section"] { padding-bottom: 5px; }
++.rp-detail-simple [data-testid="rp-cast-section"] summary > span:first-child {
++  width: 50px;
++  height: 62px;
++  border-radius: 11px;
++  box-shadow: 0 2px 7px rgb(12 19 32 / .11);
++  outline: 1px solid var(--detail-edge);
++  outline-offset: -1px;
++}
++.rp-detail-simple [data-testid="rp-cast-section"] summary > span + span > span:first-child { font-size: 15px; }
++.rp-detail-simple [data-testid="rp-cast-section"] summary .rounded-full { font-size: 11px; }
++.rp-detail-simple [data-testid="rp-cast-section"] summary .line-clamp-3 {
++  margin-top: 4px;
++  -webkit-line-clamp: 2;
++}
++.rp-detail-simple [data-testid="rp-cast-section"] summary .line-clamp-2,
++.rp-detail-simple [data-testid="rp-cast-section"] summary .line-clamp-3 {
++  line-height: 1.55;
++  font-size: 13px;
++}
++.rp-detail-simple [data-testid="rp-cast-section"] details[open] > div,
++.rp-detail-simple [data-testid="rp-detail-player"] > div {
++  border-inline-start: 2px solid var(--detail-edge);
++  padding: 0 0 0 12px;
++  margin-bottom: 14px;
++}
++.rp-detail-simple [data-testid="rp-story-introduction"] { padding-bottom: 8px; }
++.rp-detail-simple [data-testid="rp-detail-intro-full"] > summary { padding-top: 5px; }
++.rp-detail-simple [data-testid="rp-detail-intro-full"] > summary > span > span:first-child,
++.rp-detail-simple [data-testid="rp-detail-player"] > summary > span > span:first-child { color: var(--color-primary-text); }
++.rp-detail-simple [data-testid="rp-detail-intro-full"] .line-clamp-3 { line-height: 1.7; }
++.rp-detail-simple [data-testid="rp-detail-intro-full"] .line-clamp-3 + .line-clamp-3 {
++  border-inline-start: 2px solid var(--detail-edge);
++  padding-inline-start: 10px;
++}
++.rp-detail-simple [data-testid="rp-detail-intro-full"][open] > .card-white-readable { margin: 2px 0 14px; }
++.rp-detail-simple [data-testid="rp-detail-intro-full"] .card-white-readable p:first-child {
++  font-size: 14px;
++  color: var(--color-primary-text);
++}
++.rp-detail-simple [data-testid="rp-detail-intro-full"] .card-white-readable p:last-child {
++  font-size: 15px;
++  line-height: 1.86;
++  color: var(--color-fg);
++}
++.rp-detail-simple [data-testid="rp-detail-intro-full"] [data-testid="rp-opening-card"] {
++  border-top: 1px solid var(--detail-edge);
++  padding-top: 15px;
++}
++
++/* Profile fields use the same type size as the device keyboard. */
++.rp-detail-simple .rp-detail-section input {
++  min-width: 0;
++  min-height: 46px;
++  padding: 9px 11px;
++  background: var(--color-surface);
++  color: var(--color-fg);
++  border: 1px solid var(--color-border);
++  border-radius: 10px;
++  font-size: 16px;
++  caret-color: var(--color-primary-text);
++  scroll-margin-block: 90px;
++}
++.rp-detail-simple .rp-detail-section input::placeholder { color: var(--color-muted-fg); }
++.rp-detail-simple [data-testid="rp-detail-player-section"] > p { margin-top: 8px; }
++.rp-detail-simple [data-testid="rp-detail-player-section"] #rp-player-name-help,
++.rp-detail-simple [data-testid="rp-nick-row"] p,
++.rp-detail-simple .rp-detail-section label,
++.rp-detail-simple [data-testid="rp-detail-settings"] p.text-\[11px\] {
++  font-size: 13px;
++  line-height: 1.6;
++}
++.rp-detail-simple [data-testid="rp-nick-row"] button {
++  max-width: 100%;
++  min-height: 44px;
++  border-radius: 11px;
++  font-size: 13px;
++}
++.rp-detail-simple [data-testid="rp-nick-row"] button svg { flex: none; }
++.rp-detail-simple [data-testid="rp-nick-row"] .text-amber-600 { color: var(--detail-warning); }
++.rp-detail-simple [data-testid="rp-detail-player"],
++.rp-detail-simple [data-testid="rp-detail-more-settings"] {
++  margin-top: 15px;
++  border-top: 1px solid var(--detail-edge);
++}
++.rp-detail-simple [data-testid="rp-detail-player-section"],
++.rp-detail-simple [data-testid="rp-detail-settings"] { padding-bottom: 8px; }
++
++/* Parallel choices stay visually distinct from the one Start action. */
++.rp-detail-simple [data-testid="rp-detail-settings"] .card-white-readable > p:first-child {
++  font-size: 14px;
++  line-height: 1.5;
++  color: var(--color-fg);
++}
++.rp-detail-simple [data-testid="rp-detail-settings"] [data-testid="rp-narrative-switch"] {
++  overflow: visible;
++  margin-top: 16px;
++}
++.rp-detail-simple [data-testid="rp-narrative-switch"] > .flex > span {
++  background: var(--detail-faint);
++  color: var(--color-primary-text);
++  box-shadow: none;
++}
++.rp-detail-simple [data-testid="rp-narrative-current"],
++.rp-detail-simple [data-testid="rp-narrative-default-tag"] {
++  background: var(--color-primary-lighter);
++  color: var(--color-primary-text);
++  padding: 4px 7px;
++  font-size: 11px;
++  line-height: 1.2;
++}
++.rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed] {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  min-width: 0;
++  min-height: 48px;
++  padding: 11px;
++  background: var(--color-surface);
++  border: 1px solid var(--color-border);
++  border-radius: 12px;
++  box-shadow: none;
++  line-height: 1.48;
++}
++.rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed] > span:first-child {
++  color: var(--color-fg);
++  font-size: 14px;
++}
++.rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed] > span:last-child {
++  margin: 0;
++  font-size: 13px;
++  line-height: 1.5;
++}
++.rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed="true"] {
++  border-color: var(--color-primary-text);
++  box-shadow: inset 0 0 0 1px var(--color-primary-text);
++  background: var(--detail-faint);
++}
++.rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed="true"] > span:first-child,
++.rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed="true"] svg {
++  color: var(--color-primary-text);
++}
++.rp-detail-simple [data-testid="rp-length-settings"] { background: var(--detail-faint); }
++.rp-detail-simple [data-testid="rp-length-settings"] summary { color: var(--color-fg); font-size: 14px; }
++.rp-detail-simple [data-testid="rp-detail-more-settings"] > .card-white-readable { margin: 4px 0 15px; }
++.rp-detail-simple .rp-detail-handoff { padding-block: 4px; }
++.rp-detail-simple .rp-detail-handoff[open] { padding-bottom: 14px; }
++.rp-detail-simple .rp-detail-handoff > summary > span { min-width: 0; }
++.rp-detail-simple .rp-detail-handoff p { font-size: 13px; line-height: 1.65; }
++
++/* Descriptions are small; the muted color alone can be too light on paper. */
++.rp-detail-simple .rp-detail-section .text-ink-soft,
++.rp-detail-simple .rp-detail-handoff .text-ink-soft,
++.rp-detail-tip .text-ink-soft {
++  color: var(--color-fg);
++  color: color-mix(in srgb, var(--color-fg) 54%, var(--color-muted-fg));
++}
++
++/* These prompts are scoped to the story only. Don't change other Modal uses. */
++.rp-detail-tip[role="dialog"], .rp-detail-restore[role="dialog"] {
++  color: var(--color-fg);
++  background: var(--color-surface);
++  border: 1px solid var(--color-border);
++  overflow-wrap: anywhere;
++  max-height: calc(100vh - 32px);
++  max-height: calc(100dvh - 32px);
++}
++.rp-detail-tip[role="dialog"] > div:first-child { justify-content: flex-start; }
++.rp-detail-tip[role="dialog"] h3, .rp-detail-restore[role="dialog"] h2 {
++  color: var(--color-fg);
++  font-size: 20px;
++  line-height: 1.45;
++}
++.rp-detail-tip > p.text-gray-600, .rp-detail-restore > p.text-gray-600 {
++  color: var(--color-fg);
++  font-size: 14px;
++  line-height: 1.7;
++}
++.rp-detail-tip > div.mt-3 {
++  padding: 13px 14px;
++  box-shadow: none;
++  background: rgb(var(--color-primary-rgb) / .065);
++  border-color: rgb(var(--color-primary-rgb) / .2);
++  border-radius: 14px;
++}
++.rp-detail-tip > div.mt-3 p { font-size: 13px; line-height: 1.62; }
++.rp-detail-tip > div.mt-3 p:first-child { font-size: 14px; }
++.rp-detail-tip > div.mt-3 p:last-child { font-weight: 600; color: var(--color-fg); }
++.rp-detail-tip > p.bg-amber-50 { background: #fff4df; color: #764018; }
++[data-color-mode="dark"] .rp-detail-tip > p.bg-amber-50 { background: #473724; color: #ffdfac; }
++.rp-detail-tip [data-testid="rp-tip-cancel"] {
++  background: var(--color-surface);
++  border-radius: var(--wallet-radius, 14px);
++  border: 1px solid var(--color-border);
++  color: var(--color-fg);
++  font-size: 14px;
++}
++.rp-detail-restore [data-testid="rp-personalize-restore-confirm"] { background: #96420c; color: white; }
++.rp-detail-restore [data-testid="rp-personalize-restore-confirm"] + button {
++  color: var(--color-fg);
++  background: var(--color-primary-lighter);
++}
++
++.rp-detail-simple .rp-detail-body button:focus-visible,
++.rp-detail-simple .rp-detail-body summary:focus-visible,
++.rp-detail-tip button:focus-visible,
++.rp-detail-restore button:focus-visible {
++  outline: 2px solid var(--color-primary-text);
++  outline-offset: 3px;
++}
++.rp-detail-simple .rp-detail-body summary,
++.rp-detail-simple .rp-detail-body button { scroll-margin-block: 72px 92px; }
++@media (max-height: 710px) {
++  .rp-detail-tip > p.text-gray-600 { line-height: 1.55; }
++  .rp-detail-tip > div.mt-3 p { line-height: 1.52; }
++  .rp-detail-tip > div.mt-4 {
++    display: grid;
++    grid-template-columns: minmax(0, 1.7fr) minmax(82px, 1fr);
++    gap: 9px;
++  }
++  .rp-detail-tip > div.mt-4 > button {
++    margin-top: 0;
++    padding: 8px;
++    font-size: 14px;
++    line-height: 1.45;
++    min-height: 46px;
++  }
++}
++@media (max-width: 359px) {
++  .rp-detail-simple .rp-detail-body { gap: 10px; }
++  .rp-detail-simple > .chrome-white > div { padding-inline: 9px; }
++  .rp-detail-simple > .chrome-white > div > p { font-size: 13px; }
++  .rp-detail-simple .ui-detail-cover-enter .relative > p { font-size: 13px; line-height: 1.55; }
++  .rp-detail-simple [data-testid="rp-cast-section"] summary > span:first-child { width: 44px; height: 56px; }
++  .rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed] { padding: 9px; }
++  .rp-detail-simple [data-testid="rp-nick-row"] > div > div { flex-wrap: wrap; }
++  .rp-detail-simple [data-testid="rp-nick-input"] { flex: 1 0 100%; }
++  .rp-detail-simple [data-testid="rp-nick-save"], .rp-detail-simple [data-testid="rp-nick-cancel"] { flex: 1; }
++  .rp-detail-simple [data-testid="rp-personalize-actions-top"] > button { padding-inline: 8px; font-size: 13px; }
++  .rp-detail-tip > div.mt-3 { padding: 10px 12px; }
++}
++@media (min-width: 640px) {
++  .rp-detail-simple .rp-detail-body { gap: 16px; padding-top: 18px; }
++  .rp-detail-simple .ui-detail-cover-enter > .relative { padding-bottom: 23px; }
++  .rp-detail-simple .ui-detail-cover-enter .relative > p { font-size: 16px; }
++  .rp-detail-simple [data-testid="rp-detail-intro-full"] .card-white-readable p:last-child { font-size: 16px; }
++}
++@media (hover: hover) {
++  .rp-detail-simple .rp-detail-disclosure > summary:hover { color: var(--color-primary-text); }
++  .rp-detail-simple [data-testid="rp-detail-settings"] button[aria-pressed="false"]:hover { border-color: var(--color-primary-text); }
++}
++@media (prefers-reduced-motion: no-preference) {
++  .rp-detail-simple .rp-detail-disclosure > summary > svg { transition: transform .18s ease; }
++  .rp-detail-simple .rp-detail-section button,
++  .rp-detail-simple [data-testid="rp-detail-start-top"] { transition: transform .14s ease, background-color .14s ease, border-color .14s ease; }
++  .rp-detail-simple .rp-detail-section button:not(:disabled):active,
++  .rp-detail-simple [data-testid="rp-detail-start-top"]:not(:disabled):active { transform: scale(.982); }
++}
++@media (prefers-reduced-motion: reduce) {
++  .rp-detail-simple .ui-detail-cover-enter,
++  .rp-detail-simple .rp-detail-body button { animation: none; transition: none; }
++}
+diff --git a/src/components/story-dialogs-finish.css b/src/components/story-dialogs-finish.css
+new file mode 100644
+index 00000000..0c274893
+--- /dev/null
++++ b/src/components/story-dialogs-finish.css
+@@ -0,0 +1,431 @@
++/* Saved stories and story settings. Use the active wallpaper just inside
++   the heading. Keep reading surfaces opaque and independent of card opacity. */
++.rp-archives-modal,
++.story-settings-panel,
++.story-archives {
++  --story-heading-art:
++    linear-gradient(105deg, var(--color-surface) 9%, rgb(var(--color-surface-rgb) / .94) 46%, rgb(var(--color-surface-rgb) / .78) 74%, rgb(var(--color-surface-rgb) / .21)),
++    var(--skin-bg-image, none);
++  --story-hairline: rgb(var(--color-border-rgb) / .78);
++  --story-wash: rgb(var(--color-primary-rgb) / .065);
++}
++.rp-archives-modal .rp-archive-heading,
++.story-settings-panel > button + div,
++.story-archives > header {
++  background-color: var(--color-surface);
++  background-image: var(--story-heading-art);
++  background-position: right 39%;
++  background-size: cover;
++  background-repeat: no-repeat;
++  border-bottom: 1px solid var(--story-hairline);
++}
++.rp-archives-modal > button:first-child,
++.story-settings-panel > button:first-child,
++.story-archives > header > button {
++  width: 44px;
++  height: 44px;
++  color: var(--color-fg);
++  background: rgb(var(--color-surface-rgb) / .92);
++  border: 1px solid var(--story-hairline);
++  border-radius: 50%;
++}
++.rp-archives-modal .rp-archive-heading h2,
++.story-settings-panel > button + div h2,
++.story-archives > header h2 {
++  color: var(--color-fg);
++  font-size: 19px;
++  font-weight: 700;
++  line-height: 1.38;
++  overflow-wrap: anywhere;
++}
++.rp-archives-modal .rp-archive-heading,
++.story-settings-panel > button + div {
++  display: flex;
++  align-items: center;
++  margin: calc(-1 * var(--dialog-pad)) calc(-1 * var(--dialog-pad)) 12px;
++  padding: 9px 60px 9px 16px;
++  min-height: 60px;
++  border-radius: 16px 16px 0 0;
++}
++[role=dialog].rp-archives-modal,
++[role=dialog].story-settings-panel {
++  --dialog-pad: 14px;
++  padding: var(--dialog-pad);
++  background-color: var(--color-surface);
++}
++.story-settings-panel [data-testid=rp-story-settings] { margin-top: 0; }
++.story-settings-panel [data-testid=rp-story-settings] > button + button { margin-top: 9px; }
++.story-settings-panel .story-settings-entry {
++  padding: 13px 11px;
++  gap: 10px;
++  background: linear-gradient(116deg,var(--story-wash),transparent 88%),var(--color-surface);
++  border: 1px solid var(--story-hairline);
++  border-radius: 15px;
++  text-align: start;
++}
++.story-settings-panel .story-settings-entry > svg:first-child {
++  width: 34px;
++  height: 34px;
++  padding: 8px;
++  border-radius: 11px;
++  background: var(--color-primary-lighter);
++  box-shadow: inset 0 0 0 1px var(--story-hairline);
++}
++.story-settings-panel .story-settings-entry .text-sm { font-size: 15px; color: var(--color-fg); }
++.story-settings-panel .story-settings-entry .text-xs { margin-top: 3px; color: var(--color-muted-fg); }
++[data-testid=rp-reply-preferences] #rp-writing-preference { font-size: 16px; line-height: 1.6; }
++[data-testid=rp-reply-preferences] > div:last-child {
++  display: grid;
++  grid-template-columns: minmax(0,1.6fr) minmax(0,1fr);
++  gap: 8px;
++  padding-top: 10px;
++  background: var(--color-surface);
++  border-color: var(--color-border);
++}
++[data-testid=rp-reply-preferences] > div:last-child > button {
++  min-height: 44px;
++  margin: 0;
++  padding: 8px 6px;
++  border-radius: 14px;
++  font-size: 14px;
++  overflow-wrap: anywhere;
++}
++[data-testid=rp-reply-preferences] > div:last-child > p { grid-column: 1 / -1; }
++[data-testid=rp-reply-preferences] > div:last-child > p:empty { display: none; }
++[data-testid=rp-reply-preferences] #rp-writing-preference:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: 2px; }
++
++/* The all-archives sorter lives in a portal outside the panel. */
++.rp-archives-modal .rp-archive-search {
++  min-height: 46px;
++  background: var(--story-wash);
++  border-radius: 14px;
++  padding-inline-start: 12px;
++}
++.rp-archives-modal .rp-archive-toolbar { margin-block: 7px 2px; }
++.rp-archives-modal .rp-archive-count,
++.rp-archives-modal .rp-archive-sort-text,
++.rp-archives-modal .rp-archive-excerpt { font-size: 12px; }
++.rp-archives-modal .rp-archive-sort { min-height: 44px; padding-inline: 12px; border-radius: 12px; }
++.rp-archive-sort-menu .rp-archive-sort-option {
++  min-height: 44px;
++  padding: 7px 11px;
++  font-size: 13px;
++}
++.rp-archives-modal .rp-archive-row { padding-block: 11px; gap: 12px; }
++.rp-archives-modal .rp-archive-cover {
++  flex-basis: 52px;
++  min-height: 68px;
++  box-shadow: 0 2px 6px rgb(var(--color-fg-rgb) / .10);
++}
++.rp-archives-modal .rp-archive-title { font-size: 14px; line-height: 1.45; text-wrap: balance; }
++.rp-archives-modal .rp-archive-meta { font-size: 12px; gap: 2px 7px; color: var(--color-primary-text); }
++
++/* The active save reads like a book plate. Its date keeps the full second line. */
++.story-archives.archive-surface {
++  --archive-secondary: var(--color-muted-fg);
++  --archive-bed: var(--color-primary-lighter);
++  --archive-card: var(--color-surface);
++  --archive-line: var(--story-hairline);
++}
++.story-archives.archive-surface > header { padding: 9px 10px 9px 14px; gap: 8px; }
++.story-archives.archive-surface > .archive-subheader { padding-inline-start: 10px; }
++.story-archives > header p { margin-top: 2px; font-size: 12px; line-height: 1.45; }
++.story-archives .archive-scroll { padding-block: 12px 16px; }
++.story-archives .archive-story-actions .archive-action span { text-wrap: balance; }
++.story-archives .workspace-saves .archive-card {
++  padding: 13px 13px 5px;
++  border-radius: 18px;
++  box-shadow: 0 2px 7px rgb(var(--color-fg-rgb) / .035);
++}
++.story-archives .workspace-saves .archive-card.is-active {
++  border-color: rgb(var(--color-primary-text-rgb) / .36);
++  background-image: linear-gradient(140deg,var(--story-wash),transparent 66%);
++}
++.story-archives .archive-heading {
++  display: grid;
++  grid-template-columns: 36px minmax(0,1fr) auto;
++  gap: 1px 9px;
++  align-items: center;
++}
++.story-archives .archive-heading .archive-book {
++  grid-row: 1 / 3;
++  width: 36px;
++  height: 46px;
++  border-radius: 5px 10px 10px 5px;
++  color: var(--color-primary-text);
++  background: var(--archive-bed);
++  box-shadow: inset 4px 0 0 rgb(var(--color-primary-rgb) / .18), inset 0 -3px 0 var(--color-surface);
++}
++.story-archives .archive-heading-copy { display: contents; }
++.story-archives .archive-heading-copy > h3 { grid-column: 2; min-width: 0; }
++.story-archives .archive-card:not(.is-active) h3 { grid-column-end: -1; }
++.story-archives .archive-heading-copy > .archive-meta { grid-column: 2 / -1; grid-row: 2; margin-top: 0; }
++.story-archives .archive-heading .archive-current {
++  grid-area: 1 / 3;
++  margin: 0;
++  max-width: 106px;
++  padding: 4px 6px;
++  background: rgb(var(--color-primary-text-rgb) / .09);
++  color: var(--color-primary-text);
++}
++.story-archives .archive-current > svg { flex: none; }
++.story-archives .archive-preview-wrap { margin-block: 12px; }
++.story-archives .archive-card .archive-preview { font-size: 14px; line-height: 1.65; }
++.story-archives .archive-story-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
++.story-archives .archive-story-actions > button { padding: 8px 5px; gap: 5px; }
++.story-archives .archive-story-actions > button:only-child { grid-column: 1 / -1; }
++.story-archives .archive-story-actions > .archive-action:not(.archive-continue) {
++  border: 1px solid var(--archive-line);
++  color: var(--color-fg);
++  background: var(--color-surface);
++}
++.story-archives .archive-management > summary { justify-content: center; color: var(--color-muted-fg); font-size: 12px; }
++.story-archives .archive-management[open] > summary svg { transform: rotate(180deg); }
++/* Keep the message count and source out of the button columns, including
++   in a nested scheme. It must not reduce the English labels to single letters. */
++.story-archives .archive-story-footer {
++  grid-template-columns: repeat(2,minmax(0,1fr));
++  gap: 7px;
++  margin: 0 0 8px;
++  padding-block-start: 9px;
++}
++.story-archives .archive-story-footer > .archive-meta,
++.story-archives .archive-story-footer > .workspace-origin,
++.story-archives .archive-story-footer .workspace-save-tools { grid-column: 1 / -1; margin: 0; padding: 0; }
++.story-archives .archive-story-footer .workspace-save-tools { gap: 7px; }
++.story-archives .archive-direct-rename { grid-column: 1; }
++.story-archives .archive-direct-delete { grid-column: 2; }
++.story-archives .archive-story-footer .workspace-save-tools > button,
++.story-archives .archive-story-footer > .archive-action { padding: 7px 4px; font-size: 13px; border-radius: 11px; }
++.story-archives .archive-story-footer .archive-direct-delete { background: var(--color-surface); color: var(--color-muted-fg); }
++.story-archives .archive-new-options > summary {
++  justify-content: center;
++  gap: 6px;
++  border: 1px dashed rgb(var(--color-primary-text-rgb) / .42);
++  border-radius: 14px;
++  color: var(--color-primary-text);
++  font-weight: 600;
++}
++.story-archives .archive-access-disclosure:not([open]) { padding-block: 0; }
++.story-archives .archive-new-options[open] > .workspace-hint { margin-block: 9px; }
++.story-archives .archive-confirm .archive-form-actions > button { padding-inline: 6px; text-wrap: balance; }
++.story-archives .archive-confirm .archive-form-actions .is-danger { flex-grow: 3; }
++.story-archives .story-book-panel .book-choice > div { gap: 4px; padding: 4px; border-radius: 14px; }
++.story-archives .story-book-panel .book-choice label { min-width: 0; }
++.story-archives .story-book-panel .book-choice input:checked + span {
++  border-color: rgb(var(--color-primary-text-rgb) / .55);
++  color: var(--color-primary-text);
++  box-shadow: 0 2px 5px rgb(var(--color-fg-rgb) / .06);
++}
++.story-archives .workspace-writing-settings > summary { font-weight: 600; }
++
++/* The read-only archive has its own speaker labels. Keep the old history
++   paging dialog separate from Small WeChat's shared history component. */
++.story-archives .archive-reader-note { font-size: 13px; line-height: 1.6; padding: 10px 12px; }
++.story-archives .archive-reader-count { margin-block: 10px 14px; }
++.story-archives .archive-transcript { gap: 16px; }
++.story-archives .archive-transcript .archive-message { margin-block: 0; margin-inline-end: 16px; }
++.story-archives .archive-transcript .archive-message.is-user { margin-inline: 16px 0; }
++.story-archives .archive-message.is-user .archive-speaker { color: var(--color-primary-text); text-align: end; }
++.story-archives .archive-message .archive-speaker { margin-bottom: 4px; font-weight: 600; }
++.story-archives .archive-message .archive-bubble { padding: 11px 13px; line-height: 1.75; }
++.story-archives .archive-message:not(.is-user) .archive-bubble { border-top-left-radius: 5px; }
++[data-testid=rp-chat-shell] .history-reader {
++  --hr-card: var(--color-surface);
++  --hr-bed: var(--color-primary-lighter);
++  --hr-soft: var(--color-muted-fg);
++}
++[data-testid=rp-chat-shell] .history-reader .hr-jump { padding-block: 0; border-radius: 15px; }
++[data-testid=rp-chat-shell] .history-reader .hr-jump input {
++  min-height: 44px;
++  font-size: 16px;
++  background: transparent;
++  box-shadow: none;
++  border-radius: 12px;
++}
++[data-testid=rp-chat-shell] .history-reader .hr-jump:focus-within { outline: 2px solid var(--color-primary-text); outline-offset: 2px; }
++[data-testid=rp-chat-shell] .history-reader .hr-tool { border-radius: 15px; }
++[data-testid=rp-chat-shell] .history-reader .hr-time { font-size: 12px; }
++[data-testid=rp-chat-shell] .history-reader .hr-bubble { font-size: 15px; line-height: 1.75; }
++[data-testid=rp-chat-shell] .history-reader .hr-bubble[aria-current] { outline-offset: 2px; outline-width: 3px; }
++[data-testid=rp-chat-shell] .history-reader .hr-foot { background: var(--color-surface); }
++[data-testid=rp-chat-shell] .history-reader .hr-nav { min-width: 64px; }
++[data-testid=rp-chat-shell] .history-reader .hr-pos { font-size: 12px; }
++
++/* The journal has a separate, user-selectable sky. Use that accent throughout
++   and leave exported scenes, artwork and the star map canvas untouched. */
++[data-testid=rp-memory-modal] .memory-library-navigation {
++  background-color: #192029;
++  background-image: linear-gradient(120deg,#ffffff0a,transparent 70%);
++  border-bottom: 1px solid #ffffff18;
++  box-shadow: 0 5px 18px #080b171a;
++}
++[data-testid=rp-memory-modal] .journal-heading { gap: 0 4px; padding: 7px 12px; }
++[data-testid=rp-memory-modal] .journal-heading .memory-library-subtitle { color: #ffffffc9; }
++[data-testid=rp-memory-modal] .journal-header-tools { gap: 2px; }
++[data-testid=rp-memory-modal] .journal-header-tools > button { padding-inline: 9px; }
++[data-testid=rp-memory-modal] .story-library-nav {
++  display: grid;
++  grid-template-columns: repeat(4,minmax(0,1fr));
++  gap: 4px;
++  margin-bottom: 10px;
++  padding: 4px;
++  border-radius: 15px;
++  background: #0003;
++}
++[data-testid=rp-memory-modal] .story-library-nav > button {
++  min-height: 44px;
++  padding: 6px 2px;
++  color: #ffffffc9;
++  line-height: 1.4;
++  text-wrap: balance;
++  overflow-wrap: anywhere;
++  border-radius: 11px;
++}
++[data-testid=rp-memory-modal] .story-library-nav > button:only-child { grid-column: 1 / -1; }
++[data-testid=rp-memory-modal] .story-library-nav > button[aria-pressed=true],
++[data-testid=rp-memory-modal] .journal-header-tools > button[aria-pressed=true] {
++  color: white;
++  color: color-mix(in srgb,var(--rp-memory-accent) 66%,white);
++  background: #ffffff17;
++  background: color-mix(in srgb,var(--rp-memory-accent) 16%,#10151c);
++  box-shadow: inset 0 -2px var(--rp-memory-accent,white);
++  font-weight: 700;
++}
++[data-testid=rp-memory-modal] .journal-tool-options { padding: 6px; border-color: #ffffff26; border-radius: 16px; }
++[data-testid=rp-memory-modal] [data-testid=journal-priority-filter][aria-pressed=true] { color: var(--rp-memory-accent); }
++[data-testid=rp-memory-modal] .memory-group-header { padding: 2px 2px 8px; gap: 8px; }
++[data-testid=rp-memory-modal] .memory-group-title > span:last-child { font-size: 12px; background: #ffffff12; color: #ffffffcc; }
++[data-testid=rp-memory-modal] .memory-group-actions .memory-action-add {
++  font-size: 13px;
++  color: white;
++  color: color-mix(in srgb,var(--rp-memory-accent) 70%,white);
++  border: 1px solid #ffffff40;
++  border-color: color-mix(in srgb,var(--rp-memory-accent) 44%,transparent);
++  background-color: #ffffff09;
++}
++[data-testid=rp-memory-modal] .story-library-container .memory-settings-help-trigger > button {
++  min-width: 44px;
++  min-height: 44px;
++  color: #ffffffce;
++}
++[data-testid=rp-memory-modal] .memory-settings-help-trigger > button svg { width: 17px; height: 17px; }
++[data-testid=rp-memory-modal] .story-library-container .memory-settings-tabs > button { font-size: 13px; text-wrap: balance; }
++[data-testid=rp-memory-modal] .story-library-container .org-heading > button.org-subtle {
++  flex-shrink: 0;
++  white-space: nowrap;
++  font-size: 12px;
++}
++[data-testid=rp-memory-modal] .story-library-container [data-testid=memory-organization-recaps] {
++  min-height: 44px;
++  min-width: 44px;
++  font-size: 12px;
++  line-height: 1.45;
++}
++[data-testid=rp-memory-modal] .story-library-container .org-toggle > label {
++  display: flex;
++  align-items: center;
++  flex: 1;
++  min-height: 44px;
++}
++[data-testid=rp-memory-modal] .org-toggle input[type=checkbox]::before {
++  content: "";
++  position: absolute;
++  top: -10px;
++  bottom: -10px;
++  left: 0;
++  right: 0;
++}
++[data-testid=rp-memory-modal] [data-testid=memory-inline-editor] textarea { font-size: 16px; line-height: 1.65; }
++@media(max-width:470px) {
++  [data-testid=rp-memory-modal] .story-library-nav:lang(en) { grid-template-columns: repeat(2,minmax(0,1fr)); }
++}
++@media(max-width:380px) {
++  [data-testid=rp-memory-modal] .memory-group-actions { flex: 1 0 100%; }
++  [data-testid=rp-memory-modal] .memory-action-add { flex: 1; justify-content: center; }
++  [data-testid=rp-memory-modal] .story-library-container:lang(en) .memory-library-title { font-size: 16px; }
++  [data-testid=rp-memory-modal] .story-library-container:lang(en) .journal-heading { padding-inline: 9px; column-gap: 2px; }
++  .story-archives .workspace-scheme .workspace-saves { padding-inline: 5px; }
++  .story-archives .story-book-panel .workspace-writing-settings .book-choice label > span { font-size: 12px; padding-inline: 1px; }
++  .story-archives .workspace-writing-settings .book-choice > div { gap: 2px; }
++  .story-archives .workspace-writing-settings .book-choice:lang(en) > div { display: flex; }
++  .story-archives .workspace-writing-settings .book-choice:lang(en) label { flex: 1 1 0; }
++  .story-archives .workspace-writing-settings .book-choice:lang(en) label:nth-child(4) { flex-grow: 1.42; }
++  .story-archives .archive-card:lang(en) .archive-heading .archive-current { max-width: 100px; }
++  .story-archives .archive-story-actions > button:lang(en) { gap: 4px; font-size: 12px; }
++  .story-archives .workspace-scheme .archive-story-actions { grid-template-columns: minmax(0,1fr); }
++}
++@media(max-width:319px) {
++  [data-testid=rp-memory-modal] .story-library-nav { grid-template-columns: repeat(2,minmax(0,1fr)); }
++  .story-archives .archive-story-actions { grid-template-columns: minmax(0,1fr); }
++}
++@media(max-height:500px) {
++  [data-testid=rp-memory-modal] .story-library-container .memory-library-navigation { position: relative; }
++}
++@supports not (color:color-mix(in srgb,black,white)) {
++  [data-testid=rp-memory-modal] [data-memory-sky=starlight] .story-library-container { --rp-memory-accent: #e2ebff; }
++  [data-testid=rp-memory-modal] .story-library-container .memory-library-navigation { background-color: #202432; }
++}
++@media(hover:hover) {
++  .story-settings-panel .story-settings-entry:not(:disabled):hover,
++  .story-archives .archive-new-options > summary:hover { border-color: var(--color-primary-text); }
++  .story-archives .archive-story-actions > button.archive-continue:not(:disabled):hover { background: var(--color-primary-strong); }
++}
++@media(prefers-reduced-motion:reduce) {
++  [data-testid=rp-chat-shell] .history-reader { animation: none; }
++  [data-testid=rp-chat-shell] .history-reader .hr-strip > i { transition: none; }
++}
++@media(forced-colors:active) {
++  .story-archives .archive-heading .archive-current,
++  .story-archives .story-book-panel .book-choice input:checked + span,
++  [data-testid=rp-memory-modal] .story-library-nav > button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -2px; }
++}
++
++/* Settings opened from the reader keep their own scrolling regions. */
++.rp-play-guide.skin-scene, .rp-status-panel, .rp-model-workspace[data-context="story"] {
++  background: linear-gradient(155deg,rgb(var(--color-primary-rgb) / .075),transparent 36%),var(--color-surface);
++  box-shadow: 0 16px 48px #07132033;
++  border: 1px solid rgb(var(--color-border-rgb) / .62);
++}
++.rp-play-guide.skin-scene { padding: 14px; border-radius: calc(var(--wallet-radius) + 5px); }
++.rp-play-guide h2 { font-size: 19px; line-height: 32px; color: var(--wallet-ink); }
++.rp-play-guide > div:last-child { padding-inline: 2px; scroll-padding-block: 12px; }
++.rp-play-guide label { margin-bottom: 8px; padding: 10px 12px; background: var(--wallet-paper); border: 1px solid var(--color-border); color: var(--wallet-ink); font-weight: 600; }
++.rp-play-guide input { width: 19px; height: 19px; flex: none; accent-color: var(--color-primary-text); }
++.rp-play-guide p { font-size: 13px; line-height: 1.65; }
++.rp-play-guide [data-testid="rp-format-help"] { margin-bottom: 2px; background: var(--color-surface); }
++.rp-play-guide .space-y-4 > div { margin: 0; padding: 13px 3px; border-bottom: 1px solid rgb(var(--color-border-rgb) / .65); }
++.rp-play-guide .space-y-4 h3 { display: flex; gap: 8px; align-items: center; font-size: 15px; }
++.rp-play-guide .space-y-4 h3::before { content: ""; width: 6px; height: 6px; border-radius: 1px; transform: rotate(45deg); background: var(--color-primary-text); }
++.rp-play-guide .space-y-4 p { padding-inline-start: 14px; }
++.rp-play-guide :focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: -2px; }
++
++.rp-story-background details > summary { display: flex; align-items: center; gap: 7px; list-style: none; overflow-wrap: anywhere; }
++.rp-story-background details > summary > svg { flex: none; }
++.rp-story-background details > summary::-webkit-details-marker { display: none; }
++.rp-story-background details > summary::after {
++  content: ""; flex: none; width: 7px; height: 7px; margin-inline: auto 3px;
++  border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(45deg);
++}
++.rp-story-background details[open] > summary::after { transform: rotate(225deg); }
++.rp-story-background details[open] { padding-bottom: 12px; }
++.rp-story-background details p { font-size: 14px; line-height: 1.75; }
++
++.rp-model-workspace[data-context="story"] .rp-model-popover-heading h2 { font-size: 16px; line-height: 1.4; }
++.rp-model-workspace[data-context="story"] .rp-model-workspace-header { border-bottom: 1px solid rgb(var(--color-border-rgb) / .6); }
++.rp-model-workspace[data-context="story"] .rp-model-workspace-body { padding-top: 10px; }
++.rp-model-workspace[data-context="story"] .rp-model-card-title { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
++.rp-model-workspace[data-context="story"] .rp-model-reason { font-size: 12px; line-height: 1.55; }
++.rp-model-workspace[data-context="story"] .rp-model-option { background: var(--color-surface); }
++.rp-model-workspace[data-context="story"] .rp-model-option[aria-pressed="true"] {
++  background: linear-gradient(105deg,rgb(var(--color-primary-rgb) / .13),rgb(var(--color-primary-rgb) / .035)),var(--color-surface);
++  border-color: var(--color-primary-text);
++}
++.rp-model-workspace[data-context="story"] .rp-model-option:disabled { opacity: .74; }
++.rp-status-panel #rp-status-fields button { background: var(--color-surface); border-radius: 12px; }
++.rp-status-panel #rp-status-fields button[aria-pressed="true"] { background: rgb(var(--color-primary-rgb) / .14); color: var(--color-primary-text); border-color: currentColor; }
++.rp-status-panel [role="switch"] > span > span { background: #fff; }
++.rp-status-panel [role="switch"][aria-checked="false"] > span { background: var(--color-muted-fg); }
++@supports not (height: 100dvh) {
++  .rp-play-guide.skin-scene, .rp-status-panel { max-height: calc(100vh - 32px); }
++}
+diff --git a/src/components/story-reader-finish.css b/src/components/story-reader-finish.css
+new file mode 100644
+index 00000000..1892de7e
+--- /dev/null
++++ b/src/components/story-reader-finish.css
+@@ -0,0 +1,456 @@
++/* The reader shares its palette with the active skin. Scene and keepsake
++   images, custom user bubbles and opacity preferences stay on their owners. */
++[data-testid="rp-chat-shell"] {
++  --rp-tool-edge: rgb(var(--color-fg-rgb) / .13);
++  --rp-tool-surface: linear-gradient(115deg, rgb(var(--color-primary-rgb) / .085), transparent 85%), var(--color-surface);
++  --rp-tool-shadow: 0 2px 7px rgb(0 0 0 / .065);
++}
++[data-testid="rp-toolbar-collapse"] .chrome-white-top > .flex {
++  background-image: linear-gradient(180deg, rgb(var(--color-primary-rgb) / .09), transparent);
++}
++[data-testid="rp-toolbar-collapse"] .chrome-white-top button {
++  color: var(--color-fg);
++  border-radius: 12px;
++}
++[data-testid="rp-compact-toolbar"] button > svg {
++  width: 16px;
++  height: 16px;
++  color: var(--color-primary-text);
++}
++[data-testid="rp-chat-shell"] [data-testid="rp-compact-toolbar"] button[aria-expanded="true"] {
++  background: rgb(var(--color-primary-rgb) / .12);
++  box-shadow: inset 0 0 0 1px var(--rp-tool-edge);
++}
++
++/* Leave room for a whole model name before wrapping a dock item. */
++[data-testid="rp-chat-controls"] > .flex > button {
++  align-items: center;
++  padding: 5px 7px;
++}
++[data-testid="rp-chat-controls"] > .flex > button:not([data-testid="rp-memory-entry"])::before {
++  background: var(--rp-tool-surface);
++  box-shadow: inset 0 0 0 1px var(--rp-tool-edge);
++}
++[data-testid="rp-chat-controls"] > .flex > button[aria-expanded="true"]::before {
++  background: rgb(var(--color-primary-rgb) / .16);
++  box-shadow: inset 0 0 0 1px var(--color-primary-text);
++}
++[data-testid="rp-chat-controls"] .rp-model-chip-name {
++  font-variant-numeric: tabular-nums;
++}
++[data-testid="rp-chat-controls"] .rp-model-chip[data-testid="rp-chat-model-picker"] > svg:last-child {
++  display: block;
++  width: 13px;
++  height: 13px;
++  top: 7px;
++  right: 5px;
++}
++[data-testid="rp-chat-controls"] [data-testid="rp-chat-model-picker"] .rp-model-chip-label {
++  padding-right: 13px;
++}
++[data-testid="rp-chat-controls"] [data-testid="rp-memory-entry"] .rp-dock-copy {
++  text-shadow: 0 1px 3px rgb(0 0 0 / .55);
++}
++@media (min-width: 290px) and (max-width: 379px) {
++  [data-testid="rp-compact-toolbar"] button > svg { width: 14px; height: 14px; }
++  [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] { padding-inline: 7px; }
++  [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] > .flex {
++    display: grid;
++    grid-template-columns: minmax(0, .88fr) minmax(0, 1.4fr) minmax(0, .68fr) minmax(0, 1.14fr);
++    gap: 3px;
++  }
++  :root:lang(en) [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] > .flex {
++    grid-template-columns: minmax(0, 1.03fr) minmax(0, 1.24fr) minmax(0, .64fr) minmax(0, 1.19fr);
++  }
++  [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] > .flex > button {
++    min-width: 0 !important;
++    width: 100%;
++    padding: 4px;
++    border-radius: 11px;
++  }
++  [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] .rp-narrative-person,
++  [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] .rp-model-chip-name,
++  [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] .rp-dock-value { font-size: 11px; }
++  [data-testid="rp-chat-controls"] [data-testid="rp-memory-entry"] [data-testid="organization-badge"] { column-gap: 3px; }
++}
++#rp-chat-controls-panel {
++  max-height: clamp(104px, calc(100vh - 340px), 300px);
++  max-height: clamp(104px, calc(100dvh - 340px), 300px);
++  overflow-y: auto;
++  overscroll-behavior: contain;
++  background: var(--color-surface);
++  box-shadow: inset 0 0 0 1px var(--rp-tool-edge), var(--rp-tool-shadow);
++}
++#rp-chat-controls-panel > [role="group"] > span,
++#rp-chat-controls-panel button[aria-pressed="false"] { color: var(--color-fg); }
++#rp-chat-controls-panel > [role="group"] > div { background: rgb(var(--color-fg-rgb) / .055); }
++#rp-chat-controls-panel button[aria-pressed="true"] {
++  background: var(--color-primary-text);
++  color: var(--color-surface);
++  box-shadow: var(--rp-tool-shadow);
++}
++#rp-chat-controls-panel button[aria-pressed] > span {
++  white-space: normal;
++  overflow-wrap: anywhere;
++}
++/* Older WebViews skip the shared :is() rules and flex gap. */
++@supports not selector(:is(button)) {
++  [data-testid="rp-chat-controls"] .rp-narrative-copy,
++  [data-testid="rp-chat-controls"] .rp-model-chip-copy,
++  [data-testid="rp-chat-controls"] .rp-dock-copy {
++    display: flex;
++    flex-direction: column;
++    min-width: 0;
++    font-size: 11px;
++    line-height: 1.45;
++  }
++  [data-testid="rp-chat-controls"] button span {
++    white-space: normal;
++    overflow-wrap: anywhere;
++    color: inherit;
++  }
++  [data-testid="rp-transcript"] [data-rp-side="assistant"] > div:not(:first-child) { margin-left: 8px; }
++  [data-testid="rp-composer"] .rp-message-editor > button { margin-left: 8px; }
++}
++
++/* Align the speaker with the first line, independent of how many actions
++   and receipts follow. Keep the original width cap and native selection. */
++[data-testid="rp-transcript"] [data-rp-side="assistant"],
++[data-testid="rp-transcript"] [data-testid^="rp-cast-seg-"] { align-items: flex-start; }
++[data-testid="rp-transcript"] [data-rp-side="assistant"] > div:first-child:not(:only-child),
++[data-testid="rp-transcript"] [data-testid^="rp-cast-seg-"] > div:first-child {
++  margin-top: 3px;
++  box-shadow: 0 0 0 1.5px var(--color-surface), 0 2px 8px rgb(0 0 0 / .22);
++}
++[data-testid="rp-transcript"] [data-testid^="rp-cast-seg-"] > div:last-child > div:first-child {
++  margin-bottom: 4px;
++  padding: 2px 8px;
++  border-radius: 12px;
++  color: var(--color-fg);
++  background: var(--rp-tool-surface);
++  font-size: 12px;
++  font-weight: 600;
++}
++[data-testid="rp-transcript"] .rp-reading-bubble,
++[data-testid="rp-transcript"] [data-testid^="rp-cast-group-"] .card-white,
++[data-testid="rp-transcript"] .user-message-bubble {
++  font-size: 15px;
++  line-height: 1.72;
++  overflow-wrap: anywhere;
++}
++[data-testid="rp-transcript"] .rp-reading-bubble,
++[data-testid="rp-transcript"] [data-testid^="rp-cast-seg-"] .card-white {
++  border-radius: 5px 18px 18px;
++  border-color: rgb(var(--color-primary-rgb) / .18);
++  color: var(--color-fg);
++  background-color: var(--color-surface);
++  background-image: linear-gradient(140deg, rgb(var(--color-primary-rgb) / .045), transparent 75%);
++  box-shadow: 0 3px 14px rgb(0 0 0 / .085);
++}
++[data-testid="rp-transcript"] .rp-dialogue-block {
++  margin-block: .32em;
++  padding: .25em .55em;
++  border-radius: 2px 10px 10px 2px;
++  border-left-color: var(--color-primary);
++  background: linear-gradient(105deg, rgb(var(--color-primary-rgb) / .13), rgb(var(--color-fg-rgb) / .055));
++}
++[data-testid="rp-transcript"] .rp-dialogue-block:first-child { margin-top: 0; }
++[data-testid="rp-transcript"] .rp-dialogue-block:last-child { margin-bottom: 0; }
++[data-testid="rp-transcript"] .rp-dialogue-inline {
++  border-left-color: var(--color-primary);
++  background-color: rgb(var(--color-primary-rgb) / .095);
++}
++[data-testid="rp-transcript"] .rp-quote-mark { color: var(--color-primary-text); }
++[data-testid="rp-chat-shell"] [data-testid="rp-transcript"] button[data-testid^="rp-edit-"],
++[data-testid="rp-transcript"] [data-testid^="rp-versions-"] button,
++[data-testid="rp-transcript"] [data-testid^="rp-user-branches-"] button {
++  min-width: 40px;
++  min-height: 40px;
++}
++[data-testid="rp-transcript"] button[data-testid^="rp-edit-"]:not(:disabled) {
++  color: var(--color-primary-text);
++  background: var(--rp-tool-surface);
++}
++
++/* Retain the visible text for Branch and Perspective. On small phones the
++   action row may use the empty avatar gutter below the message. */
++[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary {
++  gap: 0;
++  padding: 0 2px;
++  border-radius: 14px;
++  box-shadow: var(--rp-tool-shadow);
++}
++[data-testid="rp-transcript"] .story-reply-primary > span.inline-flex { gap: 0; }
++[data-testid="rp-transcript"] .story-reply-primary span.w-px { background: var(--rp-tool-edge); }
++[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button {
++  min-width: 40px;
++  min-height: 38px;
++  padding: 3px 6px;
++  font-size: 12px;
++  gap: 4px;
++}
++[data-testid="rp-transcript"] .story-reply-primary button > svg { width: 16px; height: 16px; }
++[data-testid="rp-chat-shell"] .rp-reply-actions .voice-message-button,
++[data-testid="rp-chat-shell"] .rp-reply-actions .voice-edit-link,
++[data-testid="rp-chat-shell"] .rp-reply-actions [data-testid="rp-daily-chat-entry"] {
++  min-height: 36px;
++  min-width: 36px;
++  font-size: 12px;
++}
++[data-testid="rp-transcript"] .rp-reply-actions .voice-message-button > span { font-size: 11px; }
++@media (min-width: 380px) and (max-width: 419px) {
++  :root:lang(en) [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button {
++    min-width: 36px;
++    padding-inline: 3px;
++    font-size: 11px;
++  }
++}
++@media (max-width: 379px) {
++  [data-testid="rp-transcript"] [data-rp-side="assistant"] > div:not(:first-child) > .rp-reply-actions {
++    margin-left: -40px;
++    width: calc(100% + 40px);
++  }
++  [data-testid="rp-transcript"] [data-rp-side="assistant"] > div:only-child > .rp-reply-actions {
++    width: 117%;
++  }
++  [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button {
++    min-width: 36px;
++    padding-inline: 2px;
++    gap: 2px;
++    font-size: 11px;
++  }
++  [data-testid="rp-transcript"] .story-reply-primary span.w-px { display: none; }
++  [data-testid="rp-transcript"] .story-reply-primary button > svg { width: 15px; height: 15px; }
++}
++
++/* The reference and suggestion list can scroll when the keyboard or expanded
++   controls reduce the available height. Keep the editor in view. */
++[data-testid="rp-chat-shell"] [data-testid="rp-composer"] {
++  flex-shrink: 1;
++  min-height: min(100px, 28vh);
++}
++/* Single reference heading plus range: the hide action spans both lines.
++   Two-tab receipts, chapter lists and older engines keep their full layout. */
++[data-testid="rp-composer"] [data-testid="story-reference-panel"] {
++  background: linear-gradient(110deg, rgb(var(--color-primary-rgb) / .12), rgb(var(--color-primary-rgb) / .04));
++  border-radius: 16px 16px 10px 10px;
++}
++[data-testid="rp-composer"] [data-testid="story-reference-hide"] {
++  text-decoration-color: rgb(var(--color-fg-rgb) / .36);
++  text-underline-offset: 3px;
++}
++@supports selector(section:has(> div)) {
++  [data-testid="rp-composer"] [data-testid="story-reference-panel"]:has(> div:first-child > div > p):has(> div > dl:only-child > div:only-child, [data-testid="story-history-estimate-updating"]) {
++    --rp-ref-heading: contents;
++    --rp-ref-pad: 0;
++    display: grid;
++    grid-template-columns: minmax(0, 1fr) auto;
++    column-gap: 6px;
++    align-items: center;
++  }
++  [data-testid="rp-composer"] [data-testid="story-reference-panel"] > div:first-child { display: var(--rp-ref-heading, flex); }
++  [data-testid="rp-composer"] [data-testid="story-reference-panel"] > div:last-child,
++  [data-testid="rp-composer"] [data-testid="story-reference-panel"] > div:first-child > div > p { padding-block: var(--rp-ref-pad, .25rem); }
++  [data-testid="rp-composer"] [data-testid="story-reference-hide"] { grid-row: 1 / 3; grid-column: 2; }
++}
++[data-testid="rp-composer"] .rp-composer-tools {
++  grid-template-columns: minmax(48px, auto) 44px minmax(44px, auto) repeat(2, minmax(62px, 1fr));
++  gap: 4px;
++}
++[data-testid="rp-composer"] .rp-composer-tools[data-has-forecast="false"] {
++  grid-template-columns: minmax(48px, auto) 44px repeat(2, minmax(62px, 1fr));
++}
++[data-testid="rp-composer"] .rp-energy-button { min-width: 0; justify-content: center; padding-inline: 2px; }
++[data-testid="rp-composer"] .rp-energy-values { min-width: 0; }
++[data-testid="rp-composer"] .rp-energy-values > span { gap: 3px; }
++[data-testid="rp-composer"] .rp-energy-values span > span { font-size: 11px; white-space: normal; }
++[data-testid="rp-composer"] .rp-energy-values strong { font-size: 13px; }
++[data-testid="rp-composer"] .rp-get-energy-button svg { padding: 6px; border-radius: 11px; }
++[data-testid="rp-composer"] .rp-action-card::before { top: 4px; bottom: 4px; }
++[data-testid="rp-composer"] .rp-action-card--boost::before {
++  background: linear-gradient(115deg, rgb(var(--color-primary-rgb) / .15), rgb(var(--color-primary-rgb) / .045)), var(--color-surface);
++}
++[data-testid="rp-composer"] .rp-action-text strong { font-size: 12px; }
++@media (min-width: 380px) {
++  [data-testid="rp-composer"] .rp-action-icon { display: flex; }
++}
++@media (max-width: 419px) {
++  :root:lang(en) [data-testid="rp-composer"] .rp-action-icon { display: none; }
++}
++@media (max-width: 379px) {
++  [data-testid="rp-composer"] .rp-composer-tools { gap: 2px; }
++  [data-testid="rp-composer"] .rp-energy-button { padding-inline: 0; }
++  [data-testid="rp-composer"] .rp-action-icon { display: none; }
++  [data-testid="rp-composer"] .rp-action-card { padding-inline: 2px; }
++  [data-testid="rp-composer"] .rp-action-text strong { font-size: 11px; }
++  [data-testid="rp-composer"] .rp-energy-values span > span { font-size: 10px; }
++}
++[data-testid="rp-composer"] .rp-message-editor textarea {
++  background: var(--color-surface);
++  border-color: rgb(var(--color-fg-rgb) / .21);
++  caret-color: var(--color-primary-text);
++}
++[data-testid="rp-composer"] .rp-message-editor textarea::placeholder,
++.rp-rewrite-panel textarea::placeholder { color: rgb(var(--color-fg-rgb) / .73); }
++[data-testid="rp-composer"] .rp-message-editor textarea:focus,
++.rp-rewrite-panel textarea:focus {
++  border-color: var(--color-primary-text);
++  outline: 1px solid var(--color-primary-text);
++  outline-offset: 0;
++  box-shadow: 0 0 0 2px rgb(var(--color-primary-rgb) / .18);
++}
++[data-testid="rp-composer"] .rp-message-editor [data-testid="rp-send-message"]:enabled {
++  background: var(--color-primary-text);
++  color: var(--color-surface);
++}
++[data-testid="rp-composer"] .rp-edit-banner { box-shadow: inset 3px 0 0 var(--color-primary-text); }
++[data-testid="rp-composer"] .rp-suggestion-options button {
++  background-color: var(--color-surface);
++  border-color: var(--rp-tool-edge);
++  border-radius: 14px;
++  color: var(--color-fg);
++  box-shadow: 0 2px 5px rgb(0 0 0 / .03);
++}
++
++/* Only the story action sheets use these rules. */
++[data-testid="rp-more-menu"] [role="menuitem"] {
++  min-height: 44px;
++  padding-block: 6px;
++  border-radius: 14px;
++}
++[data-testid="rp-more-menu"] [role="menuitem"]:not(:last-child) > span:first-child {
++  border-radius: 11px;
++  background: var(--rp-tool-surface);
++  box-shadow: inset 0 0 0 1px var(--rp-tool-edge);
++}
++[data-testid="rp-chat-bg-sheet"] button[aria-pressed] {
++  display: flex;
++  flex-direction: column;
++  align-items: stretch;
++  background: var(--color-surface);
++  box-shadow: inset 0 0 0 1px var(--rp-tool-edge);
++}
++[data-testid="rp-chat-bg-sheet"] button[aria-pressed="true"] {
++  box-shadow: 0 0 0 2px var(--color-primary-text), 0 4px 13px rgb(var(--color-primary-rgb) / .2);
++}
++[data-testid="rp-chat-bg-sheet"] button[aria-pressed] > span:first-child {
++  width: 100%;
++  background-color: rgb(var(--color-primary-rgb) / .105);
++}
++[data-testid="rp-chat-bg-sheet"] button[aria-pressed] > span:last-child > span:first-child { color: var(--color-fg); }
++[data-testid="rp-chat-bg-sheet"] button[aria-pressed] > span:last-child > span:last-child { font-size: 12px; }
++[data-testid="rp-chat-bg-sheet"] button[aria-pressed="true"] > span:first-child > span:last-child {
++  color: var(--color-surface);
++  background: var(--color-primary-text);
++  border: 1px solid var(--color-surface);
++}
++/* The same side stories may also be read inside the journal. Limit changes
++   to the standalone reader sheet, including its saved and pricing states. */
++.rp-perspective-panel[role="dialog"] {
++  color: var(--color-fg);
++  background: radial-gradient(ellipse 72% 55% at 10% 0, rgb(var(--color-primary-rgb) / .18), transparent), var(--color-surface);
++  border: 1px solid rgb(var(--color-fg-rgb) / .12);
++}
++.rp-perspective-panel > header,
++.rp-perspective-panel > header button,
++.rp-perspective-panel [data-testid="story-side-stories"] {
++  --rp-memory-accent: var(--color-primary-text);
++  --rp-memory-accent-fg: var(--color-surface);
++  color: var(--color-fg);
++}
++.rp-perspective-panel > header button,
++.rp-perspective-panel [data-testid="story-side-stories"] > div.border,
++.rp-perspective-panel [data-testid="story-side-stories"] button.border {
++  background: rgb(var(--color-primary-rgb) / .065);
++  border-color: rgb(var(--color-fg-rgb) / .14);
++}
++.rp-perspective-panel [data-testid="story-side-stories"] [class*="text-white"] {
++  color: rgb(var(--color-fg-rgb) / .85);
++}
++.rp-perspective-panel [data-testid="story-side-stories"] [aria-pressed="true"] {
++  color: var(--color-primary-text);
++  border-color: currentColor;
++}
++.rp-perspective-panel [data-testid="story-side-stories"] [role="alert"] { color: var(--color-fg); }
++.rp-perspective-panel [data-testid="story-side-stories"] [role="status"]:empty { display: none; }
++.rp-perspective-panel [data-testid="story-side-stories"] .border-t { border-color: rgb(var(--color-fg-rgb) / .14); }
++.rp-perspective-panel [data-testid="story-side-stories"] p.text-xs { font-size: 13px; }
++.rp-perspective-panel [data-testid="story-side-stories"] > p:last-child { font-size: 12px; }
++.rp-perspective-panel [data-testid="side-story-confirm"] {
++  background-color: var(--color-primary-text);
++  color: var(--color-surface);
++}
++.rp-energy-panel .rp-energy-pools > div {
++  border: 1px solid rgb(var(--color-fg-rgb) / .12);
++  background: linear-gradient(125deg, rgb(var(--color-primary-rgb) / .12), transparent), var(--color-surface);
++  border-radius: 16px;
++}
++.rp-energy-panel .rp-energy-pools > div:last-child {
++  background: linear-gradient(125deg, rgb(var(--color-fg-rgb) / .06), transparent), var(--color-surface);
++}
++.rp-energy-panel .rp-energy-pools dd { padding-block: 2px; }
++.rp-boost-content fieldset label,
++.rp-rewrite-panel fieldset label {
++  background-color: var(--color-surface);
++  border-radius: 15px;
++  border-color: rgb(var(--color-fg-rgb) / .16);
++}
++.rp-boost-content label[data-selected="true"] {
++  background: rgb(var(--color-primary-rgb) / .105);
++  border-color: var(--color-primary-text);
++}
++.rp-rewrite-panel fieldset label:has(input:checked) {
++  background: rgb(var(--color-primary-rgb) / .105);
++  border-color: var(--color-primary-text);
++}
++.rp-rewrite-panel fieldset input[type="radio"] { accent-color: var(--color-primary-text); }
++.rp-rewrite-panel .rp-overlay-gem {
++  background: linear-gradient(145deg, rgb(var(--color-primary-rgb) / .12), transparent), var(--color-surface);
++  color: var(--color-primary-text);
++}
++.rp-boost-actions button:last-child,
++.rp-rewrite-panel [data-testid="rp-regenerate-confirm"] {
++  color: var(--color-surface) !important;
++  background: var(--color-primary-text) !important;
++  font-weight: 600;
++  border-radius: 14px;
++}
++.rp-boost-actions button:last-child { flex-grow: 1; }
++@supports not (height: 100dvh) {
++  [data-testid="rp-chat-bg-sheet"] { max-height: 92vh; }
++  .rp-rewrite-panel,
++  .rp-perspective-panel,
++  .rp-boost-panel { max-height: calc(100vh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
++  .rp-energy-panel { max-height: calc(100vh - 10rem); }
++}
++@media (max-width: 360px) {
++  .rp-boost-content fieldset { gap: 7px; margin-block: 12px; }
++  .rp-boost-content fieldset label { padding: 10px; }
++}
++[data-testid="rp-chat-shell"] .rp-reply-actions button:not(:disabled):active,
++[data-testid="rp-compact-toolbar"] button:not(:disabled):active,
++[data-testid="rp-composer"] .rp-suggestion-options button:active,
++[data-testid="rp-more-menu"] [role="menuitem"]:not(:disabled):active {
++  background-color: rgb(var(--color-primary-rgb) / .18);
++}
++[data-testid="rp-transcript"] button:focus-visible,
++[data-testid="rp-compact-toolbar"] button:focus-visible,
++#rp-chat-controls-panel button:focus-visible {
++  outline: 2px solid var(--color-primary-text);
++  outline-offset: -2px;
++}
++@media (prefers-reduced-motion: no-preference) {
++  [data-testid="rp-transcript"] .rp-reply-actions button,
++  [data-testid="rp-compact-toolbar"] button,
++  [data-testid="rp-composer"] .rp-message-editor button { transition: transform .14s ease, background-color .14s ease; }
++  [data-testid="rp-transcript"] .rp-reply-actions button:enabled:active,
++  [data-testid="rp-compact-toolbar"] button:enabled:active,
++  [data-testid="rp-composer"] .rp-message-editor button:enabled:active { transform: scale(.95); }
++}
++@media (forced-colors: active) {
++  [data-testid="rp-chat-controls"] > .flex > button,
++  [data-testid="rp-transcript"] .story-reply-primary,
++  [data-testid="rp-composer"] .rp-message-editor textarea { border: 1px solid ButtonText; }
++  #rp-chat-controls-panel button[aria-pressed="true"],
++  .rp-boost-content label[data-selected="true"] { outline: 2px solid Highlight; }
++}
+diff --git a/src/components/story-shelf-finish.css b/src/components/story-shelf-finish.css
+new file mode 100644
+index 00000000..9629c1d2
+--- /dev/null
++++ b/src/components/story-shelf-finish.css
+@@ -0,0 +1,206 @@
++/* Story discovery uses the same paper, ink and illustrations as the active home skin. */
++.rp-library-page {
++  --shelf-edge: rgb(var(--color-border-rgb) / .56);
++  --shelf-lift: 0 5px 18px rgb(var(--color-fg-rgb) / .07);
++  --jacket: var(--wallet-night, #18253d);
++  --jacket-accent: var(--wallet-night-ring, #ffe5b7);
++}
++[data-skin="star"] .rp-library-page { --jacket: #231b41; --jacket-accent: #ded2ff; }
++[data-skin="aurora-glass"] .rp-library-page { --jacket: #371e42; --jacket-accent: #ffcdea; }
++[data-skin="midnight-library"] .rp-library-page { --jacket: #0c2424; }
++.rp-library-page .rp-library-header { background: var(--wallet-paper); color: var(--wallet-ink); }
++.rp-library-header > div:first-child > p { margin-inline-end: auto; letter-spacing: .02em; color: inherit; }
++.rp-library-header button { color: var(--wallet-muted); }
++.rp-library-header button img { border-radius: 8px; box-shadow: 0 0 0 1px var(--shelf-edge); }
++.rp-library-content { padding: 10px clamp(10px, 3.5vw, 20px) max(24px,env(safe-area-inset-bottom)); }
++.rp-library-page .rp-library-search input {
++  background: rgb(var(--color-surface-rgb) / .94);
++  border: 1px solid var(--shelf-edge);
++  border-radius: var(--wallet-radius);
++}
++.rp-library-page .rp-library-search input:focus { border-color: var(--color-primary-text); box-shadow: 0 0 0 3px rgb(var(--color-primary-rgb) / .14); }
++.rp-library-page .rp-library-utilities { margin-block: 8px; gap: 8px; }
++.rp-library-page .rp-library-utility {
++  position: relative; overflow: hidden; min-height: 50px; gap: 4px;
++  padding: 5px 6px 5px min(15%,90px); border-radius: var(--wallet-radius);
++  background: var(--wallet-paper); color: var(--wallet-ink);
++  box-shadow: var(--shelf-lift); font-size: 14px;
++}
++.rp-library-utility > svg { color: var(--wallet-muted); }
++.rp-library-page .rp-library-utility:lang(en) { font-size: 12px; padding-left: min(15%,90px); }
++.rp-utility-illustration {
++  position: absolute; inset: 0 auto 0 0; width: 35%; max-width: 96px;
++  -webkit-mask-image: linear-gradient(90deg,#000 63%,transparent);
++  mask-image: linear-gradient(90deg,#000 63%,transparent);
++}
++.rp-utility-illustration > span, .rp-creator-new-icon > span, .rp-guide-art > span { display: block; position: relative; inset: auto; width: 100%; height: 100%; }
++.rp-library-utility .rp-utility-illustration img, .rp-creator-new-icon img, .rp-guide-art img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
++
++/* The capacity disclosure and archives share a row until the disclosure opens. */
++.rp-library-page .rp-library-resume {
++  margin-block: 9px 12px; padding: 1px 8px;
++  border-radius: calc(var(--wallet-radius) + 4px); box-shadow: var(--shelf-lift);
++}
++.rp-library-page .rp-library-resume--featured {
++  display: grid; grid-template-columns: minmax(0,1fr) fit-content(40%);
++  align-items: center; gap: 0 6px; padding-bottom: 8px;
++}
++.rp-library-resume--featured .rp-continue-shelf { display: contents; }
++.rp-library-resume--featured > details[open], .rp-library-resume--featured > p,
++.rp-library-resume--featured .rp-continue-feature, .rp-library-resume--featured .rp-recent-more { grid-column: 1/-1; min-width: 0; }
++.rp-library-page .rp-open-archives { grid-column: 2; display: flex; justify-content: flex-end; align-items: center; gap: 2px; font-weight: 600; line-height: 1.35; }
++.rp-library-page .rp-library-capacity > summary { line-height: 1.4; overflow-wrap: anywhere; }
++.rp-library-page .rp-library-capacity > summary > span:first-of-type { flex: 0 1 auto; }
++.rp-library-page .rp-library-capacity > summary > span:nth-of-type(2) { margin-left: 0; }
++.rp-library-page .rp-library-capacity[open] > div { background: rgb(var(--color-primary-rgb) / .04); border-color: var(--shelf-edge); }
++.rp-library-resume [data-testid="active-story-places"] details[open] { flex-basis: 100%; }
++.rp-library-resume details details > summary, .rp-library-resume details details + button { min-height: 44px; }
++.rp-library-resume details details > p { line-height: 1.7; font-size: 13px; }
++
++.rp-library-page .rp-library-resume .rp-continue-feature {
++  align-items: stretch; min-height: 132px; border-radius: var(--wallet-radius);
++  background: radial-gradient(ellipse at 10% 0,rgb(var(--color-primary-rgb) / .22),transparent 67%),var(--jacket);
++  box-shadow: inset 0 0 0 1px #ffffff17;
++}
++.rp-library-page .rp-continue-feature__cover {
++  position: absolute; inset: 0 0 0 auto; width: 48%;
++  -webkit-mask-image: linear-gradient(90deg,transparent,#000 60%);
++  mask-image: linear-gradient(90deg,transparent,#000 60%);
++}
++.rp-library-page .rp-continue-feature__cover img { object-fit: cover; object-position: 50% 5%; }
++.rp-continue-feature__cover .rounded-full { left: auto; right: 8px; }
++.rp-library-page .rp-continue-feature__body { flex: 0 0 65%; padding: 14px 0 12px 14px; }
++.rp-library-page .rp-continue-title { font-size: clamp(16px,4.6vw,21px); color: #fff; line-height: 1.35; text-wrap: balance; }
++.rp-library-page .rp-continue-excerpt, .rp-library-page .rp-continue-hook { color: #ffffffe0; line-height: 1.5; text-shadow: 0 1px 2px #0005; }
++.rp-continue-hook > span, .rp-library-page .rp-continue-meta { color: var(--jacket-accent); }
++.rp-library-page .rp-continue-footer { gap: 6px; padding-top: 11px; justify-content: flex-start; }
++.rp-library-page .rp-continue-meta { flex: 0 1 auto; }
++.rp-library-page .rp-library-resume .rp-continue-action {
++  order: -1; margin: 0 4px 0 0; padding: 6px 10px; min-height: 34px;
++  color: var(--jacket); background: var(--jacket-accent); border-radius: min(12px,var(--wallet-radius));
++}
++.rp-library-page .rp-recent-preview-heading { min-height: 26px; }
++.rp-library-page .rp-continue-mini { border-radius: var(--wallet-radius); }
++.rp-guide-art { margin: 0 auto 10px; width: 118px; height: 90px; overflow: hidden; border-radius: var(--wallet-radius); }
++.rp-library-page .rp-creator-new-icon { overflow: hidden; width: 58px; height: 52px; border-radius: var(--wallet-radius); }
++.rp-synopsis-title { display: flex; align-items: center; gap: 14px; line-height: 1.45; overflow-wrap: anywhere; text-wrap: balance; }
++.rp-synopsis-cover { flex: none; width: 72px; height: 96px; overflow: hidden; border-radius: 10px; box-shadow: 0 4px 12px #10172026; }
++
++/* Tab glider geometry stays aligned to the five equally sized columns. */
++.rp-library-page .rp-library-navigation { margin-block: 12px; }
++.rp-library-tabs, #rp-library-panel { scroll-margin-top: 60px; }
++.rp-library-page .rp-library-navigation .rp-library-tab { font-size: clamp(13px,3.5vw,15px); }
++.rp-library-page .rp-library-navigation .rp-library-tab:lang(en) { font-size: clamp(10px,2.92vw,13px); white-space: normal; line-height: 1.25; overflow-wrap: anywhere; }
++.rp-library-navigation .rp-library-tab-glider { border-radius: min(var(--wallet-radius),13px); }
++.rp-library-navigation--explore .rp-library-tabs { border-radius: var(--wallet-radius) var(--wallet-radius) 0 0; }
++.rp-library-page .story-browse-results-meta {
++  grid-template-columns: auto minmax(0,1fr) 44px auto; gap: 0 3px; padding: 0 7px 7px;
++  border-radius: 0 0 var(--wallet-radius) var(--wallet-radius); box-shadow: var(--shelf-lift);
++}
++.rp-library-page .story-browse-results-meta .story-browse-category-toggle { grid-column: 2; }
++.rp-library-page .story-browse-results-meta .story-browse-immersive { grid-area: 1/3; }
++.rp-library-page .story-browse-results-meta .story-browse-next { grid-area: 1/4; padding-inline: 5px; gap: 5px; }
++.rp-library-page .story-browse-results-meta > p { grid-column: 1/-1; line-height: 1.55; color: var(--color-muted-fg); }
++.rp-library-page .story-browse-results-meta > button { font-size: 13px; }
++.rp-library-page .story-browse-results-meta > button:lang(en) { font-size: 12px; }
++.rp-library-page .story-browse-results-meta > button[aria-expanded="true"] { background: rgb(var(--color-primary-rgb) / .12); }
++.rp-library-page .story-category-panel { border-radius: var(--wallet-radius); box-shadow: var(--shelf-lift); }
++.rp-library-page .story-category-heading strong { font-size: 15px; }
++.rp-library-page .story-category-done, .rp-library-page .story-category-chips button[aria-pressed="true"] {
++  background: var(--wallet-action); color: var(--wallet-action-ink);
++}
++.rp-library-page .story-category-chips button[aria-pressed="true"] > span { color: inherit; }
++.rp-library-page .story-category-panel .story-browse-fields { grid-template-columns: minmax(0,1fr); gap: 8px; }
++.rp-library-page .story-browse-fields label { display: grid; grid-template-columns: 32% minmax(0,1fr); align-items: center; font-size: 13px; line-height: 1.4; }
++.rp-library-page .story-browse-fields select { font-size: 14px; background: rgb(var(--color-primary-rgb) / .04); }
++.rp-library-page .story-category-tags input { font-size: 16px; }
++.rp-library-page .story-category-tag-list p { font-size: 13px; font-weight: 600; }
++.rp-library-page .story-browse-results-meta + * { margin-top: 12px; }
++.rp-library-page .rp-story-tile:not(.rp-story-tile--immersive) {
++  display: flex; flex-direction: column; align-self: stretch; border-radius: var(--wallet-radius); box-shadow: var(--shelf-lift);
++}
++[data-discovery-story] > .rp-story-tile { height: 100%; }
++.rp-library-page .rp-story-tile:not(.rp-story-tile--immersive) .rp-story-cover + div {
++  background: linear-gradient(180deg,#08080f18,transparent 30%,transparent 48%,#07080f66 73%,#07080fba);
++}
++.rp-library-page .rp-story-tile:not(.rp-story-tile--immersive) .rp-story-caption { padding: 6px 8px; }
++.rp-story-tile:not(.rp-story-tile--immersive) [data-testid="rp-card-lead"] {
++  background: transparent; padding: 0; font-size: 13px; backdrop-filter: none; box-shadow: none; text-shadow: 0 1px 4px #000,0 0 10px #000a;
++}
++.rp-library-page .rp-story-readable-title { padding: 9px 11px 0; line-height: 1.45; text-wrap: pretty; }
++.rp-story-readable-title button { text-wrap: balance; }
++.rp-library-page .rp-story-tile .rp-story-intro { padding: 4px 11px 10px; margin-top: auto; }
++.rp-library-page .rp-story-intro-preview { color: var(--color-muted-fg); line-height: 1.6; }
++.rp-library-page .rp-search-single .rp-story-tile { display: grid; grid-template-columns: 42% minmax(0,1fr); grid-template-rows: 1fr 1fr; align-items: center; }
++.rp-search-single .rp-story-card { grid-row: 1/-1; height: 100%; }
++.rp-search-single .rp-story-readable-title { align-self: end; }
++.rp-library-page .rp-search-single .rp-story-intro { margin-top: 0; align-self: start; }
++.rp-search-single .rp-story-intro-preview { -webkit-line-clamp: 4; }
++
++.rp-synopsis.skin-scene, .rp-share-sheet.skin-scene {
++  background: var(--wallet-paper); color: var(--wallet-ink); border-radius: calc(var(--wallet-radius) + 5px);
++  box-shadow: 0 20px 64px #03091538;
++}
++.rp-synopsis .rp-synopsis-title { font-size: 18px; font-weight: 700; max-height: 26vh; overflow: auto; }
++.rp-synopsis .rp-synopsis-title > span:last-child { min-width: 0; max-height: 26vh; }
++.rp-synopsis [data-testid="rp-intro-full"] { padding-top: 10px; border-top: 1px solid rgb(var(--color-border-rgb) / .72); line-height: 1.85; color: var(--wallet-ink); }
++.rp-synopsis.skin-scene > button:last-child, .rp-share-sheet [data-testid="story-share-copy-message"], .rp-library-empty > button {
++  background: var(--wallet-action); color: var(--wallet-action-ink); border: 0; border-radius: var(--wallet-radius); font-weight: 600;
++}
++.rp-share-sheet textarea { background: var(--color-surface); line-height: 1.55; }
++.rp-share-sheet details, .rp-share-sheet button { font-size: 13px; }
++.rp-library-page .rp-library-empty {
++  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
++  padding: 26px 22px; font-size: 14px; line-height: 1.7; color: var(--wallet-ink); background: var(--wallet-paper);
++  border-radius: var(--wallet-radius); box-shadow: var(--shelf-lift);
++}
++.rp-library-empty > button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 22px; }
++.rp-library-page .rp-creator-intro { background: var(--wallet-paper); border-radius: var(--wallet-radius); box-shadow: var(--shelf-lift); padding: 6px 11px 0; }
++.rp-library-page .rp-creator-new { min-height: 64px; gap: 12px; color: var(--wallet-ink); }
++.rp-library-page .rp-creator-guide > summary, .rp-library-page .rp-creator-refresh { min-height: 44px; font-size: 13px; }
++.rp-creator-page > .sticky, .rp-guide-page > .sticky { background: var(--wallet-paper); }
++.rp-creator-page .rp-creator-form label { font-size: 13px; line-height: 1.6; }
++.rp-creator-page .rp-creator-form .rp-ai-creator-card { border-radius: var(--wallet-radius); box-shadow: 0 4px 16px rgb(var(--color-fg-rgb) / .06); }
++.rp-creator-page .rp-creator-form textarea { line-height: 1.7; }
++.rp-creator-page .rp-creator-form summary { min-height: 44px; padding-block: 10px; }
++.rp-guide-page .text-center.pt-2 { background: var(--wallet-paper); border-radius: var(--wallet-radius); padding: 14px 16px; }
++.rp-guide-page .text-center.pt-2 > h1 { color: var(--wallet-ink); }
++.rp-guide-page .text-center.pt-2 > p { color: var(--wallet-muted); }
++.rp-guide-page .rounded-2xl.border { border-radius: var(--wallet-radius); }
++.rp-guide-page .rounded-2xl.border > p:first-child { font-size: 14px; }
++
++@media (max-width: 420px) {
++  .rp-library-page:lang(en) .rp-library-resume > details > summary { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 4px; text-align: left; padding-block: 5px; }
++  .rp-library-page:lang(en) .rp-library-resume > details > summary > svg:first-child { display: none; }
++  .rp-library-page:lang(en) .rp-library-resume > details > summary > svg:last-child { grid-area: 1/2/3; }
++  .rp-library-page:lang(en) .rp-library-resume > details > summary > span { max-width: 100%; text-align: left; }
++  .rp-library-page .rp-continue-feature__body:lang(en) { flex-basis: 69%; }
++}
++@media (max-width: 359px) {
++  .rp-library-page .rp-library-utility { font-size: 13px; }
++  .rp-library-page .rp-library-utility:lang(en) > svg, .rp-library-page .story-view-trigger > svg:first-child { display: none; }
++  .rp-library-page .rp-library-resume { padding-inline: 5px; }
++  .rp-library-page .rp-library-capacity > summary { gap: 3px; }
++  .rp-library-page .rp-library-capacity > summary > span:first-of-type { font-size: 13px; }
++  .rp-library-page .rp-continue-feature__body { padding: 12px 0 12px 10px; }
++  .rp-library-page .rp-continue-footer { gap: 4px; padding-top: 8px; }
++  .rp-library-page .rp-library-resume .rp-continue-action { padding-inline: 8px; margin-right: 0; }
++  .rp-library-page .story-browse-results-meta > button { padding-inline: 3px; gap: 3px; }
++  .rp-library-page .rp-story-readable-title { font-size: 15px; }
++}
++@media (max-height: 485px) {
++  .rp-synopsis.skin-scene { padding: 8px 14px; }
++  .rp-synopsis .rp-synopsis-cover { height: 14vh; width: 11vh; }
++  .rp-synopsis.skin-scene > div:first-child, .rp-synopsis.skin-scene > button:last-child { margin: 0; }
++}
++@media (min-width: 580px) {
++  .rp-library-page .rp-library-resume .rp-continue-feature { min-height: 182px; }
++  .rp-library-page .rp-continue-feature__body { padding: 20px; flex-basis: 58%; }
++  .rp-library-page .rp-continue-excerpt { font-size: 14px; }
++  .rp-library-page .story-category-panel .story-browse-fields { grid-template-columns: repeat(3,minmax(0,1fr)); }
++  .rp-library-page .story-browse-fields label { display: flex; align-items: stretch; }
++}
++@media (forced-colors: active) {
++  .rp-library-page .rp-library-resume .rp-continue-action, .rp-library-page .rp-library-empty button { border: 1px solid ButtonText; }
++  .rp-library-page .rp-continue-feature__cover { opacity: .45; }
++}

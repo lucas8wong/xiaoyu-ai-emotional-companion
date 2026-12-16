@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 10:57 | [**Mobile story interface**](deploy/patches/story-ui-20261216/) with illustrated browsing, character profiles, a compact reader, saves, history and story settings. |
 | Dec 16, 00:13 | [**Faster theme switching**](deploy/patches/home-scenes-20261215/) with smaller previews and phone artwork. The storybooks in Zen and Healing share the same scenery as the two neighbouring entrances. |
 | Dec 15, 23:30 | [**Play Together artwork**](deploy/patches/home-scenes-20261215/) now matches the letters and storybooks in 15 themes, with illustrated cards and a Go board. |
 | Dec 15, 22:45 | [**Home artwork.**](deploy/patches/home-scenes-20261215/) Five destinations now have illustrations for each of 17 themes. Preview themes before applying them. The shop, Square, bookshelf, journey and energy dialogs have updated mobile layouts. |
@@ -32,6 +33,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 10:57 | [**手机剧情界面**](deploy/patches/story-ui-20261216/) 续演卡和剧本详情突出人物与开场，对话、存档、历史和玩法设置跟随皮肤。 |
 | 12 月 16 日 00:13 | [**换肤提速**](deploy/patches/home-scenes-20261215/) 选择页使用轻量预览图，手机只加载当前尺寸需要的场景。东方禅意和小愈治愈系的书卷与左右入口共享背景。 |
 | 12 月 15 日 23:30 | [**一起玩插画**](deploy/patches/home-scenes-20261215/) 15 套皮肤换上呼应信笺和书页的牌面或棋盘，沿用各自的光影和纹理。 |
 | 12 月 15 日 22:45 | [**首页主题插画**](deploy/patches/home-scenes-20261215/)17 套皮肤各有一组玩法、商城和广场插画，外观可先预览。商城、广场、旅程、书架和元气弹窗同步调整手机排版。 |
