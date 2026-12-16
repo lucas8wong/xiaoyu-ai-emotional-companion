@@ -1,0 +1,1910 @@
+diff --git a/src/components/GomokuDialog.css b/src/components/GomokuDialog.css
+index b1ed42e1..06a6e13b 100644
+--- a/src/components/GomokuDialog.css
++++ b/src/components/GomokuDialog.css
+@@ -94,3 +94,45 @@
+ 
+ .gomoku-table-surface .gomoku-selection-hint { font-size:13px; line-height:1.7; margin-block:8px 12px; }
+ .gomoku-table-surface .gomoku-remote-place { min-height:48px; font-size:15px; }
++
++/* The labels follow the selected cell. The targets retain the full board width. */
++.table-game-surface.gomoku-table-surface .gomoku-board-frame {
++  --axis:18px; --edge:7px;
++  position:relative; padding:var(--axis) var(--edge) var(--edge) var(--axis);
++  border:1px solid #81532d; border-radius:16px;
++  background:linear-gradient(155deg,#976038,#613921 50%,#9e683c);
++  box-shadow:inset 0 0 0 2px #f6cb7e35,0 3px 0 #462813,0 7px 14px #4a230b21;
++}
++.gomoku-columns,.gomoku-rows {
++  pointer-events:none; color:#ffe5b6; font:600 10px/1 system-ui,sans-serif;
++  display:grid; place-items:center; position:absolute; font-variant-numeric:tabular-nums;
++}
++.gomoku-columns { left:var(--axis); right:var(--edge); top:2px; height:14px; grid-template-columns:repeat(15,1fr); }
++.gomoku-rows { top:var(--axis); bottom:var(--edge); left:0; width:18px; grid-template-rows:repeat(15,minmax(0,1fr)); }
++.gomoku-columns [data-selected=true],.gomoku-rows [data-selected=true] {
++  color:#542c1d; border-radius:4px; background:#fff0bc; padding:1px;
++}
++.gomoku-table-surface .gomoku-board {
++  border-radius:6px; overflow:hidden;
++  background:repeating-linear-gradient(87deg,#93531108 0 1px,transparent 2px 5px,#fcc67112 6px 8px,transparent 9px 14px),
++    repeating-linear-gradient(91deg,#b27a4111 0 1px,transparent 2px 12px),linear-gradient(115deg,#ffdf9f,#f6d69a 35%,#e6b76f);
++  box-shadow:0 0 0 1px #40240d44,inset 0 1px 6px #4f28193b;
++}
++.gomoku-table-surface .gomoku-lines { stroke:#81542b; fill:#553014; stroke-width:1.1; }
++.gomoku-table-surface .gomoku-stone { width:90%; height:90%; box-shadow:0 2px 3px #381f098c,inset 0 0 0 1px #0002,inset 0 1px 1px #ffffff94; }
++.gomoku-table-surface .gomoku-point.selected { box-shadow:inset 0 0 0 2px #185f55; background:#fff9dd50; }
++.gomoku-table-surface .gomoku-stone.winning { outline:2px solid #ac2614; box-shadow:0 0 0 2px #fff1a3,0 0 12px #ffdc57; }
++.gomoku-table-surface .gomoku-remote-controls { position:relative; padding:0; background:none; }
++.gomoku-table-surface .gomoku-cursor {
++  display:grid; grid-template-columns:minmax(60px,1.5fr) repeat(4,minmax(44px,1fr)); gap:5px;
++  margin:0 auto; max-width:none;
++}
++.gomoku-table-surface .gomoku-cursor-coordinate { justify-items:center; line-height:1.25; font-size:11px; }
++.gomoku-table-surface .gomoku-cursor-coordinate strong { color:var(--gomoku-accent); font-size:18px; }
++.gomoku-table-surface .gomoku-icon { background:var(--color-surface); border:1px solid var(--color-border); }
++.gomoku-table-surface .gomoku-selection-hint { font-size:12px; line-height:1.45; min-height:0; margin:6px 0; }
++.gomoku-table-surface .gomoku-place-coordinate { font-size:13px; font-weight:650; }
++.gomoku-table-surface .gomoku-remote-place { border-radius:14px; box-shadow:0 3px 6px #0001,inset 0 1px 0 #fff2; }
++@media (min-width:540px) {
++  .gomoku-table-surface { max-width:480px; margin-inline:auto; }
++}
+diff --git a/src/components/GomokuDialog.tsx b/src/components/GomokuDialog.tsx
+index c2ff4f16..1c8d6033 100644
+--- a/src/components/GomokuDialog.tsx
++++ b/src/components/GomokuDialog.tsx
+@@ -4,14 +4,14 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, MessageCircle, Re
+ import Modal from './ui/Modal';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { gomokuCopy, gomokuChatDraft } from '../i18n/gomoku';
+-import { tableGameControls } from '../i18n/tableGameControls';
++import { tableCount, tableGameControls } from '../i18n/tableGameControls';
+ import {
+   GOMOKU_SIZE, chooseGomokuMove, gomokuBoard, gomokuCoordinate, gomokuResult, gomokuTurn,
+   gomokuWinningLine, newGomoku, otherStone, placeGomoku, undoGomoku,
+   type GomokuGame, type GomokuLevel, type Stone,
+ } from '../lib/gomoku';
+ import './GomokuDialog.css';
+-import { TableRules, type TableGameTableProps } from './tableGames/TableGameSurface';
++import { TableRules, TableTurn, type TableGameTableProps } from './tableGames/TableGameSurface';
+ import { tableVisualCopy, useFreshTableEvent } from './tableGames/tableGameVisuals';
+ 
+ /** The room owns seats and game state. This view only submits an intended move. */
+@@ -44,8 +44,13 @@ export function GomokuTable({ room, busy, onAction }: TableGameTableProps) {
+     if (myTurn && !busy && !board[index]) onAction({ type: 'gomoku-place', row: Math.floor(index / 15), col: index % 15 });
+   };
+   return <section className="table-game-surface gomoku-table-surface gomoku-dialog" aria-label={c.title}>
+-    <div className="table-game-status" role="status" aria-live="polite" data-testid="gomoku-status"><div><strong>{status}</strong><small>{game ? `${moves!.length} ${c.move} · ${stone === 1 ? c.black : c.white}` : v.blackFirst}</small></div>{myTurn && <span className="table-turn-dot" aria-hidden="true" />}</div>
++    <TableTurn testId="gomoku-status" status={status} active={myTurn} finished={!!result || room.phase==='ended'}
++      winner={typeof result === 'number' && room.phase!=='ended'}
++      marker={game && <span aria-hidden="true" className={'gomoku-mini ' + (stone===1?'black':'white')}/>}
++      summary={game ? `${stone === 1 ? c.black : c.white} · ${tableCount(moves!.length, 'move')}` : v.blackFirst}/>
+     <div className="gomoku-board-frame">
++      <div aria-hidden="true" className="gomoku-columns">{Array.from('ABCDEFGHIJKLMNO', (label,i)=><span key={label} data-selected={selected%15===i}>{label}</span>)}</div>
++      <div aria-hidden="true" className="gomoku-rows">{Array.from({length:15},(_,i)=><span key={i} data-selected={Math.floor(selected/15)===i}>{i+1}</span>)}</div>
+       <div className="gomoku-board" ref={boardRef} role="group" aria-label={c.title} dir="ltr" data-testid="gomoku-board">
+         <svg className="gomoku-lines" viewBox="0 0 450 450" aria-hidden="true">
+           {Array.from({ length: 15 }, (_, i) => <g key={i}><line x1={15 + i * 30} x2={15 + i * 30} y1="15" y2="435" /><line x1="15" x2="435" y1={15 + i * 30} y2={15 + i * 30} /></g>)}
+@@ -78,7 +83,7 @@ export function GomokuTable({ room, busy, onAction }: TableGameTableProps) {
+       </div>
+       <p className="gomoku-selection-hint">{myTurn && board[selected] ? controls.occupied : v.selectFirst}</p>
+       <button type="button" className="gomoku-primary gomoku-remote-place" data-testid="gomoku-place" disabled={!canPlace} onClick={() => place(selected)}><Check size={18} aria-hidden="true" />{busy ? v.syncing : c.place}<span className="gomoku-place-coordinate">{coordinate}</span></button>
+-    </div> : <p className="table-game-caption">{game ? status : c.select}</p>}
++    </div> : !game && <p className="table-game-caption">{c.select}</p>}
+     <TableRules><p>{c.rules}</p><p>{c.keyboard}</p></TableRules>
+   </section>;
+ }
+diff --git a/src/components/LandlordDialog.css b/src/components/LandlordDialog.css
+index 9fff9992..ac453169 100644
+--- a/src/components/LandlordDialog.css
++++ b/src/components/LandlordDialog.css
+@@ -304,3 +304,58 @@
+   .ddz-controls button { min-height:44px; }
+   .ddz-hand-label>span,.ddz-hand-label button,.ddz-selection { font-size:12px; }
+ }
++
++/* Printed felt and a separate hand rail, outside the shared chat overlay. */
++.ddz-table-surface .ddz-board {
++  --gold:#ffe5a5;
++  border-radius:19px;
++  background:radial-gradient(ellipse 90% 58% at 50% 27%,#0e624a,#043d31 69%,#012c28 100%);
++  box-shadow:0 3px 0 #112e22,0 9px 22px #09251d24;
++}
++.ddz-table-surface .ddz-board::after {
++  content:""; position:absolute; pointer-events:none; inset:4px;
++  border:1px solid #f5d99b42; border-radius:16px;
++}
++.ddz-table-surface .ddz-hand-label button { min-width:44px; }
++.ddz-table-surface .ddz-log[aria-expanded=true] { color:var(--gold); }
++.ddz-table-surface .ddz-counts > div { min-width:0; }
++.ddz-table-surface .ddz-status strong { line-height:1.4; }
++.ddz-table-surface .ddz-result {
++  margin:5px 0 6px; padding:9px 13px; border-radius:16px;
++  border:1px solid #e9ba6752; background:linear-gradient(#ffecb412,#ffde7c07);
++}
++.ddz-table-surface .ddz-result strong { letter-spacing:.035em; font-size:21px; }
++.ddz-table-surface .ddz-result > span { font-size:13px; }
++.ddz-table-surface .ddz-result > svg { filter:drop-shadow(0 2px 3px #13190c45); }
++.ddz-table-surface .ddz-hand .ddz-card { background:linear-gradient(160deg,#fff,#fffdf7 70%,#f3e8d4); }
++.ddz-table-surface .ddz-row [aria-pressed=true] .ddz-card {
++  background:linear-gradient(150deg,#fff9d4,#ffdb7d); border-color:#f4ad2e;
++}
++.ddz-table-surface .ddz-back {
++  background:repeating-linear-gradient(-45deg,#ffd77824 0 1px,transparent 1px 5px),repeating-linear-gradient(45deg,#fff3ca22 0 1px,transparent 1px 5px),linear-gradient(138deg,#a4232e,#531021);
++}
++.ddz-table-surface .ddz-controls button { border-radius:13px; }
++.ddz-table-surface .ddz-selection:empty { min-height:10px; }
++@media (min-height:501px), (orientation:portrait) {
++  .ddz-table-surface .ddz-board { --scene:clamp(176px,54vw,277px); --seat:clamp(46px,12vw,62px); }
++  .ddz-table-surface .ddz-board::before { background-size:100% 100%,cover; background-position:center,center 42%; }
++  .ddz-table-surface .ddz-board .ddz-player { width:26%; }
++  .ddz-table-surface .ddz-player bdi { margin-top:5px; }
++  .ddz-table-surface .ddz-center { min-height:68px; }
++  .ddz-table-surface .ddz-center.wide { padding-top:50px; }
++  .ddz-table-surface .ddz-board[data-phase=bid] .ddz-center { min-height:53px; }
++  .ddz-table-surface .ddz-status { padding-bottom:8px; }
++  .ddz-table-surface .ddz-rack { margin:0; padding:0 11px 16px; background:linear-gradient(#021c2042,#011f211c); }
++  .ddz-table-surface .ddz-bids { margin-top:10px; }
++  .ddz-table-surface .ddz-rack .ddz-hand { padding-top:7px; }
++  .ddz-table-surface .ddz-hand-label { gap:0 4px; }
++  .ddz-table-surface .ddz-hand-label>span { font-size:12px; }
++  .ddz-table-surface .ddz-record { border:1px solid #e4cf99; }
++  .ddz-table-surface .ddz-selection { line-height:1.3; font-size:12px; }
++  .ddz-table-surface .ddz-idle { font-size:19px; gap:5px; color:#fce4a946; }
++}
++@media (max-width:350px) {
++  .ddz-table-surface .ddz-hand-label button { font-size:12px; padding-inline:2px; }
++  .ddz-table-surface .ddz-player bdi { font-size:12px; }
++  .ddz-table-surface .ddz-hand-label>span { font-size:11px; }
++}
+diff --git a/src/components/LudoDialog.css b/src/components/LudoDialog.css
+index 561e9ccb..332bce7c 100644
+--- a/src/components/LudoDialog.css
++++ b/src/components/LudoDialog.css
+@@ -150,3 +150,34 @@
+ .ludo-table-surface .ludo-last-roll { font-size:13px; line-height:1.7; margin-block:8px; }
+ .ludo-table-surface .ludo-plane-option span { font-size:12px; line-height:1.5; }
+ .ludo-table-surface .ludo-roll { font-size:15px; min-height:48px; }
++
++.ludo-table-surface { max-width:440px; margin-inline:auto; }
++.ludo-table-surface .ludo-cross-board {
++  max-inline-size:440px; background:#fcf5df; border-color:#b9955e;
++  box-shadow:0 3px #a57c4c,0 6px 16px #2d200d18;
++}
++.ludo-table-surface .ludo-cross-paper { fill:#f9f5e5; }
++.ludo-flight-chart { opacity:.78; }
++.ludo-cross-board .ludo-camp-name { font-size:12px; font-weight:750; fill:#263d39; }
++.ludo-cross-board .ludo-airplane-id { font-size:10px; font-weight:800; stroke-width:3px; }
++.ludo-table-surface .ludo-cross-track { stroke:#a6875045; }
++.ludo-table-surface .ludo-track-hole { fill:#fffaf0; }
++.ludo-table-surface .ludo-turn-marker { stroke:#fff; }
++.ludo-table-surface .ludo-preview-route { opacity:1; stroke:#233d54; stroke-width:3; }
++.ludo-table-surface .ludo-controls {
++  position:relative; padding:0; background:transparent; box-shadow:none;
++}
++.ludo-table-surface .ludo-plane-option { min-height:54px; transition:none; }
++.ludo-table-surface .ludo-plane-option.playable { border-color:var(--color-border); background:var(--color-surface); }
++.ludo-table-surface .ludo-plane-option.playable[aria-pressed=true] {
++  color:var(--color-surface); background:var(--ludo-accent); border-color:var(--ludo-accent);
++  box-shadow:0 3px 8px #0001,inset 0 1px 0 #fff3;
++}
++.ludo-table-surface .ludo-plane-option strong { font-size:15px; }
++.ludo-table-surface .ludo-plane-option[aria-pressed=true] strong svg:first-child { fill:currentColor; }
++.ludo-table-surface .ludo-remote-action { margin-top:7px; padding:0; }
++.ludo-table-surface .ludo-remote-action .table-dice-stage { border-radius:14px; background:var(--color-surface); border:1px solid var(--color-border); }
++.ludo-table-surface .ludo-remote-roll { color:var(--color-surface); }
++.ludo-table-surface .ludo-roll small { font-size:12px; font-weight:500; }
++.ludo-table-surface .ludo-controls .ludo-last-roll { margin:4px 0; line-height:1.4; font-size:12px; overflow-wrap:anywhere; }
++.ludo-table-surface .table-turn small svg { flex:none; }
+diff --git a/src/components/LudoDialog.tsx b/src/components/LudoDialog.tsx
+index 2f285bda..1befe1a8 100644
+--- a/src/components/LudoDialog.tsx
++++ b/src/components/LudoDialog.tsx
+@@ -10,7 +10,7 @@ import {
+   moveLudo, newLudo, rollLudo, rollLudoDie, type LudoGame, type LudoSeat,
+ } from '../lib/ludo';
+ import './LudoDialog.css';
+-import { TableDice, TableRules, type TableGameTableProps } from './tableGames/TableGameSurface';
++import { TableDice, TableRules, TableTurn, type TableGameTableProps } from './tableGames/TableGameSurface';
+ import { tableVisualCopy } from './tableGames/tableGameVisuals';
+ import { LudoBoard, type LudoRollVisual } from './tableGames/LudoBoard';
+ import { LUDO_COLORS } from './tableGames/ludoBoardLayout';
+@@ -64,15 +64,18 @@ export function LudoTable({ room, busy, onAction }: TableGameTableProps) {
+   const shownRoll=visualRoll||game?.lastRoll;
+   const rollLabel = diceMoving ? v.rolling : shownRoll ? `${names[shownRoll.seat]} · ${shownRoll.die}` : c.dice;
+   return <section className="table-game-surface ludo-dialog ludo-table-surface" aria-label={c.title}>
+-    <div className="table-game-status" role="status" aria-live="polite" data-testid="ludo-status"><div><strong>{status}</strong><small>{game ? `${c.colors[playerSeat]} · ${game.planes[playerSeat].filter(position => position === LUDO_FINISH).length}/4 ${v.finished}` : v.diceReady}</small></div>{myTurn && <span className="table-turn-dot" aria-hidden="true" />}</div>
++    <TableTurn testId="ludo-status" status={status} active={myTurn} finished={!!game && !playing}
++      winner={!!game && game.winner !== null && room.phase!=='ended'}
++      marker={game && <Plane size={17} fill="currentColor" color={COLORS[playerSeat]} aria-hidden="true"/>}
++      summary={game ? `${c.colors[playerSeat]} · ${game.planes[playerSeat].filter(position => position === LUDO_FINISH).length}/4 ${v.finished}` : v.diceReady}/>
+     <Board game={board} names={names} playerSeat={playerSeat} selected={selectedPlane} preview={!disabled ? preview : null} onMoving={setMoving} onRoll={showRoll} sequenceScope={`${room.id}:${room.round}`} animate={room.phase !== 'lobby' && room.phase !== 'ended'} />
+     {!playing && <div className="ludo-remote-dice-tray">{dice}<div><strong>{rollLabel}</strong><span>{last ? ludoEventText(last,names) : v.diceReady}</span></div></div>}
+     {playing && <div className="ludo-controls">
+       {myTurn && game.phase === 'move' && <div className="ludo-plane-options" role="group" aria-label={c.choose}>
+         {game.planes[playerSeat].map((progress, plane) => <button key={plane} type="button" data-testid={`ludo-plane-${plane}`} className={'ludo-plane-option' + (myTurn && legal.includes(plane) ? ' playable' : '')} aria-pressed={myTurn && game.phase === 'move' && selectedPlane === plane} disabled={!myTurn || disabled || !legal.includes(plane)} onClick={() => setSelected(plane)} aria-label={`${ludoPlaneLabel(plane)}, ${ludoPositionLabel(progress)}, ${myTurn && legal.includes(plane) ? c.canMove : c.cannotMove}`}><strong><Plane size={14} aria-hidden="true" />{plane + 1}{myTurn && game.phase === 'move' && selectedPlane === plane && <Check size={12} aria-hidden="true" />}</strong><span>{ludoPositionLabel(progress)}</span></button>)}
+       </div>}
+-      <div className="ludo-remote-action">{dice}<button type="button" className="ludo-primary ludo-roll ludo-remote-roll" disabled={!myTurn || disabled} data-testid="ludo-roll" onClick={takeTurn}><span>{busy ? v.syncing : diceMoving ? v.rolling : game.phase === 'move' && myTurn ? c.move : c.roll}{game.phase === 'move' && myTurn && preview !== null && <small>{ludoPlaneLabel(selectedPlane)} · {c.preview}: {ludoPositionLabel(preview)}</small>}</span></button></div>
+-      <p className="ludo-last-roll">{rollLabel}</p>
++      <div className="ludo-remote-action">{dice}<button type="button" className="ludo-primary ludo-roll ludo-remote-roll" disabled={!myTurn || disabled} data-testid="ludo-roll" onClick={takeTurn}><span>{busy ? v.syncing : diceMoving ? v.rolling : game.phase === 'move' && myTurn ? c.move : c.roll}{game.phase === 'move' && myTurn && preview !== null && <small>{ludoPlaneLabel(selectedPlane)} → {ludoPositionLabel(preview)}</small>}</span></button></div>
++      <p className="ludo-last-roll">{!shownRoll && !diceMoving ? v.diceReady : rollLabel}</p>
+     </div>}
+     {playing && last && <p className="sr-only" role="status">{ludoEventText(last,names)}</p>}
+     <TableRules><ol>{c.rules.map(rule => <li key={rule}>{rule}</li>)}</ol></TableRules>
+diff --git a/src/components/RoomMysteryPanel.tsx b/src/components/RoomMysteryPanel.tsx
+index cf54e13e..b8aaa5e2 100644
+--- a/src/components/RoomMysteryPanel.tsx
++++ b/src/components/RoomMysteryPanel.tsx
+@@ -1,3 +1,4 @@
++import { LockKeyhole } from 'lucide-react';
+ import { useState } from 'react';
+ import type { RoomMysteryAnswer, RoomSnapshot } from '../lib/roleplayRooms';
+ 
+@@ -10,10 +11,10 @@ export default function RoomMysteryPanel({room,identity,disabled,onAction}:{room
+   const locked=disabled||room.phase!=='playing'||me?.control!=='human';
+   const select=(key:'actor'|'action'|'cause'|'evidence',label:string,options:Array<{id:string;label:string}>)=><label className="room-mystery-field">{label}<select required className="room-field" value={answer[key]} onChange={e=>setAnswer({...answer,[key]:e.target.value})}><option value="">{t('请选择','Choose one','請選擇')}</option>{options.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>;
+   return <div className="room-mystery">
+-    <p className="room-mystery-stage" role="status">{[t('等待开局','Waiting to start','等待開局'),t('第一轮 · 6条线索','Round 1 · 6 clues','第一輪 · 6條線索'),t('第二轮 · 12条线索','Round 2 · 12 clues','第二輪 · 12條線索'),t('真相与各自的选择','Resolution and your choices','真相與各自的選擇')][m.stage]}</p>
+-    <p>{t('读本、搜证和答题不扣元气。AI对戏仍需明确确认并按实际调用计费，AI不掌握私密角色本；判断以公开线索为准。插画为AI生成，仅作氛围。','Reading, evidence and answers use no energy. AI roleplay still requires explicit confirmation and is billed for actual use. AI does not receive private books; use the released clues as evidence. AI-generated illustrations are atmosphere only.','讀本、搜證和答題不扣元氣。AI對戲仍需明確確認並按實際調用計費，AI不掌握私密角色本；判斷以公開線索為準。插畫為AI生成，僅作氛圍。')}</p>
++    <div className="room-mystery-stage" role="status"><p>{[t('等待开局','Waiting to start','等待開局'),t('第一轮 · 6条线索','Round 1 · 6 clues','第一輪 · 6條線索'),t('第二轮 · 12条线索','Round 2 · 12 clues','第二輪 · 12條線索'),t('真相与各自的选择','Resolution and your choices','真相與各自的選擇')][m.stage]}</p><span className="room-investigation-steps" aria-hidden="true">{[1,2,3].map(n=><i key={n} data-active={n<=m.stage} />)}</span></div>
++    <p>{t('读本、搜证和答题免费。AI 对戏需确认后按实际调用计费。AI 看不到私密角色本。推理以公开线索为准，AI 插画仅作氛围。','Reading, clues and answers are free. AI scenes require confirmation and are billed by usage. The AI cannot see private books. Use public clues as evidence. AI illustrations are decorative.','讀本、搜證和答題免費。AI 對戲需確認後按實際呼叫計費。AI 看不到私密角色本。推理以公開線索為準，AI 插畫僅作氛圍。')}</p>
+     {m.stage===0?<p>{t('选好角色并完成房间准备，开局后才能阅读本人角色本。适合2～4人，建议四人一起体验。','Choose roles and finish room preparation. Your private book unlocks when play starts. For 2–4 players; four are recommended.','選好角色並完成房間準備，開局後才能閱讀本人角色本。適合2～4人，建議四人一起體驗。')}</p>:<>
+-      {m.ownBook&&<details className="room-mystery-book"><summary>{t('我的角色本 · 仅本人可见','My role book · private','我的角色本 · 僅本人可見')}</summary><p>{m.ownBook}</p></details>}
++      {m.ownBook&&<details className="room-mystery-book"><summary><LockKeyhole size={15} aria-hidden="true" />{t('我的角色本 · 仅本人可见','My role book · private','我的角色本 · 僅本人可見')}</summary><p>{m.ownBook}</p></details>}
+       <section aria-label={t('已公开线索','Released evidence','已公開線索')} className="room-mystery-clues">{m.clues.map(clue=><details key={clue.id}><summary>{clue.id} · {clue.title}</summary><p className="room-muted">{clue.location}</p><p>{clue.text}</p></details>)}</section>
+       {m.stage===1&&<p>{t('先分享发现、核对时间线；大家准备好后，由主持人开启第二轮。','Discuss your findings and timeline. When everyone is ready, the host opens round two.','先分享發現、核對時間線；大家準備好後，由主持人開啟第二輪。')}</p>}
+       {m.stage===2&&<><p role="status">{t('已提交：','Submitted: ','已提交：')}{m.submittedRoleIds.map(id=>room.scenario.roles.find(r=>r.id===id)?.name).join('、')||t('暂无','Nobody yet','暫無')}</p><p>{t('揭晓前可以修改自己的答案，其他人看不到你的选择。信件图案每种只能分配一次。','You can revise your answers before the reveal. Others cannot see your choices. Assign each seal exactly once.','揭曉前可以修改自己的答案，其他人看不到你的選擇。信件圖案每種只能分配一次。')}</p>
+diff --git a/src/components/TableGameLobby.tsx b/src/components/TableGameLobby.tsx
+new file mode 100644
+index 00000000..416c6f33
+--- /dev/null
++++ b/src/components/TableGameLobby.tsx
+@@ -0,0 +1,86 @@
++import { useRef, useState, type ReactNode } from 'react';
++import { ArrowLeft, Check, Crown, Plus, Sparkles, UserRound, X } from 'lucide-react';
++import { useDialogFocus } from '../hooks/useDialogFocus';
++import { useModalBack } from '../lib/modalBack';
++import type { TableGameKind, TableRoomView } from '../lib/tableGameRoomTypes';
++import { tableGameRoomCopy } from '../i18n/tableGameRoom';
++import { gomokuCopy } from '../i18n/gomoku';
++import { landlordCopy } from '../i18n/landlord';
++import { ludoCopy } from '../i18n/ludo';
++
++export function RoomSheet({ title, onClose, back, children }: {
++  title: string; onClose: () => void; back?: () => void; children: ReactNode;
++}) {
++  const panel = useRef<HTMLDivElement>(null), c = tableGameRoomCopy();
++  useDialogFocus(true, panel, back ?? onClose);
++  useModalBack(true, back ?? onClose);
++  return <div className="table-room-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
++    <div className="table-room-sheet" ref={panel} role="dialog" aria-modal="true" aria-labelledby="table-room-sheet-title">
++      <header>
++        {back && <button className="table-room-icon" onClick={back} aria-label={c.backToSeat}><ArrowLeft size={19}/></button>}
++        <h2 id="table-room-sheet-title">{title}</h2>
++        <button className="table-room-icon" onClick={onClose} aria-label={c.close}><X size={20}/></button>
++      </header>
++      {children}
++    </div>
++  </div>;
++}
++
++export function TableGuide({ game }: { game: TableGameKind }) {
++  const c = tableGameRoomCopy();
++  return <div className="table-room-guide">
++    {game === 'ludo' ? <ol>{ludoCopy().rules.map(rule => <li key={rule}>{rule}</li>)}</ol>
++      : game === 'gomoku' ? <><p>{gomokuCopy().rules}</p><p>{gomokuCopy().keyboard}</p></> : <p>{landlordCopy().rules}</p>}
++    <h3>{c.rules}</h3>
++    <p>{c.roomHint}</p><p>{c.noCost}</p><p>{c.privacy}</p><p>{c.recover}</p>
++  </div>;
++}
++
++export function TablePortrait({ avatar, ai }: { avatar?: string; ai: boolean }) {
++  const [failed, setFailed] = useState('');
++  return <span className="table-room-seat-avatar" aria-hidden="true">
++    {avatar && failed !== avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" onError={() => setFailed(avatar)} />
++      : ai ? <Sparkles size={22}/> : <UserRound size={23}/>}
++  </span>;
++}
++
++export function TableSeats({ table, disabled, onChoose, onRemove }: {
++  table: TableRoomView; disabled: boolean; onChoose: (seat: number) => void; onRemove: (seat: number) => void;
++}) {
++  const c = tableGameRoomCopy();
++  const roster = table.phase !== 'lobby', hosting = table.selfSeat === table.hostSeat;
++  return <section className={'table-room-seats' + (roster ? ' is-playing' : '')} aria-label={c.seat} data-count={table.seats.length}>
++    {table.seats.map(seat => {
++      const ai = seat.kind === 'ai', empty = seat.kind === 'empty', host = seat.seat === table.hostSeat;
++      const name = seat.seat === table.selfSeat ? c.you : seat.name;
++      const role = host ? c.host : ai ? c.ai : c.human;
++      const ready = seat.ready && (ai || seat.online);
++      const status = !ai && !seat.online ? c.offline : c.notReady;
++      return <div className={'table-room-seat' + (empty ? ' is-empty' : '')} data-seat={seat.seat} data-kind={seat.kind} key={seat.seat}>
++        {empty ? <button disabled={!hosting || disabled} onClick={() => onChoose(seat.seat)}
++          aria-label={c.seat + ' ' + (seat.seat + 1) + ' · ' + (hosting ? c.add : c.hostOnly)}>
++          <span className="table-room-seat-avatar"><Plus size={23} aria-hidden="true"/></span>
++          <strong>{hosting ? c.add : c.freeSeat}</strong>
++        </button> : <>
++          <div className="table-room-seat-person">
++            <div className="table-room-portrait">
++              <TablePortrait avatar={seat.avatar} ai={ai}/>
++              {host && <span className="table-room-crown"><Crown size={12} fill="currentColor" aria-hidden="true"/></span>}
++            </div>
++            <div className="table-room-name">
++              <strong title={name}>{name}</strong>
++              <small>{ai && !roster ? 'AI' : role}
++                {ready && !roster && <Check size={14} aria-label={c.ready}/>}
++                {!ready && (!roster || !seat.online) && <span>{status}</span>}
++              </small>
++            </div>
++          </div>
++          {hosting && !roster && !host && <button className="table-room-seat-edit" disabled={disabled}
++            aria-label={(ai ? c.replace : c.remove) + ' · ' + name} onClick={() => ai ? onChoose(seat.seat) : onRemove(seat.seat)}>
++            {ai ? c.replace : c.removeShort}
++          </button>}
++        </>}
++      </div>;
++    })}
++  </section>;
++}
+diff --git a/src/components/TableGameRoomPage.css b/src/components/TableGameRoomPage.css
+index 237552fe..d24d40eb 100644
+--- a/src/components/TableGameRoomPage.css
++++ b/src/components/TableGameRoomPage.css
+@@ -1,220 +1,260 @@
+-.table-room-page{position:fixed;inset:0;z-index:125;overflow-y:auto;overscroll-behavior:contain;background:#f6f3e9;color:#243b2e;font-family:inherit;isolation:isolate;padding-bottom:env(safe-area-inset-bottom);--table-ink:#243b2e;--table-muted:#637767;--table-line:#d9e2d7;--table-paper:#fffcf5;--table-green:#178353}
+-.table-room-page[aria-hidden=true]{visibility:hidden;pointer-events:none}
+-.table-room-page *{box-sizing:border-box}
+-.table-room-page button,.table-room-page input{font-family:inherit}
+-.table-room-page button{cursor:pointer;touch-action:manipulation}
+-.table-room-page button:disabled{cursor:default;opacity:.46}
+-.table-room-page button:focus-visible,.table-room-page input:focus-visible,.table-room-page summary:focus-visible{outline:3px solid #1fa46b;outline-offset:3px}
+-.table-room-header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;max-width:960px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:#f6f3e9;border-bottom:1px solid var(--table-line)}
+-.table-room-header h1{font-size:19px;font-weight:750;line-height:1.3;margin:0}
+-.table-room-header>div>span{display:block;margin-top:3px;color:var(--table-muted);font-size:11px;letter-spacing:.03em}
+-.table-room-header i{font-style:normal;margin:0 5px}
+-.table-room-header-mark{margin-inline-start:auto;color:#178353;background:#e4eddf;border:1px solid #d0dfc9;border-radius:50%;padding:10px}
+-.table-room-icon{display:inline-flex;justify-content:center;align-items:center;flex-shrink:0;min-width:44px;min-height:44px;background:transparent;border:0;border-radius:50%;color:inherit}
+-.table-room-icon:hover{background:#dfebdb}
+-.table-room-main{max-width:820px;margin:auto;padding:20px 20px 32px}
+-.table-room-intro{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+-.table-room-intro p{margin:0;font-size:14px;color:var(--table-muted)}
+-.table-room-intro>span{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px;color:var(--table-green);background:#e5eddf;padding:5px 10px;border-radius:20px}
+-.table-room-seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+-.table-room-seat{min-width:0;min-height:80px;background:var(--table-paper);border:1px solid var(--table-line);border-radius:18px;overflow:hidden;box-shadow:0 2px 0 #243b2e04}
+-.table-room-seat.is-empty{border:1px dashed #a8bca6;background:#edf2e8;box-shadow:none}
+-.table-room-seat.is-empty>button{display:flex;align-items:center;gap:10px;width:100%;min-height:80px;padding:12px;text-align:start;color:var(--table-green);background:none;border:0}
+-.table-room-seat.is-empty>button:hover{background:#e3ecdc}
+-.table-room-seat-person{display:flex;align-items:center;gap:10px;padding:12px;min-height:78px}
+-.table-room-seat-person>span:last-child,.table-room-seat.is-empty>button>span:last-child{min-width:0;flex:1}
+-.table-room-seat strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:700}
+-.table-room-seat small{display:block;margin-top:5px;color:var(--table-muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+-.table-room-seat small i{font-style:normal}
+-.table-room-seat-avatar{position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0;width:40px;height:40px;border-radius:50%;background:#e3ecdc;color:var(--table-green);overflow:hidden}
+-.table-room-seat-avatar img{width:100%;height:100%;object-fit:cover}
+-.is-empty .table-room-seat-avatar{background:#fff9;border:1px dashed #a5b99b}
+-.table-room-seat-edit{display:block;width:100%;min-height:44px;border:0;border-top:1px solid var(--table-line);background:transparent;color:var(--table-green);font-size:12px!important}
+-.table-room-seats.is-playing{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px;scrollbar-width:thin}
+-.table-room-seats.is-playing .table-room-seat{flex:1;min-width:95px;min-height:54px;border-radius:12px}
+-.table-room-seats.is-playing .table-room-seat-person{padding:8px;min-height:54px;gap:7px}
+-.table-room-seats.is-playing .table-room-seat-avatar{width:28px;height:28px}
+-.table-room-seats.is-playing .table-room-seat-avatar svg{width:16px}
+-.table-room-seats.is-playing .table-room-seat strong{font-size:11px}
+-.table-room-seats.is-playing .table-room-seat small{margin-top:2px;font-size:9px}
+-.table-room-page[data-game=ludo] .table-room-seats.is-playing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+-.table-room-surface{position:relative;min-width:0}
+-.table-room-controls{display:flex;flex-direction:column;align-items:center;gap:10px;margin:18px 0}
+-.table-room-controls:empty{display:none;margin:0}
+-.table-room-discuss{margin:16px 0;text-align:center}
+-.table-room-discuss p{font-size:11px;color:var(--table-muted);line-height:1.7;margin:9px 0}
+-.table-room-page[data-game=landlord] .table-room-seats.is-playing{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+-.table-room-page[data-game=landlord] .table-room-seats.is-playing .table-room-seat{min-width:0}
+-.table-room-seats.is-playing .table-room-seat small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+-.table-room-controls>p{margin:0;font-size:12px;color:var(--table-muted);text-align:center}
+-.table-room-primary,.table-room-secondary{display:inline-flex;justify-content:center;align-items:center;gap:8px;min-height:46px;padding:10px 20px;border-radius:14px;border:1px solid transparent;line-height:1.5;font-size:14px!important;font-weight:650!important;text-align:center}
+-.table-room-primary{background:var(--table-green);color:#fff;box-shadow:0 3px 0 #0c583a}
+-.table-room-primary:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #0c583a}
+-.table-room-primary:disabled{box-shadow:none}
+-.table-room-secondary{background:var(--table-paper);color:var(--table-ink);border-color:var(--table-line)}
+-.table-room-controls>.table-room-primary{width:100%;max-width:380px}
+-.table-room-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 12px;color:var(--table-green);background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;font-size:12px!important}
+-.table-room-details{border-top:1px solid var(--table-line);font-size:12px;color:var(--table-muted)}
+-.table-room-details summary{display:flex;align-items:center;min-height:48px;cursor:pointer;font-size:12px;list-style:revert}
+-.table-room-details summary:after{content:'+';margin-inline-start:auto;font-size:18px;font-weight:400}
+-.table-room-details[open] summary:after{content:'−'}
+-.table-room-details p{line-height:1.7;margin:0 0 10px}
+-.table-room-details>div{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:14px}
+-.table-room-details input{flex:1;min-width:170px}
+-.table-room-page input{width:100%;min-height:46px;border:1px solid var(--table-line);border-radius:12px;background:var(--table-paper);color:var(--table-ink);padding:10px 12px;font-size:14px}
+-.table-room-alert,.table-room-status{display:flex;align-items:center;gap:8px;padding:12px;border-radius:12px;font-size:12px;line-height:1.6;margin:0 0 12px}
+-.table-room-alert{color:#865126;background:#fff0da;border:1px solid #e9d6b8}
+-.table-room-alert>span{flex:1;min-width:0}
+-.table-room-alert>button{flex-shrink:0;min-height:44px;min-width:44px;background:transparent;border:0;color:inherit;text-decoration:underline;padding:6px}
+-.table-room-status{background:#e4eedd;color:var(--table-green)}
+-.table-room-status svg{flex-shrink:0}
+-.table-room-invited{border:1px solid var(--table-line);background:var(--table-paper);padding:20px;border-radius:18px;margin-bottom:16px;text-align:center}
+-.table-room-invited h2{font-size:17px;margin:0 0 8px}
+-.table-room-invited p{font-size:13px;color:var(--table-muted);line-height:1.6;margin:0 0 16px}
+-.table-room-recent{margin:24px 0}
+-.table-room-recent h2{font-size:13px;color:var(--table-muted);margin:0 0 8px}
+-.table-room-recent>button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:64px;border:0;border-bottom:1px solid var(--table-line);background:none;text-align:start;padding:8px 0;color:var(--table-ink);font-size:13px}
+-.table-room-recent small{display:block;color:var(--table-muted);font-size:11px;margin-top:4px}
+-.table-room-footer{display:flex;justify-content:center;gap:16px;border-top:1px solid var(--table-line);padding-top:8px}
+-.table-room-footer button{min-height:44px;border:0;background:none;font-size:12px;color:var(--table-muted)}
+-.table-room-sheet-backdrop{position:fixed;inset:0;z-index:30;background:#102a20a6;display:flex;align-items:flex-end;justify-content:center;padding:18px 12px 0;overflow-y:auto;overscroll-behavior:contain}
+-.table-room-sheet{background:#fbf8ef;color:var(--table-ink);width:100%;max-width:500px;border-radius:24px 24px 0 0;padding:14px 18px calc(22px + env(safe-area-inset-bottom));max-height:90vh;overflow-y:auto;box-shadow:0 -12px 60px #102a2020;animation:table-room-arrive .2s ease-out}
+-.table-room-sheet>header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}
+-.table-room-sheet h2{font-size:17px;font-weight:700;line-height:1.5;margin:0}
+-.table-room-invite-options{display:flex;flex-direction:column;gap:12px}
+-.table-room-invite-options>button:not(.table-room-link){display:flex;align-items:center;gap:12px;width:100%;border:1px solid var(--table-line);background:var(--table-paper);text-align:start;border-radius:16px;padding:16px 12px;color:var(--table-ink)}
+-.table-room-invite-options strong{font-size:14px;display:block;margin-bottom:5px}
+-.table-room-invite-options small{display:block;font-size:12px;line-height:1.65;color:var(--table-muted)}
+-.table-room-invite-options>button>span:nth-child(2){flex:1;min-width:0}
+-.table-room-option-icon{display:flex;align-items:center;justify-content:center;border-radius:14px;width:44px;height:48px;flex-shrink:0;background:#dfeedd;color:#178353}
+-.table-room-option-icon.human{background:#eee5cd;color:#8e773d}
+-.table-room-character-list{display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow-y:auto}
+-.table-room-character-list>button{display:flex;align-items:center;gap:12px;border:1px solid var(--table-line);border-radius:14px;background:var(--table-paper);padding:10px 12px;color:var(--table-ink);text-align:start;min-height:62px}
+-.table-room-character-list>button>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px}
+-.table-room-hint{font-size:11px;color:var(--table-muted);line-height:1.7;margin:12px 0}
+-.table-room-share>p,.table-room-confirm>p{font-size:13px;color:var(--table-muted);line-height:1.8;margin:0 0 18px}
+-.table-room-share>label{display:block;font-size:12px;margin-bottom:7px;color:var(--table-muted)}
+-.table-room-share>input{font-size:12px;direction:ltr}
+-.table-room-share-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+-.table-room-share-actions>*{flex:1}
+-.table-room-share>small{display:block;font-size:11px;color:var(--table-muted);line-height:1.6}
+-.table-room-confirm>div{display:flex;gap:10px}
+-.table-room-confirm>div>button{flex:1}
+-.table-room-spin{animation:table-room-spin 1s linear infinite}
+-@keyframes table-room-spin{to{transform:rotate(360deg)}}
+-@keyframes table-room-arrive{from{transform:translateY(20px);opacity:.7}to{transform:translateY(0);opacity:1}}
+-@media(min-width:640px){.table-room-header{padding-inline:24px}.table-room-main{padding:24px 28px}.table-room-seats{grid-template-columns:repeat(4,minmax(0,1fr))}.table-room-page[data-game=gomoku] .table-room-seats{grid-template-columns:repeat(2,minmax(0,1fr))}.table-room-page[data-game=landlord] .table-room-seats{grid-template-columns:repeat(3,minmax(0,1fr))}.table-room-sheet-backdrop{align-items:center;padding:20px}.table-room-sheet{border-radius:24px;padding-bottom:24px}.table-room-seat-person{padding:14px 12px}.table-room-seat strong{font-size:14px}}
+-@media(max-width:360px){.table-room-main{padding:16px 12px 24px}.table-room-header{padding-inline:10px}.table-room-seats{gap:8px}.table-room-seat-person,.table-room-seat.is-empty>button{padding:9px;gap:7px}.table-room-seat-avatar{width:34px;height:34px}.table-room-seat strong{font-size:12px}.table-room-seat small{font-size:10px}.table-room-intro p{font-size:12px}.table-room-sheet{padding-inline:14px}.table-room-option-icon{width:36px}.table-room-invite-options>button:not(.table-room-link){gap:9px}}
+-@media(max-height:500px) and (orientation:landscape){.table-room-header{position:static}.table-room-sheet-backdrop{align-items:flex-start}.table-room-sheet{max-height:calc(100vh - 20px);border-radius:18px}.table-room-seats{grid-template-columns:repeat(4,minmax(0,1fr))}.table-room-page[data-game=gomoku] .table-room-seats{grid-template-columns:repeat(2,minmax(0,1fr))}.table-room-page[data-game=landlord] .table-room-seats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+-:root[data-color-mode="dark"] .table-room-page{background:#15261e;color:#e8eee4;--table-ink:#e8eee4;--table-muted:#acbaad;--table-line:#3d5141;--table-paper:#223a2c;--table-green:#218a5b}
+-:root[data-color-mode="dark"] .table-room-header{background:#15261e}:root[data-color-mode="dark"] .table-room-header-mark,:root[data-color-mode="dark"] .table-room-intro>span,:root[data-color-mode="dark"] .table-room-seat-avatar,:root[data-color-mode="dark"] .table-room-option-icon{background:#2b4835;color:#a9e4b8}:root[data-color-mode="dark"] .table-room-seat.is-empty{background:#203427;border-color:#557653}:root[data-color-mode="dark"] .table-room-seat.is-empty>button{color:#b3dfbd}:root[data-color-mode="dark"] .table-room-seat.is-empty>button:hover{background:#2c4433}:root[data-color-mode="dark"] .table-room-seat.is-empty .table-room-seat-avatar{background:#233c2b}:root[data-color-mode="dark"] .table-room-icon:hover{background:#2d4436}:root[data-color-mode="dark"] .table-room-link,:root[data-color-mode="dark"] .table-room-seat-edit{color:#a9dfb8}:root[data-color-mode="dark"] .table-room-sheet{background:#182c21}:root[data-color-mode="dark"] .table-room-option-icon.human{background:#48432c;color:#dfce9c}:root[data-color-mode="dark"] .table-room-alert{color:#efd5aa;background:#483820;border-color:#6c5230}:root[data-color-mode="dark"] .table-room-status{background:#29452f;color:#b5e3be}
+-@media(prefers-reduced-motion:reduce){.table-room-page *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+-
+-.table-room-page[data-game=ludo] .table-room-seat[data-seat="0"]{--table-team-color:#2563eb}
+-.table-room-page[data-game=ludo] .table-room-seat[data-seat="1"]{--table-team-color:#b67912}
+-.table-room-page[data-game=ludo] .table-room-seat[data-seat="2"]{--table-team-color:#178353}
+-.table-room-page[data-game=ludo] .table-room-seat[data-seat="3"]{--table-team-color:#d44762}
+-.table-room-page[data-game=ludo] .table-room-seats .table-room-seat-avatar{outline:2px solid var(--table-team-color);outline-offset:2px}
+-
+-/* Shared game-room finish. Game rules, boards and private information stay in their own surfaces. */
+ .table-room-page {
+-  --table-ink:var(--color-fg,#243b2e); --table-muted:var(--color-muted-fg,#627369);
+-  --table-line:var(--color-border,#dce5df); --table-paper:var(--color-surface,#fff);
+-  --table-green:var(--color-primary-strong,#178353);
+-  background:var(--color-bg,#fbf6ee); color:var(--table-ink);
+-}
+-.table-room-page .table-room-header { max-width:920px; background:var(--color-bg,#fbf6ee); border:0; padding-block-end:14px; }
+-.table-room-header h1 { font-size:22px; letter-spacing:-.03em; }
+-.table-room-page .table-room-icon { border:1px solid var(--table-line); border-radius:15px; background:var(--table-paper); }
+-.table-room-page .table-room-header-mark { border:0; border-radius:15px; background:var(--color-primary-lighter,#dcfce7); color:var(--color-primary-text,#178353); }
+-.table-room-main { max-width:860px; padding-block-start:12px; }
+-.table-room-intro { margin-bottom:20px; }
+-.table-room-quick { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; padding:18px; border:1px solid var(--table-line); border-radius:22px; background:var(--table-paper); box-shadow:0 8px 24px #173c2705; }
+-.table-room-quick > div { flex:1 1 180px; }
+-.table-room-quick strong { font-size:16px; font-weight:700; letter-spacing:-.02em; }
+-.table-room-quick p { color:var(--table-muted); font-size:12px; line-height:1.7; margin:5px 0 0; }
+-.table-room-quick .table-room-random { color:var(--color-primary-text,#178353); border-color:var(--table-line); background:var(--color-primary-lighter,#dcfce7); flex-shrink:0; }
+-.table-room-quick .table-room-random-result { flex-basis:100%; padding-block-start:10px; border-block-start:1px solid var(--table-line); }
+-.table-room-seat { border-radius:18px; box-shadow:none; }
+-.table-room-page .table-room-seat.is-empty { background:transparent; border-color:var(--table-line); }
+-.table-room-page .table-room-seat.is-empty > button { color:var(--color-primary-text,#178353); }
+-.table-room-page .table-room-seat-avatar { border-radius:14px; background:var(--color-primary-lighter,#dcfce7); color:var(--color-primary-text,#178353); }
+-.table-room-seat-person,.table-room-seat.is-empty > button { min-height:82px; }
+-.table-room-seat-edit { font-weight:600; }
+-.table-room-page .table-room-primary { border-radius:15px; box-shadow:0 4px 12px #133e2512; }
+-.table-room-page .table-room-primary:active:not(:disabled) { transform:scale(.96); box-shadow:none; }
+-.table-room-controls { padding:4px 0 8px; }
+-.table-room-controls > .table-room-primary { max-width:none; }
+-.table-room-page .table-room-sheet { background:var(--table-paper); }
+-.table-room-page button { transition:transform 120ms cubic-bezier(.2,0,0,1),background-color 160ms cubic-bezier(.2,0,0,1); }
+-.table-room-surface .table-game-status { border:1px solid var(--table-line); background:var(--table-paper); border-radius:17px; padding:12px 14px; }
+-.table-room-surface .gomoku-board-frame { padding:10px; border-radius:24px; box-shadow:0 12px 32px #122a2410; }
+-.table-room-surface .table-rules { border-block-start:1px solid var(--table-line); padding-block-start:4px; }
+-@media(min-width:640px) { .table-room-page[data-game=ludo] .table-room-seats.is-playing { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+-@media(max-width:420px) { .table-room-main { padding-inline:14px; }.table-room-quick { padding:15px; gap:10px; }.table-room-quick > div { flex-basis:100%; }.table-room-quick .table-room-random { width:100%; } }
+-
+-
+-@media(prefers-reduced-motion:reduce) {
+-  .table-room-page button,.ww-theme button,.wy-root button,.story-rooms button { transition:none; }
+-  .table-room-page button:active,.ww-theme button:active,.wy-root button:active,.story-rooms button:active { transform:none!important; }
+-}
+-
+-.table-room-page { font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+-.table-room-header>div>span { font-size:13px; line-height:1.6; letter-spacing:normal; }
+-.table-room-seat small { font-size:12px; line-height:1.6; }
+-.table-room-seat strong { font-size:14px; line-height:1.5; }
+-.table-room-seats.is-playing .table-room-seat strong { font-size:12px; }
+-.table-room-seats.is-playing .table-room-seat small { font-size:11px; }
+-.table-room-controls>p,.table-room-hint,.table-room-discuss p,.table-room-details,.table-room-details summary { font-size:13px; line-height:1.7; }
+-.table-room-page input { font-size:16px; line-height:1.5; }
+-.table-room-share>input { font-size:16px; }
+-.table-room-share>label,.table-room-share>small,.table-room-invite-options small { font-size:13px; line-height:1.7; }
+-.table-room-share>p,.table-room-confirm>p { font-size:15px; }
+-.table-room-sheet h2 { font-size:18px; }
+-.table-room-sheet>header { margin-bottom:18px; }
+-.table-room-alert,.table-room-status { font-size:14px; line-height:1.7; }
+-.table-room-invite-options strong { font-size:16px; }
+-.table-room-character-list>button>span:nth-child(2) { font-size:15px; line-height:1.6; }
+-.table-room-page ::selection { background:#dcfce7; color:#243b2e; }
+-.table-room-page input { caret-color:var(--table-green); }
+-@media(max-height:600px) {
+-  .table-room-sheet-backdrop { align-items:flex-start; padding-top:12px; }
+-  .table-room-sheet { max-height:calc(100vh - 24px); border-radius:18px; }
+-  .table-room-character-list { max-height:40vh; }
+-}
+-@media(prefers-reduced-motion:no-preference) {
+-  .table-room-seat[data-kind=ai] .table-room-seat-avatar { animation:table-companion-arrive 260ms cubic-bezier(.2,0,0,1); }
+-  @keyframes table-companion-arrive { from { opacity:.3; transform:scale(.75); } to { opacity:1; transform:scale(1); } }
+-}
+-
+-/* Dou Dizhu keeps room management and rules in the app skin, outside the play surface. */
+-.table-room-page[data-game=landlord] .table-room-main { padding-block-start:0; max-width:990px; }
+-.table-room-page[data-game=landlord] .table-room-header { max-width:990px; padding-block-end:10px; }
+-.ddz-header-suits { margin-inline-start:auto; font:22px/1 'Segoe UI Symbol',sans-serif; color:var(--table-ink); }
+-.ddz-header-suits i { font-style:normal; color:var(--color-danger-text,#bd3b38); }
+-.table-room-page[data-game=landlord] .table-room-intro { margin:18px 0 6px; }
+-.table-room-page[data-game=landlord] .table-room-intro p { font-size:19px; font-weight:750; color:var(--table-ink); }
+-.table-room-page[data-game=landlord] .table-room-quick { border:0; background:none; padding:0; margin:0 0 14px; gap:10px; }
+-.table-room-page[data-game=landlord] .table-room-quick p { font-size:14px; margin:0; }
+-.table-room-page[data-game=landlord] .table-room-random:not(:disabled) { color:#fff; background:var(--table-green); }
+-.table-room-page[data-game=landlord] .table-room-seats { grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; }
+-.table-room-page[data-game=landlord] .table-room-seat { min-width:0; }
+-.table-room-page[data-game=landlord] .table-room-seat strong,.table-room-page[data-game=landlord] .table-room-seat small { white-space:normal; overflow-wrap:anywhere; }
+-.table-room-page[data-game=landlord] .table-room-controls { margin:12px 0; padding:0; }
+-.table-room-page[data-game=landlord] .table-room-controls:empty { display:none; }
+-.table-room-page[data-game=landlord] .table-rules { margin-top:14px; }
+-.table-room-page[data-game=landlord] .ddz-roster { padding-bottom:6px; }
+-@media(max-width:720px) {
+-  .table-room-page[data-game=landlord] .table-room-seat-person,.table-room-page[data-game=landlord] .table-room-seat.is-empty>button { flex-direction:column; gap:6px; text-align:center; padding:10px 4px; }
+-  .table-room-page[data-game=landlord] .table-room-seat-person>span:last-child,.table-room-page[data-game=landlord] .table-room-seat.is-empty>button>span:last-child { width:100%; }
+-  .table-room-page[data-game=landlord] .table-room-seat small { font-size:12px; margin-top:2px; }
+-  .table-room-page[data-game=landlord] .table-room-seats { gap:6px; }
+-  .table-room-page[data-game=landlord] .table-room-main { padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right)); }
+-  .table-room-page[data-game=landlord] .table-room-header { padding-inline:12px; }
+-}
+-@media(max-height:700px) {
+-  .table-room-page[data-game=landlord] .table-room-header { position:static; padding-block:calc(4px + env(safe-area-inset-top)) 4px; }
+-  .table-room-page[data-game=landlord] .table-room-header>div { display:flex; align-items:center; flex-wrap:wrap; column-gap:10px; }
+-  .table-room-page[data-game=landlord] .table-room-header h1 { font-size:18px; }
+-  .table-room-page[data-game=landlord] .ddz-header-suits { display:none; }
++  --table-ink:var(--color-fg); --table-muted:var(--color-muted-fg);
++  --table-line:var(--color-border); --table-paper:var(--color-surface);
++  --table-green:var(--color-primary-strong); --room-accent:var(--color-primary-text);
++  --room-tint:var(--color-primary-lighter); --room-edge:clamp(12px,3.6vw,20px);
++  --room-width:840px;
++  position:fixed; inset:0; z-index:125; isolation:isolate; overflow-y:auto;
++  overscroll-behavior:contain; background:var(--color-bg); color:var(--table-ink);
++  padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
++  scroll-padding-block:64px 20px; accent-color:var(--room-accent);
++}
++.table-room-page[data-game="landlord"] { --room-width:990px; --room-edge:10px; }
++.table-room-page[data-phase="lobby"] { --room-width:680px; --room-edge:clamp(12px,3.8vw,20px); }
++.table-room-page[data-phase="lobby"]::before {
++  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
++  background:var(--skin-bg-image) center / cover; opacity:.13;
++}
++.table-room-page[aria-hidden="true"] { visibility:hidden; pointer-events:none; }
++.table-room-page:has(.table-room-sheet) { overflow:hidden; }
++.table-room-page button { touch-action:manipulation; cursor:pointer; }
++.table-room-page button:disabled { cursor:default; }
++.table-room-page :is(button,summary,input):focus-visible { outline:3px solid var(--color-ring,var(--room-accent)); outline-offset:2px; }
++.table-room-page button > svg, .table-room-page summary > svg { flex:none; }
++.table-room-page input {
++  width:100%; min-width:0; min-height:46px; padding:9px 12px;
++  border:1px solid var(--table-line); border-radius:13px; background:var(--table-paper);
++  color:var(--table-ink); font-size:16px; line-height:1.5; caret-color:var(--room-accent);
++}
++.table-room-page input::placeholder { color:var(--table-muted); font-size:13px; }
++.table-room-header, .table-room-main { max-width:var(--room-width); margin:auto; }
++.table-room-main { padding:6px var(--room-edge) 24px; }
++.table-room-surface { min-width:0; position:relative; }
++.table-room-header {
++  display:flex; align-items:center; gap:10px;
++  padding:calc(6px + env(safe-area-inset-top)) var(--room-edge) 6px;
++}
++.table-room-heading { display:flex; flex:1; align-items:center; flex-wrap:wrap; gap:0 10px; min-width:0; }
++.table-room-heading h1 { font-size:18px; font-weight:700; letter-spacing:-.015em; line-height:1.25; }
++.table-room-heading>span { font-size:12px; color:var(--table-muted); }
++.table-room-icon, .table-room-players, .table-room-how {
++  display:inline-flex; justify-content:center; align-items:center; flex:none; gap:6px;
++  height:44px; min-width:44px; border-radius:50%; font-weight:600; font-size:13px;
++  color:var(--room-accent); background:var(--table-paper); border:1px solid var(--table-line);
++}
++.table-room-players,.table-room-how { padding:0 14px; border-radius:24px; }
++.table-room-header.is-lobby {
++  --room-shade:23 29 21;
++  position:relative; isolation:isolate; align-items:flex-start; justify-content:space-between;
++  overflow:hidden; color:white; background:rgb(var(--room-shade));
++  padding:calc(env(safe-area-inset-top) + 12px) var(--room-edge) 0;
++  border-radius:0 0 24px 24px; flex-wrap:wrap;
++}
++.table-room-page[data-game="landlord"] .is-lobby { --room-shade:48 16 23; }
++.table-room-page[data-game="ludo"] .is-lobby { --room-shade:12 29 48; }
++.table-room-header.is-lobby .play-cover { z-index:-2; }
++.table-room-header.is-lobby::before {
++  content:""; position:absolute; inset:0; z-index:-1;
++  background:linear-gradient(0deg,rgb(var(--room-shade) / .87),rgb(var(--room-shade) / .33) 36%,transparent 72%),
++    linear-gradient(90deg,rgb(var(--room-shade) / .61),transparent 88%);
++}
++.table-room-header.is-lobby button {
++  color:white; background:#17171575; border:1px solid #fffa; text-shadow:0 1px 3px #0008;
++  -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
++}
++.is-lobby .table-room-heading {
++  order:3; flex:1 0 100%; align-items:center; align-content:flex-end; gap:5px 12px;
++  min-height:clamp(84px,28vw,142px); padding:0 4px 18px; text-shadow:0 1px 6px #0008;
++}
++.is-lobby .table-room-heading h1 {
++  font-family:var(--skin-display-font,inherit); font-size:clamp(27px,7.8vw,38px); letter-spacing:.03em;
++}
++.is-lobby .table-room-heading>span { color:inherit; font-size:13px; border-inline-start:1px solid #fffa; padding-inline-start:12px; }
++.is-lobby .table-room-heading p { flex-basis:100%; font-size:13px; line-height:1.5; }
++.table-room-lobby,.table-room-invited,.table-room-recent {
++  margin:10px 0 14px; padding:clamp(14px,4vw,22px); border:1px solid var(--table-line);
++  border-radius:22px; background:var(--table-paper); box-shadow:0 5px 18px #24291508;
++}
++.table-room-intro,.table-room-recent h2 { display:flex; align-items:center; gap:8px; }
++.table-room-intro { justify-content:space-between; }
++.table-room-intro h2,.table-room-invited h2 { font-weight:700; font-size:18px; }
++.table-room-intro>span { display:flex; align-items:center; gap:6px; color:var(--room-accent); font-size:13px; font-variant-numeric:tabular-nums; }
++.table-room-hint,.table-room-invited p,.table-room-discuss p {
++  display:flex; align-items:baseline; gap:5px; margin:5px 0 0; color:var(--table-muted); font-size:13px; line-height:1.6;
++}
++.table-room-hint svg { flex:none; align-self:flex-start; margin-top:3px; }
++.table-room-seats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:18px 0; }
++.table-room-seats[data-count="3"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
++.table-room-seats[data-count="4"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
++.table-room-seat { min-width:0; display:flex; flex-direction:column; align-items:stretch; text-align:center; }
++.table-room-seat-person,.table-room-seat.is-empty>button {
++  display:flex; flex-direction:column; align-items:center; width:100%; gap:9px; min-height:92px; padding:3px 0;
++}
++.table-room-seat-avatar {
++  width:clamp(46px,13vw,58px); height:clamp(46px,13vw,58px); flex:none; border-radius:50%;
++  color:var(--room-accent); background:var(--room-tint); display:grid; place-items:center;
++  border:1px solid var(--table-line); overflow:hidden;
++}
++.table-room-seat-avatar img { width:100%; height:100%; object-fit:cover; }
++.table-room-portrait { position:relative; }
++.table-room-crown {
++  display:grid; place-items:center; position:absolute; bottom:-2px; inset-inline-end:-2px;
++  background:#ffe1a0; color:#845011; width:21px; height:21px; border:2px solid var(--table-paper); border-radius:50%;
++}
++.table-room-seat.is-empty .table-room-seat-avatar { background:transparent; border:1.5px dashed currentColor; }
++.table-room-seat.is-empty>button { color:var(--room-accent); justify-content:flex-start; height:100%; }
++.table-room-seat.is-empty>button:disabled { color:var(--table-muted); }
++.table-room-name { min-width:0; width:100%; }
++.table-room-seat strong { display:block; max-width:100%; font-size:14px; font-weight:650; line-height:1.42; overflow-wrap:anywhere; }
++.table-room-name strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
++.table-room-name small { display:block; font-size:12px; line-height:1.5; color:var(--table-muted); overflow-wrap:anywhere; margin-top:3px; }
++.table-room-name small span { display:block; }
++.table-room-name small svg { display:inline; margin-inline-start:3px; vertical-align:-2px; color:var(--room-accent); }
++.table-room-seat-edit { color:var(--room-accent); min-height:44px; font-weight:600; font-size:13px; margin-bottom:-6px; }
++.table-room-seat-edit::after { content:' ›'; }
++.table-room-seats.is-playing { display:flex; flex-direction:column; margin:0; }
++.is-playing .table-room-seat-person { flex-direction:row; text-align:start; gap:12px; min-height:64px; }
++.is-playing .table-room-name { width:auto; }
++.is-playing .table-room-name strong { white-space:normal; }
++.table-room-page[data-game="ludo"] .table-room-seat { --flight-color:#3366dc; }
++.table-room-page[data-game="ludo"] .table-room-seat[data-seat="1"] { --flight-color:#ce8311; }
++.table-room-page[data-game="ludo"] .table-room-seat[data-seat="2"] { --flight-color:#148458; }
++.table-room-page[data-game="ludo"] .table-room-seat[data-seat="3"] { --flight-color:#e14c56; }
++.table-room-page[data-game="ludo"] .table-room-seat .table-room-seat-avatar { box-shadow:0 0 0 2px var(--table-paper),0 0 0 3.5px var(--flight-color); }
++.table-room-quick,.table-room-share-actions,.table-room-confirm>div { display:flex; align-items:stretch; gap:9px; }
++.table-room-primary,.table-room-secondary,.table-room-link {
++  display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:46px; padding:10px 12px;
++  line-height:1.45; font-size:14px; font-weight:650; border-radius:14px; color:var(--room-accent);
++}
++.table-room-primary { background:var(--table-green); color:white; }
++.table-room-secondary { border:1px solid var(--table-line); background:var(--room-tint); }
++.table-room-link { font-size:13px; padding-inline:4px; }
++.table-room-quick>* , .table-room-share-actions>button,.table-room-confirm>div>button { flex:1; }
++.table-room-controls,.table-room-discuss { display:flex; flex-direction:column; align-items:center; gap:8px; margin-bottom:10px; }
++.table-room-discuss { padding:12px; }
++.table-room-discuss p { text-align:center; margin:0; }
++.table-room-lobby .table-room-controls { margin:0; }
++.table-room-controls:empty { display:none; }
++.table-room-controls .table-room-primary,.table-room-invited .table-room-primary { width:100%; }
++.table-room-controls>p,.table-room-random-result { font-size:13px; line-height:1.55; color:var(--table-muted); text-align:center; }
++.table-room-random-result { margin:10px 0; }
++.table-room-primary:disabled,.table-room-secondary:disabled,.table-room-link:disabled,.table-room-seat-edit:disabled { opacity:.55; }
++.table-room-invited p,.table-room-share p,.table-room-confirm p { margin:8px 0 16px; }
++.table-room-recent { padding-block:12px 5px; }
++.table-room-recent h2 { font-size:15px; min-height:32px; font-weight:650; }
++.table-room-recent>button,.table-room-ticket {
++  width:100%; display:flex; text-align:start; gap:12px; align-items:center; padding:11px 0; font-size:14px;
++}
++.table-room-recent>button+button { border-top:1px solid var(--table-line); }
++.table-room-recent>button>span:nth-child(2) { flex:1; }
++.table-room-recent small,.table-room-ticket small,.table-room-renew small { display:block; color:var(--table-muted); font-size:12px; margin-top:3px; }
++.table-room-thumb { position:relative; display:block; width:46px; height:46px; flex:none; border-radius:12px; overflow:hidden; }
++.table-room-details { font-size:13px; line-height:1.65; padding-inline:6px; }
++.table-room-details+.table-room-details,.table-room-footer { border-top:1px solid var(--table-line); }
++.table-room-details summary {
++  display:flex; gap:9px; align-items:center; cursor:pointer; min-height:50px; color:var(--table-ink); font-size:14px; font-weight:550; list-style:none;
++}
++.table-room-details summary::-webkit-details-marker { display:none; }
++.table-room-details summary svg { color:var(--room-accent); }
++.table-room-details summary svg:last-child { margin-inline-start:auto; }
++.table-room-details[open] summary svg:last-child { transform:rotate(180deg); }
++.table-room-details form { display:flex; gap:8px; padding-bottom:12px; }
++.table-room-details form button { flex:none; }
++.table-room-details p { margin-bottom:10px; color:var(--table-muted); }
++.table-room-alert,.table-room-status {
++  padding:10px 12px; border-radius:14px; margin-bottom:10px; display:flex; align-items:center;
++  gap:8px; background:var(--table-paper); color:var(--room-accent); font-size:14px; line-height:1.6; overflow-wrap:anywhere;
++}
++.table-room-alert { background:var(--room-tint); color:var(--table-ink); border-inline-start:3px solid #ce8311; }
++.table-room-alert>span { flex:1; }
++.table-room-alert>button { display:grid; place-items:center; color:var(--room-accent); min-width:44px; min-height:44px; }
++.table-room-footer { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; padding:5px 0; }
++.table-room-footer button { color:var(--table-muted); min-height:44px; font-size:13px; padding:0 14px; }
++.table-room-sheet-backdrop {
++  position:fixed; inset:0; z-index:125; background:#15122170; display:flex; justify-content:center; align-items:flex-end;
++  padding:calc(10px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));
++  overscroll-behavior:contain; -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);
++}
++.table-room-sheet {
++  width:100%; max-width:490px; max-height:100%; overflow-y:auto; overscroll-behavior:contain;
++  padding:0 18px calc(18px + env(safe-area-inset-bottom)); border-radius:24px 24px 0 0;
++  background:var(--table-paper); color:var(--table-ink); font-size:14px; line-height:1.65; scroll-padding-top:70px;
++}
++.table-room-sheet>header {
++  display:flex; align-items:center; gap:8px; position:sticky; top:0; z-index:2;
++  background:var(--table-paper); min-height:66px; padding:9px 0;
++}
++.table-room-sheet h2 { flex:1; font-size:18px; font-weight:700; line-height:1.4; }
++.table-room-sheet .table-room-icon { border:0; background:var(--room-tint); }
++.table-room-invite-options,.table-room-character-list { display:flex; flex-direction:column; gap:9px; }
++.table-room-invite-options>button:not(.table-room-link),.table-room-character-list>button {
++  display:flex; align-items:center; text-align:start; gap:12px; padding:14px; border:1px solid var(--table-line); border-radius:16px;
++}
++.table-room-invite-options strong { display:block; font-weight:650; font-size:16px; }
++.table-room-invite-options small { display:block; color:var(--table-muted); font-size:13px; margin-top:2px; }
++.table-room-invite-options>button>span:nth-child(2),.table-room-character-list>button>span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
++.table-room-option-icon,.table-room-search {
++  display:flex; align-items:center; justify-content:center; position:relative; background:var(--room-tint);
++  color:var(--room-accent); border-radius:14px;
++}
++.table-room-option-icon { flex:none; width:42px; height:42px; }
++.table-room-search svg { position:absolute; inset-inline-start:13px; pointer-events:none; }
++.table-room-search input { padding-inline-start:38px; background:transparent; }
++.table-room-character-picker .table-room-hint { margin:10px 0; font-size:12px; }
++.table-room-character-list { gap:2px; max-height:45vh; overflow-y:auto; overscroll-behavior:contain; padding:3px; }
++.table-room-character-list>button { border:0; padding:9px 7px; font-size:15px; font-weight:550; }
++.table-room-character-list>button:disabled { color:var(--table-muted); opacity:.68; }
++.table-room-character-list .table-room-seat-avatar { width:40px; height:40px; }
++.table-room-character-list>button>svg { color:var(--room-accent); }
++.table-room-ticket { background:var(--room-tint); padding:12px; border-radius:16px; }
++.table-room-share-actions { margin-top:10px; }
++.table-room-share [role="status"] { text-align:center; color:var(--room-accent); margin-bottom:0; }
++.table-room-renew { display:flex; align-items:center; gap:14px; margin-top:10px; }
++.table-room-renew small { flex:1; }
++.table-room-confirm>strong { display:block; overflow-wrap:anywhere; }
++.table-room-confirm>div>button:last-child { background:#a63f38; }
++.table-room-guide p,.table-room-guide li { margin-bottom:10px; }
++.table-room-guide h3 { font-weight:700; margin:15px 0 8px; }
++.table-room-guide ol { padding-inline-start:22px; list-style:decimal; }
++.table-room-guide li::marker { color:var(--room-accent); font-weight:700; }
++@media (min-width:640px) {
++  .table-room-sheet-backdrop { align-items:center; padding-bottom:14px; }
++  .table-room-sheet { border-radius:24px; }
++  .table-room-header.is-lobby { margin-top:14px; border-radius:24px; }
++}
++@media (max-width:359px) {
++  .table-room-quick>button, .table-room-share-actions>button,.table-room-confirm>div>button { padding:9px 6px; font-size:13px; gap:5px; }
++  .table-room-header { gap:6px; }
++  .table-room-heading h1 { font-size:16px; }
++  .table-room-seat strong { font-size:13px; }
++  .table-room-page:lang(en) .is-lobby .table-room-heading { gap:3px 8px; }
++  .table-room-page:lang(en) .is-lobby .table-room-heading h1 { font-size:22px; letter-spacing:0; }
++  .table-room-page:lang(en) .is-lobby .table-room-heading>span { font-size:12px; padding-inline-start:8px; }
++  .table-room-seats { gap:5px; }
++  .table-room-name small { font-size:11px; }
++  .table-room-sheet { padding-inline:14px; }
++  .table-room-seat-avatar { width:43px; height:43px; }
++}
++@media (max-height:640px) {
++  .table-room-header { padding-block:calc(3px + env(safe-area-inset-top)) 3px; }
++  .table-room-sheet-backdrop { align-items:center; padding-bottom:10px; }
++  .table-room-sheet { border-radius:20px; }
++  .is-lobby .table-room-heading { min-height:74px; padding-bottom:13px; }
++}
++@media (hover:hover) {
++  .table-room-character-list>button:not(:disabled):hover,.table-room-invite-options>button:hover,.table-room-seat.is-empty>button:hover .table-room-seat-avatar { background:var(--room-tint); }
++}
++@media (prefers-reduced-motion:no-preference) {
++  .table-room-spin { animation:room-spinner 1s linear infinite; }
++  @keyframes room-spinner { to { transform:rotate(360deg); } }
++  .table-room-sheet { animation:room-slide .18s ease-out; }
++  @keyframes room-slide { from { opacity:.4; transform:translateY(14px); } }
++  .table-room-seat[data-kind="ai"] .table-room-portrait { animation:room-arrive .22s ease-out; }
++  @keyframes room-arrive { from { transform:scale(.7); } }
++  .table-room-primary,.table-room-secondary,.table-room-icon { transition:transform .15s; }
++  .table-room-primary:active:not(:disabled),.table-room-secondary:active:not(:disabled),.table-room-icon:active { transform:scale(.97); }
++}
++@media (forced-colors:active) {
++  .table-room-header.is-lobby :is(button,h1,p,span) { color:CanvasText; background:Canvas; text-shadow:none; }
++  .table-room-page button { border:1px solid ButtonText; }
+ }
+diff --git a/src/components/TableGameRoomPage.tsx b/src/components/TableGameRoomPage.tsx
+index 7571d062..47abff8a 100644
+--- a/src/components/TableGameRoomPage.tsx
++++ b/src/components/TableGameRoomPage.tsx
+@@ -1,6 +1,6 @@
+-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
++import { useCallback, useEffect, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
+-import { ArrowLeft, Check, ChevronRight, Copy, Link, Loader2, Plus, RefreshCw, Share2, Shuffle, Sparkles, UsersRound, X } from 'lucide-react';
++import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, Copy, History, Info, Link, Loader2, LockKeyhole, MessageCircle, Play, Plus, RefreshCw, Search, Share2, Shuffle, Sparkles, UserPlus, UsersRound, X } from 'lucide-react';
+ import { getChatCharacters, getStoredUser, type ChatCharacterMeta } from '../services/api';
+ import { createTableRoom, getTableRoom, joinTableRoom, listTableRooms, sendTableRoomAction, TableRoomRequestError } from '../services/tableGameRooms';
+ import type { TableGameKind, TableRoomAction, TableRoomCommand, TableRoomSummary, TableRoomView } from '../lib/tableGameRoomTypes';
+@@ -14,8 +14,8 @@ import { getLang } from '../i18n';
+ import { tableGameRoomCopy } from '../i18n/tableGameRoom';
+ import { tableGameDraft } from '../lib/tableGameDraft';
+ import { GomokuTable } from './GomokuDialog';
+-import { LandlordWelcome } from './tableGames/LandlordCards';
+-import { landlordTableCopy } from '../i18n/landlord';
++import { PlayCover } from './PlayCover';
++import { RoomSheet, TableGuide, TablePortrait, TableSeats } from './TableGameLobby';
+ import { LandlordTable } from './LandlordDialog';
+ import { LudoTable } from './LudoDialog';
+ import './TableGameRoomPage.css';
+@@ -26,7 +26,7 @@ interface Props {
+   onRoomReady?: (room: TableRoomView) => void; suspended?: boolean;
+   onDiscuss?: (draft: string) => void; discussDisabled?: boolean;
+ }
+-type Sheet = { kind: 'seat' | 'characters' | 'invite'; seat: number } | { kind: 'leave' | 'end' } | { kind: 'remove'; seat: number };
++type Sheet = { kind: 'seat' | 'characters'; seat: number } | { kind: 'invite'; seat: number; direct: boolean } | { kind: 'guide' | 'players' } | { kind: 'leave' | 'end' } | { kind: 'remove'; seat: number };
+ const capacity = { gomoku: 2, landlord: 3, ludo: 4 };
+ const owner = () => getStoredUser()?.userId || '';
+ const roomLanguage = () => getLang() === 'en' ? 'en' as const : getLang() === 'zh-TW' ? 'zh-TW' as const : 'zh' as const;
+@@ -34,17 +34,6 @@ const codeOf = (error: unknown) => error instanceof TableRoomRequestError ? erro
+ // A lost response must be retried with the original command id, never a new move.
+ const unknownOutcome = (code: string) => !code.startsWith('TABLE_') || ['TABLE_REQUEST_FAILED', 'TABLE_SAVE_FAILED', 'TABLE_STORAGE_UNAVAILABLE'].includes(code);
+ 
+-function RoomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+-  const panel = useRef<HTMLDivElement>(null), c = tableGameRoomCopy();
+-  useDialogFocus(true, panel, onClose); useModalBack(true, onClose);
+-  return <div className="table-room-sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+-    <div className="table-room-sheet" ref={panel} role="dialog" aria-modal="true" aria-labelledby="table-room-sheet-title">
+-      <header><h2 id="table-room-sheet-title">{title}</h2><button className="table-room-icon" onClick={onClose} aria-label={c.close}><X size={20} /></button></header>
+-      {children}
+-    </div>
+-  </div>;
+-}
+-
+ /** A persistent table opens before choosing company. The server owns every move and hidden card. */
+ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteSeat, seedCharacterIds, onBack, onNeedLogin, onRoomReady, suspended = false, onDiscuss, discussDisabled = false }: Props) {
+   const c = tableGameRoomCopy(), panel = useRef<HTMLDivElement>(null);
+@@ -56,11 +45,14 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+   const [randomResult, setRandomResult] = useState('');
+   const [error, setError] = useState(''), [disconnected, setDisconnected] = useState(false), [notice, setNotice] = useState('');
+   const [sheet, setSheet] = useState<Sheet | null>(null), [search, setSearch] = useState('');
++  const invitationRequest = useRef(0);
+   const seatReturn = useRef<{ seat: number; element: HTMLElement | null } | null>(null);
+   const closeSheet = () => {
+     setSheet(null);
++    invitationRequest.current++;
++    const target = seatReturn.current;
++    seatReturn.current = null;
+     requestAnimationFrame(() => {
+-      const target = seatReturn.current;
+       const element = target?.element?.isConnected ? target.element : target ? panel.current?.querySelector<HTMLElement>(`[data-seat="${target.seat}"] button`) : null;
+       if (element?.getClientRects().length) element.focus({ preventScroll: true });
+     });
+@@ -240,10 +232,14 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+     finally { fillingRef.current = false; if (valid(identity)) setFilling(false); }
+   };
+   const openSeat = (seat: number) => { seatReturn.current = { seat, element: document.activeElement instanceof HTMLElement ? document.activeElement : null }; setSearch(''); setSheet({ kind: 'seat', seat }); };
+-  const openInvitation = async (seat: number) => {
++  const openInvitation = async (seat: number, direct = false) => {
+     if (!account) { onNeedLogin(); return; }
+-    setConnecting(true); setError('');
+-    try { await ensureRoom(); if (valid(account)) setSheet({ kind: 'invite', seat }); }
++    const request = ++invitationRequest.current;
++    setConnecting(true); setError(''); setNotice('');
++    try {
++      await ensureRoom();
++      if (valid(account) && request === invitationRequest.current) setSheet({kind:'invite', seat, direct});
++    }
+     catch (e) { if (valid(account)) setError(explain(codeOf(e))); }
+     finally { if (valid(account)) setConnecting(false); }
+   };
+@@ -264,63 +260,210 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+   const openSeats = table.seats.some(s => s.kind === 'empty'), allReady = table.seats.every(s => s.kind !== 'empty' && s.ready && (s.kind !== 'human' || s.online));
+   const disabled = filling || busy || pending || connecting || disconnected, self = table.seats[table.selfSeat];
+   let invitation = '';
+-  if (room?.inviteUrl) { const url = new URL(room.inviteUrl, location.origin); if (sheet && 'seat' in sheet) url.searchParams.set('seat', String(sheet.seat)); invitation = url.href; }
++  if (room?.inviteUrl) { const url = new URL(room.inviteUrl, location.origin); if (sheet?.kind === 'invite' && !sheet.direct) url.searchParams.set('seat', String(sheet.seat)); invitation = url.href; }
++  useEffect(() => {
++    if (panel.current) panel.current.scrollTop = 0;
++    if (!lobby) {
++      setSheet(null);
++      setRandomResult('');
++      seatReturn.current = null;
++    }
++  }, [lobby]);
++  useEffect(() => { if (openSeats) setRandomResult(''); }, [openSeats]);
+   const selectedIds = new Set(table.seats.filter(s => s.kind === 'ai').map(s => s.characterId));
+   const title = c[table.game], Surface = table.game === 'gomoku' ? GomokuTable : table.game === 'landlord' ? LandlordTable : LudoTable;
+-  const sheetTitle = sheet?.kind === 'leave' ? c.leaveTitle : sheet?.kind === 'end' ? c.endTitle : sheet?.kind === 'remove' ? c.removeTitle : sheet?.kind === 'invite' ? c.inviteTitle : sheet?.kind === 'characters' ? c.chooseAI : c.choose;
+-  const cards = table.game === 'landlord', cardTable = cards && !lobby;
+-  const cardCopy = landlordTableCopy();
+-  const seatList = (
+-      <section className={'table-room-seats' + (!lobby ? ' is-playing' : '')} aria-label={c.seat}>
+-        {table.seats.map(seat => <div className={'table-room-seat ' + (seat.kind === 'empty' ? 'is-empty' : '')} data-seat={seat.seat} data-kind={seat.kind} key={seat.seat}>
+-          {seat.kind === 'empty' ? <button disabled={!hosting || disabled || !!invite && !room} onClick={() => openSeat(seat.seat)} aria-label={`${c.seat} ${seat.seat + 1}: ${c.add}`}><span className="table-room-seat-avatar"><Plus size={22} /></span><span><strong>{c.empty}</strong><small>{hosting ? c.add : c.hostOnly}</small></span></button> : <>
+-            <div className="table-room-seat-person"><span className="table-room-seat-avatar">{seat.avatar ? <img src={seat.avatar} alt="" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.display = 'none'; }} /> : seat.kind === 'ai' ? <Sparkles size={21} /> : <UsersRound size={21} />}</span><span><strong title={seat.seat === table.selfSeat ? c.you : seat.name}>{seat.seat === table.selfSeat ? c.you : seat.name}</strong><small>{seat.kind === 'ai' ? c.ai : seat.seat === table.hostSeat ? c.host : c.human}<i aria-hidden="true"> · </i>{!seat.online && seat.kind === 'human' ? c.offline : seat.ready ? c.ready : c.notReady}</small></span></div>
+-            {hosting && lobby && seat.seat !== table.hostSeat && <button className="table-room-seat-edit" disabled={disabled} onClick={() => seat.kind === 'ai' ? openSeat(seat.seat) : setSheet({ kind: 'remove', seat: seat.seat })}>{seat.kind === 'ai' ? c.replace : c.remove}</button>}
+-          </>}
+-        </div>)}
+-      </section>
+-  );
+-  return createPortal(<div className="table-room-page" data-game={table.game} data-testid="table-game-room" ref={panel} role="dialog" aria-modal={!suspended} aria-labelledby="table-room-title" aria-hidden={suspended || undefined}>
+-    <header className="table-room-header"><button className="table-room-icon" onClick={onBack} aria-label={c.back}><ArrowLeft size={22} /></button><div><h1 id="table-room-title">{title}</h1><span>{cards ? cardCopy.free : c.free} <i aria-hidden="true">·</i> {c[table.phase]}</span></div>{cards ? <span className="ddz-header-suits" aria-hidden="true">♠ <i>♥</i> ♣ <i>♦</i></span> : <span className="table-room-header-mark" aria-hidden="true"><Sparkles size={22} /></span>}</header>
++  const sheetTitle = sheet?.kind === 'leave' ? c.leaveTitle : sheet?.kind === 'end' ? c.endTitle
++    : sheet?.kind === 'remove' ? c.removeTitle : sheet?.kind === 'invite' ? c.inviteTitle
++    : sheet?.kind === 'characters' ? c.chooseAI : sheet?.kind === 'guide' ? title + ' · ' + c.guide
++    : sheet?.kind === 'players' ? c.companyTitle : c.choose;
++  const invited = !!invite && !room;
++  const firstEmpty = table.seats.find(s => s.kind === 'empty');
++  const roster = <TableSeats table={table} disabled={disabled} onChoose={openSeat} onRemove={seat => setSheet({ kind: 'remove', seat })}/>;
++  const selectedSeat = sheet && 'seat' in sheet ? table.seats[sheet.seat] : undefined;
++  const generalInvite = sheet?.kind === 'invite' && sheet.direct;
++  const seatTaken = generalInvite ? !openSeats : selectedSeat?.kind === 'human' && sheet?.kind !== 'remove';
++  const matches = sheet?.kind === 'characters'
++    ? characters.filter(char => displayNameForCharacter(char).toLowerCase().includes(search.trim().toLowerCase())) : [];
++  const locale = getLang();
++  const retryError = error && <div className="table-room-alert" role="alert">
++    <span>{error}</span>
++    {pending ? <button disabled={busy} onClick={() => { if (pendingRef.current) void act(pendingRef.current.command.action, true); }}>{c.retryAction}</button>
++      : initialRoomId && !room ? <button disabled={connecting} onClick={() => void loadRoom(initialRoomId)}>{c.retry}</button>
++      : <button onClick={() => setError('')} aria-label={c.close}><X size={18}/></button>}
++  </div>;
++  const isResult = table.phase === 'finished' || table.phase === 'ended';
++  return createPortal(<div className="table-room-page" data-game={table.game} data-phase={table.phase} data-testid="table-game-room"
++    ref={panel} role="dialog" aria-modal={!suspended} aria-label={title} aria-hidden={suspended || undefined}>
++    <header className={'table-room-header' + (lobby ? ' is-lobby' : '')}>
++      <button className="table-room-icon" onClick={onBack} aria-label={c.back}><ArrowLeft size={21}/></button>
++      {lobby && <PlayCover game={table.game}/>}
++      <div className="table-room-heading">
++        <h1 id="table-room-title">{title}</h1>
++        <span>{lobby ? <>{table.seats.length} {c.seatCount} · {c.free}</> : c[table.phase]}</span>
++        {lobby && <p>{table.game === 'gomoku' ? c.quickGomoku : table.game === 'ludo' ? c.quickLudo : c.quickLandlord}</p>}
++      </div>
++      {lobby ? <button className="table-room-how" onClick={() => setSheet({ kind: 'guide' })}><BookOpen size={16}/>{c.guide}</button>
++        : <button className="table-room-players" onClick={() => setSheet({ kind: 'players' })} aria-label={c.companyTitle}><UsersRound size={18}/>{table.seats.length}</button>}
++    </header>
+     <main className="table-room-main">
+-      {lobby && cards && <LandlordWelcome/>}
+-      {lobby && <div className="table-room-intro"><p>{cards ? c.companyTitle : c.subtitle}</p><span>{table.seats.filter(s => s.kind !== 'empty').length} / {table.seats.length}</span></div>}
+-      {connecting && <p className="table-room-status" role="status"><Loader2 className="table-room-spin" size={16} />{c.loadRoom}</p>}
++      {connecting && !sheet && <p className="table-room-status" role="status"><Loader2 className="table-room-spin" size={16}/>{c.loadRoom}</p>}
+       {disconnected && <p className="table-room-alert" role="status">{c.reconnect}</p>}
+-      {error && <div className="table-room-alert" role="alert"><span>{error}</span>{pending ? <button disabled={busy} onClick={() => { if (pendingRef.current) void act(pendingRef.current.command.action, true); }}>{c.retryAction}</button> : initialRoomId && !room ? <button disabled={connecting} onClick={() => void loadRoom(initialRoomId)}>{c.retry}</button> : <button onClick={() => setError('')} aria-label={c.close}><X size={18} /></button>}</div>}
+-      {notice && <p className="table-room-status" role="status"><Check size={16} />{notice}</p>}
+-      {invite && !room && <section className="table-room-invited"><h2>{c.invitation}</h2><p>{c.invitationHint}</p><button className="table-room-primary" onClick={() => void join()} disabled={busy}>{account ? c.join : c.login}</button></section>}
+-      {lobby && hosting && openSeats && !(invite && !room) && <div className="table-room-quick">
+-        <div>{!cards && <strong>{c.companyTitle}</strong>}<p>{c.randomHint}</p></div>
+-        <button className="table-room-secondary table-room-random" data-testid="table-random-ai" disabled={disabled || !openSeats} onClick={() => void fillRandom()}>{filling ? <Loader2 size={18} className="table-room-spin" /> : <Shuffle size={18} />}{filling ? c.randomBusy : c.randomAI}</button>
+-        {randomResult && <p className="table-room-random-result" role="status">{randomResult}</p>}
+-      </div>}
+-      {lobby && !openSeats && randomResult && <p className="table-room-status" role="status" tabIndex={-1} data-testid="table-random-result"><Check size={16} />{randomResult}</p>}
+-      {!cardTable && seatList}
+-      <section className="table-room-controls">
+-        {lobby ? <><p>{openSeats ? c.waitingSeats : !allReady ? c.waitingReady : hosting ? c.ready : c.waitHost}</p>{!hosting && <button className="table-room-primary" disabled={disabled} onClick={() => void act({ type: 'ready', ready: !self?.ready })}>{self?.ready ? c.cancelReady : c.getReady}</button>}{hosting && <button className="table-room-primary" disabled={disabled || !allReady || !!invite && !room} onClick={() => void act({ type: 'start' })}>{busy ? <Loader2 className="table-room-spin" size={18} /> : <Sparkles size={18} />}{c.start}</button>}</> : table.phase === 'finished' || table.phase === 'ended' ? hosting ? <button className="table-room-primary" disabled={disabled} onClick={() => void act({ type: 'rematch' })}><RefreshCw size={18} />{c.rematch}</button> : <p>{c.waitRematch}</p> : null}
+-        {!account && <button className="table-room-link" onClick={onNeedLogin}>{c.login}</button>}
+-      </section>
+-      <section className="table-room-surface" aria-label={title}><Surface key={table.id} room={table} busy={disabled || !room} onAction={action => { void act(action); }} /></section>
+-      {cardTable && <details className="table-room-details ddz-roster"><summary>{cardCopy.players}</summary>{seatList}</details>}
+-      {onDiscuss && room?.gameState && <section className="table-room-discuss"><button className="table-room-secondary" disabled={disabled || discussDisabled} onClick={() => onDiscuss(tableGameDraft(room))}>{c.discuss}</button><p>{discussDisabled ? c.discussBusy : c.discussHint}</p></section>}
++      {!sheet && retryError}
++      {invited ? <section className="table-room-invited">
++        <h2>{c.invitation}</h2><p>{c.invitationHint}</p>
++        <button className="table-room-primary" onClick={() => void join()} disabled={busy}>{account ? c.join : c.login}</button>
++      </section> : lobby ? <section className="table-room-lobby">
++        <div className="table-room-intro">
++          <h2>{c.companyTitle}</h2>
++          <span><UsersRound size={15}/>{table.seats.filter(s => s.kind !== 'empty').length} / {table.seats.length}</span>
++        </div>
++        {hosting && firstEmpty && <p className="table-room-hint">{c.subtitle}</p>}
++        {roster}
++        {hosting && firstEmpty && <div className="table-room-quick">
++          <button className="table-room-secondary" disabled={disabled} onClick={() => void openInvitation(firstEmpty.seat, true)}>
++            <UserPlus size={18}/>{c.chooseHuman}
++          </button>
++          <button className="table-room-primary table-room-random" data-testid="table-random-ai" title={c.randomHint}
++            disabled={disabled} onClick={() => void fillRandom()}>
++            {filling ? <Loader2 size={18} className="table-room-spin"/> : <Shuffle size={18}/>}
++            {filling ? c.randomBusy : c.randomAI}
++          </button>
++        </div>}
++        {randomResult && <p className="table-room-random-result" role="status" tabIndex={-1} data-testid="table-random-result">{randomResult}</p>}
++        <div className="table-room-controls">
++          {hosting && !openSeats && (allReady
++            ? <button className="table-room-primary" disabled={disabled} onClick={() => void act({type:'start'})}>
++              {busy ? <Loader2 className="table-room-spin" size={18}/> : <Play fill="currentColor" size={16}/>}{c.start}</button>
++            : <p role="status">{c.waitingReady}</p>)}
++          {!hosting && <>
++            <p>{openSeats ? c.lobby : self?.ready ? c.waitHost : c.waitingReady}</p>
++            <button className="table-room-primary" disabled={disabled} onClick={() => void act({type:'ready',ready:!self?.ready})}>
++              {self?.ready ? c.cancelReady : c.getReady}
++            </button>
++          </>}
++          {!account && <button className="table-room-link" onClick={onNeedLogin}>{c.login}</button>}
++        </div>
++      </section> : <>
++        {isResult && <div className="table-room-controls">{hosting ?
++          <button className="table-room-primary" disabled={disabled} onClick={() => void act({type:'rematch'})}><RefreshCw size={17}/>{c.rematch}</button>
++          : <p>{c.waitRematch}</p>}</div>}
++        <section className="table-room-surface" aria-label={title}>
++          <Surface key={table.id} room={table} busy={disabled || !room} onAction={action => { void act(action); }}/>
++        </section>
++        {onDiscuss && room?.gameState && <section className="table-room-discuss">
++          <button className="table-room-secondary" disabled={disabled || discussDisabled} onClick={() => onDiscuss(tableGameDraft(room))}>
++            <MessageCircle size={17}/>{c.discuss}
++          </button>
++          <p>{discussDisabled ? c.discussBusy : c.discussHint}</p>
++        </section>}
++      </>}
+       {!room && !invite && <>
+-        {!!recent.length && <section className="table-room-recent"><h2>{c.resume}</h2>{recent.map(item => <button key={item.id} disabled={disabled} onClick={() => void loadRoom(item.id)}><span>{c[item.game]} · {c[item.phase]}<small>{item.occupied} / {item.capacity} {c.occupied}</small></span><ChevronRight size={18} /></button>)}</section>}
+-        <details className="table-room-details"><summary>{c.codeLabel}</summary><div><label className="sr-only" htmlFor="table-room-invite-input">{c.codeLabel}</label><input id="table-room-invite-input" disabled={busy} value={inviteInput} onChange={e => { setInviteInput(e.target.value); joinId.current = browserUuid(); }} placeholder={c.codePlaceholder} autoComplete="off" /><button disabled={busy || !inviteInput.trim()} className="table-room-secondary" onClick={() => void join()}>{c.join}</button></div></details>
++        {!!recent.length && <section className="table-room-recent">
++          <h2><History size={17}/>{c.resume}</h2>
++          {recent.map(item => <button key={item.id} disabled={disabled} onClick={() => void loadRoom(item.id)}>
++            <span className="table-room-thumb"><PlayCover game={item.game}/></span>
++            <span>{c[item.game]} · {c[item.phase]}<small>{item.occupied}/{item.capacity} {c.occupied} · {new Date(item.updatedAt).toLocaleString(locale, {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small></span>
++            <ChevronRight size={18}/>
++          </button>)}
++        </section>}
++        <details className="table-room-details">
++          <summary><Link size={17}/>{c.codeLabel}<ChevronDown size={17}/></summary>
++          <form onSubmit={e => { e.preventDefault(); if (inviteInput.trim() && !disabled) void join(); }}>
++            <input id="table-room-invite-input" aria-label={c.codeLabel} disabled={disabled} value={inviteInput}
++              onChange={e => { setInviteInput(e.target.value); joinId.current = browserUuid(); }} placeholder={c.codePlaceholder} autoComplete="off"/>
++            <button disabled={disabled || !inviteInput.trim()} className="table-room-secondary">{c.join}</button>
++          </form>
++        </details>
+       </>}
+-      <details className="table-room-details"><summary>{c.rules}</summary><p>{c.roomHint}</p><p>{c.noCost}</p><p>{c.privacy}</p><p>{c.recover}</p></details>
+-      {room && <footer className="table-room-footer">{hosting && table.phase === 'playing' && <button onClick={() => setSheet({ kind: 'end' })} disabled={disabled}>{c.end}</button>}<button onClick={() => setSheet({ kind: 'leave' })} disabled={disabled}>{c.leave}</button></footer>}
++      <details className="table-room-details">
++        <summary><Info size={17}/>{c.rules}<ChevronDown size={17}/></summary>
++        <p>{c.roomHint}</p><p>{c.noCost}</p><p>{c.privacy}</p><p>{c.recover}</p>
++      </details>
++      {room && <footer className="table-room-footer">
++        {hosting && table.phase === 'playing' && <button onClick={() => setSheet({kind:'end'})} disabled={disabled}>{c.end}</button>}
++        <button onClick={() => setSheet({kind:'leave'})} disabled={disabled}>{c.leave}</button>
++      </footer>}
+     </main>
+-    {sheet && !suspended && <RoomSheet title={sheetTitle} onClose={closeSheet}>
+-      {error && <div className="table-room-alert" role="alert"><span>{error}</span>{pending && <button disabled={busy} onClick={() => { if (pendingRef.current) void act(pendingRef.current.command.action, true); }}>{c.retryAction}</button>}</div>}
+-      {sheet.kind === 'seat' && <div className="table-room-invite-options">
+-        <button onClick={() => { if (!account) { onNeedLogin(); return; } setSheet({ kind: 'characters', seat: sheet.seat }); void loadCharacters(); }}><span className="table-room-option-icon"><Sparkles /></span><span><strong>{c.chooseAI}</strong><small>{c.aiHint}</small></span><ChevronRight size={19} /></button>
+-        <button disabled={connecting} onClick={() => void openInvitation(sheet.seat)}><span className="table-room-option-icon human"><Link /></span><span><strong>{c.chooseHuman}</strong><small>{c.humanHint}</small></span><ChevronRight size={19} /></button>
+-        {table.seats[sheet.seat]?.kind === 'ai' && <button className="table-room-link" onClick={() => setSheet({ kind: 'remove', seat: sheet.seat })}>{c.remove}</button>}
++    {sheet && !suspended && <RoomSheet key={sheet.kind} title={sheetTitle} onClose={closeSheet}
++      back={!seatTaken && (sheet.kind === 'characters' || (sheet.kind === 'invite' && !sheet.direct))
++        ? () => setSheet({kind:'seat',seat:sheet.seat}) : undefined}>
++      {retryError}
++      {sheet.kind === 'guide' && <TableGuide game={table.game}/>}
++      {sheet.kind === 'players' && roster}
++      {seatTaken ? <p className="table-room-status" role="status"><Check size={17}/>{generalInvite ? c.randomDone : selectedSeat?.name + ' · ' + c.takingSeat}</p> : <>
++        {sheet.kind === 'seat' && <div className="table-room-invite-options">
++          <button disabled={disabled} onClick={() => {
++            if (!account) { onNeedLogin(); return; }
++            setSheet({kind:'characters', seat:sheet.seat}); void loadCharacters();
++          }}>
++            <span className="table-room-option-icon"><Sparkles size={21}/></span>
++            <span><strong>{c.chooseAI}</strong><small>{c.aiHint}</small></span><ChevronRight size={18}/>
++          </button>
++          {selectedSeat?.kind === 'ai'
++            ? <button className="table-room-link" disabled={disabled} onClick={() => setSheet({kind:'remove',seat:sheet.seat})}>{c.removeAI}</button>
++            : <button disabled={disabled} onClick={() => void openInvitation(sheet.seat)}>
++              <span className="table-room-option-icon"><Link size={20}/></span>
++              <span><strong>{c.chooseHuman}</strong><small>{c.humanHint}</small></span>
++              {connecting ? <Loader2 size={18} className="table-room-spin"/> : <ChevronRight size={18}/>}
++            </button>}
++        </div>}
++        {sheet.kind === 'characters' && <div className="table-room-character-picker">
++          <div className="table-room-search">
++            <Search size={17} aria-hidden="true"/>
++            <input type="search" aria-label={c.search} placeholder={c.search} value={search} onChange={e => setSearch(e.target.value)}/>
++          </div>
++          <p className="table-room-hint"><LockKeyhole size={14}/>{c.privacy}</p>
++          {charactersLoading ? <p role="status">{c.loadCharacters}</p>
++            : charactersError ? <div role="alert"><p>{c.charactersFailed}</p><button className="table-room-link" onClick={() => void loadCharacters()}>{c.retry}</button></div>
++            : <div className="table-room-character-list">
++              {matches.map(char => <button key={char.id} disabled={disabled || selectedIds.has(char.id)}
++                onClick={async () => { if (await act({type:'seat-ai', seat:sheet.seat, characterId:char.id})) closeSheet(); }}>
++                <TablePortrait avatar={char.avatar} ai/>
++                <span>{displayNameForCharacter(char)}</span>
++                {selectedIds.has(char.id) ? <Check size={18} aria-label={c.takingSeat}/> : <Plus size={18}/>}
++              </button>)}
++              {!matches.length && <p role="status">{search.trim() ? c.noCharacters : c.moreCharacters}</p>}
++            </div>}
++        </div>}
++        {sheet.kind === 'invite' && <div className="table-room-share">
++          <div className="table-room-ticket">
++            <span className="table-room-thumb"><PlayCover game={table.game}/></span>
++            <div><strong>{title} · {generalInvite ? table.seats.length + ' ' + c.seatCount : c.seat + ' ' + (sheet.seat + 1)}</strong>
++              {room?.inviteExpiresAt && <small>{c.expires} {new Date(room.inviteExpiresAt).toLocaleString(locale, {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small>}
++            </div>
++          </div>
++          <p>{c.humanHint}</p>
++          <input id="table-room-share-url" aria-label={c.inviteLabel} readOnly value={invitation} onFocus={e => e.currentTarget.select()}/>
++          <div className="table-room-share-actions">
++            <button className="table-room-primary" disabled={!invitation || disabled} onClick={() => {
++              void copyText(invitation).then(ok => setNotice(ok ? c.copied : c.shareFailed));
++            }}><Copy size={17}/>{c.copy}</button>
++            {typeof navigator.share === 'function' && <button className="table-room-secondary" disabled={!invitation || disabled} onClick={() => {
++              void navigator.share({title:c.inviteTitle,text:title + ' · ' + c.inviteTitle,url:invitation}).catch(e => {
++                if (e?.name !== 'AbortError') setNotice(c.shareFailed);
++              });
++            }}><Share2 size={17}/>{c.share}</button>}
++          </div>
++          {notice && <p role="status">{notice}</p>}
++          <div className="table-room-renew">
++            <small>{c.renewHint}</small>
++            <button className="table-room-link" disabled={disabled} onClick={() => { setNotice(''); void act({type:'invite-renew'}); }}>
++              <RefreshCw size={14}/>{c.renew}
++            </button>
++          </div>
++        </div>}
++      </>}
++      {(sheet.kind === 'leave' || sheet.kind === 'end' || sheet.kind === 'remove') && <div className="table-room-confirm">
++        {sheet.kind === 'remove' && selectedSeat && <strong>{selectedSeat.name}</strong>}
++        <p>{sheet.kind === 'leave' ? (lobby ? (hosting ? c.leaveLobby : c.leaveGuest) : isResult ? c.leaveDone : c.leaveHint)
++          : sheet.kind === 'end' ? c.endHint : c.removeHint}</p>
++        <div>
++          <button className="table-room-secondary" onClick={closeSheet}>{c.cancel}</button>
++          <button className="table-room-primary" disabled={disabled} onClick={async () => {
++            if (await act(sheet.kind === 'remove' ? {type:'seat-clear', seat:sheet.seat} : {type:sheet.kind})) closeSheet();
++          }}>{sheet.kind === 'leave' ? c.confirmLeave : sheet.kind === 'end' ? c.confirmEnd : c.remove}</button>
++        </div>
+       </div>}
+-      {sheet.kind === 'characters' && <div className="table-room-character-picker"><input autoFocus aria-label={c.search} placeholder={c.search} value={search} onChange={e => setSearch(e.target.value)} /><p className="table-room-hint">{c.privacy}</p>{charactersLoading ? <p role="status">{c.loadCharacters}</p> : charactersError ? <div role="alert"><p>{c.charactersFailed}</p><button onClick={() => void loadCharacters()}>{c.retry}</button></div> : <div className="table-room-character-list">{characters.filter(char => displayNameForCharacter(char).toLowerCase().includes(search.toLowerCase())).map(char => <button key={char.id} disabled={disabled || selectedIds.has(char.id)} onClick={async () => { if (await act({ type: 'seat-ai', seat: sheet.seat, characterId: char.id })) closeSheet(); }}><span className="table-room-seat-avatar">{char.avatar ? <img src={char.avatar} alt="" /> : <Sparkles />}</span><span>{displayNameForCharacter(char)}</span>{selectedIds.has(char.id) ? <Check size={18} /> : <Plus size={18} />}</button>)}{!characters.filter(char => displayNameForCharacter(char).toLowerCase().includes(search.toLowerCase())).length && <p>{c.noCharacters}</p>}</div>}<p className="table-room-hint">{c.moreCharacters}</p>{error && <p role="alert" className="table-room-alert">{error}</p>}</div>}
+-      {sheet.kind === 'invite' && <div className="table-room-share"><p>{c.humanHint}</p><label htmlFor="table-room-share-url">{c.inviteLabel}</label><input id="table-room-share-url" readOnly value={invitation} onFocus={e => e.currentTarget.select()} /><div className="table-room-share-actions"><button className="table-room-primary" disabled={!invitation} onClick={() => { void copyText(invitation).then(ok => setNotice(ok ? c.copied : c.shareFailed)); }}><Copy size={18} />{c.copy}</button>{typeof navigator.share === 'function' && <button className="table-room-secondary" disabled={!invitation} onClick={() => { void navigator.share({ title: c.inviteTitle, text: `${title} · ${c.inviteTitle}`, url: invitation }).catch(() => setNotice(c.shareFailed)); }}><Share2 size={18} />{c.share}</button>}</div>{notice && <p role="status">{notice}</p>}{room?.inviteExpiresAt && <small>{c.expires} {new Date(room.inviteExpiresAt).toLocaleString(getLang() === 'en' ? 'en' : getLang() === 'zh-TW' ? 'zh-TW' : 'zh-CN')}</small>}<button className="table-room-link" disabled={disabled} onClick={() => void act({ type: 'invite-renew' })}><RefreshCw size={15} />{c.renew}</button></div>}
+-      {(sheet.kind === 'leave' || sheet.kind === 'end' || sheet.kind === 'remove') && <div className="table-room-confirm"><p>{sheet.kind === 'leave' ? c.leaveHint : sheet.kind === 'end' ? c.endHint : c.removeHint}</p><div><button className="table-room-secondary" onClick={closeSheet}>{c.cancel}</button><button className="table-room-primary" disabled={disabled} onClick={async () => { if (await act(sheet.kind === 'remove' ? { type: 'seat-clear', seat: sheet.seat } : { type: sheet.kind })) closeSheet(); }}>{sheet.kind === 'leave' ? c.confirmLeave : sheet.kind === 'end' ? c.confirmEnd : c.remove}</button></div></div>}
+     </RoomSheet>}
+   </div>, document.body);
+ }
+diff --git a/src/components/tableGames/LandlordBoard.tsx b/src/components/tableGames/LandlordBoard.tsx
+index 2d743459..255d8df2 100644
+--- a/src/components/tableGames/LandlordBoard.tsx
++++ b/src/components/tableGames/LandlordBoard.tsx
+@@ -1,7 +1,7 @@
+ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+ import { Check, ChevronDown, Crown, Layers, Lightbulb, ListOrdered, Trophy, X } from 'lucide-react';
+ import { landlordCopy, landlordPattern, landlordTableCopy } from '../../i18n/landlord';
+-import { tableGameControls } from '../../i18n/tableGameControls';
++import { tableCount, tableGameControls } from '../../i18n/tableGameControls';
+ import { beatsCards, cardSuit, classifyCards } from '../../lib/landlord';
+ import { landlordHints } from '../../lib/landlordHints';
+ import { remainingRanks } from '../../lib/landlordHand';
+@@ -158,7 +158,7 @@ export default function LandlordBoard({
+                   {player.avatar}
+                   <span
+                     className={'ddz-card-count' + (count <= 2 && count > 0 ? ' urgent' : '')}
+-                    aria-label={count + ' ' + c.cards}
++                    aria-label={tableCount(count, 'card')}
+                   >
+                     <Layers size={12} aria-hidden="true" />
+                     {count}
+@@ -202,7 +202,7 @@ export default function LandlordBoard({
+               <strong>{status}</strong>
+               {winner !== null && (
+                 <span>
+-                  <bdi>{name(winner)}</bdi> {t.first} · {plays} {c.round}
++                  <bdi>{name(winner)}</bdi> {t.first} · {tableCount(plays, 'play')}
+                 </span>
+               )}
+               {winner !== null && last && (
+@@ -243,7 +243,7 @@ export default function LandlordBoard({
+           <strong className={done ? 'sr-only' : ''}>{status}</strong>
+           {!done && !bid && !!plays && (
+             <span>
+-              {plays} {c.round}
++              {tableCount(plays, 'play')}
+             </span>
+           )}
+         </div>
+@@ -252,7 +252,7 @@ export default function LandlordBoard({
+         <div className="ddz-hand-label">
+           <span>
+             {landlord === self && <Crown size={16} aria-hidden="true" />}
+-            {bid ? c.hand : landlord === self ? c.landlord : c.farmer} · {hand.length} {c.cards}
++            {bid ? c.hand : landlord === self ? c.landlord : c.farmer} · {tableCount(hand.length, 'card')}
+           </span>
+           {!bid && (
+             <button
+diff --git a/src/components/tableGames/LudoBoard.tsx b/src/components/tableGames/LudoBoard.tsx
+index 8f5d46d6..537d7c75 100644
+--- a/src/components/tableGames/LudoBoard.tsx
++++ b/src/components/tableGames/LudoBoard.tsx
+@@ -115,6 +115,31 @@ function Airplane({point,seat,plane,scale=1,angle=seat*90,className=''}:{point:L
+   </g>;
+ }
+ 
++/** Old navigation chart printed behind the route. No hit targets. */
++function FlightChart() {
++  return <g className="ludo-flight-chart" aria-hidden="true" pointerEvents="none">
++    <rect x="5" y="5" width="430" height="430" rx="19" fill="none" stroke="#a07b41" opacity=".48"/>
++    <g fill="none" stroke="#668674" opacity=".18">
++      {[50,83,114,148,196].map(r=><circle key={r} cx="220" cy="220" r={r}/>)}
++      {[0,45,90,135].map(angle=><ellipse key={angle} cx="220" cy="220" rx="85" ry="196" transform={`rotate(${angle} 220 220)`}/>)}
++    </g>
++    <g fill="#508578" opacity=".13">
++      <path d="M89 122q21-8 33 10l15 1 11 9-6 14-14 12-1 13-12 3-13-16 1-17z"/>
++      <path d="M292 111l31 6 20 16-6 10-25-4-9 16-31 3-5-8 11-18 11-2z"/>
++      <path d="M166 272l12 7-6 15-11 4-15 24-11 2-10 16-13-6 2-13 14-15 4-17 17 1z"/>
++    </g>
++    <g transform="translate(301 303) rotate(24)">
++      <circle r="29" fill="none" stroke="#a47239" strokeDasharray="1 3" strokeWidth="3"/>
++      <circle r="24" fill="none" stroke="#a47239"/>
++      {[0,90,180,270].map(a=><g key={a} transform={`rotate(${a})`}>
++        <path d="M-6 0L0 -32L6 0Z" fill="#af8548"/>
++        <path d="M0 0V-32L6 0Z" fill="#fff5d6"/>
++      </g>)}
++      <circle r="4" fill="#835327"/>
++    </g>
++  </g>;
++}
++
+ export function LudoBoard({game,selected,preview,playerSeat=0,animate=true,onMoving,onRoll,sequenceScope='local',names=[]}:{game:LudoGame;selected:number;preview:number|null;playerSeat?:LudoSeat;animate?:boolean;onMoving?:(moving:boolean)=>void;onRoll?:(roll:LudoRollVisual)=>void;sequenceScope?:string;names?:string[]}) {
+   const c=ludoCopy(),scene=useLudoScene(game,animate,sequenceScope,onMoving,onRoll),active=scene.actor;
+   const groups=LUDO_SEATS.flatMap(seat=>{
+@@ -130,16 +155,24 @@ export function LudoBoard({game,selected,preview,playerSeat=0,animate=true,onMov
+     <svg viewBox="0 0 440 440" role="img" aria-label={c.board}>
+       <defs><filter id="ludo-airplane-shadow" x="-80%" y="-80%" width="260%" height="280%"><feDropShadow dx="0" dy="1.8" stdDeviation="1.3" floodOpacity=".22"/></filter></defs>
+       <rect width="440" height="440" rx="23" className="ludo-cross-paper"/>
++      <FlightChart/>
+       <path d={'M'+LUDO_RING_POINTS.map(point=>`${point.x},${point.y}`).join(' L')+' Z'} className="ludo-cross-track"/>
+-      {LUDO_SEATS.map(seat=>{const camp=LUDO_CAMPS[seat],home=LUDO_HOME_POINTS[seat],entry=LUDO_RING_POINTS[(seat*13+49)%52],launch=LUDO_LAUNCH_POINTS[seat];return <g key={seat} style={{color:LUDO_COLORS[seat]}}>
++      {LUDO_SEATS.map(seat=>{const camp=LUDO_CAMPS[seat],home=LUDO_HOME_POINTS[seat],entry=LUDO_RING_POINTS[(seat*13+49)%52],launch=LUDO_LAUNCH_POINTS[seat];
++        // The ring is horizontal beside the yellow and red hangars.
++        const outside = seat === 1 || seat === 3;
++        const nameY = outside ? (camp.y < 220 ? 15 : 434) : camp.y + (camp.y < 220 ? 54 : -46);
++        const marker = outside
++          ? `M${camp.x + (seat === 1 ? 41 : -41)},${camp.y} l${seat === 1 ? 8 : -8},-6 v12 Z`
++          : `M${camp.x},${camp.y<220?camp.y-41:camp.y+41} l-6,${camp.y<220?-8:8} h12 Z`;
++        return <g key={seat} style={{color:LUDO_COLORS[seat]}}>
+         <rect x={camp.x-38} y={camp.y-38} width="76" height="76" rx="18" className={'ludo-cross-camp'+(animate&&active===seat?' is-active':'')} data-camp={seat}/>
+-        <text x={camp.x} y={camp.y<220?camp.y+52:camp.y-48} className={'ludo-camp-name'+(animate&&active===seat?' is-active':'')}><title>{names[seat]||c.colors[seat]}</title>{(names[seat]||c.colors[seat]).slice(0,9)}</text>
++        <text x={camp.x} y={nameY} className={'ludo-camp-name'+(animate&&active===seat?' is-active':'')}><title>{names[seat]||c.colors[seat]}</title>{Array.from(names[seat]||c.colors[seat]).slice(0,5).join('')}</text>
+         {Array.from({length:4},(_,plane)=>{const point=ludoBoardPoint(seat,-1,plane);return <circle key={plane} cx={point.x} cy={point.y} r="13" className="ludo-hangar-slot"/>;})}
+         <path d={`M${launch.x},${launch.y} L${LUDO_RING_POINTS[seat*13].x},${LUDO_RING_POINTS[seat*13].y}`} className="ludo-launch-link"/>
+         <circle cx={launch.x} cy={launch.y} r="10" className="ludo-launch-square"/>
+         <path d={`M${entry.x},${entry.y} L${home[5].x},${home[5].y}`} className="ludo-home-lane"/>
+         {home.map((point,index)=><g key={index} data-home={`${seat}:${51+index}`}><rect x={point.x-12} y={point.y-12} width="24" height="24" rx="3" className="ludo-home-tile"/><circle cx={point.x} cy={point.y} r={index===5?10:8.2} className="ludo-track-hole"/>{index===5&&<path transform={`translate(${point.x} ${point.y})`} d="M0-5 1.5-1.5 5 0 1.5 1.5 0 5-1.5 1.5-5 0-1.5-1.5Z" className="ludo-finish-star"/>}</g>)}
+-        {animate&&active===seat&&<path d={`M${camp.x},${camp.y-46} l-6,-8 h12 Z`} className="ludo-turn-marker"/>}
++        {animate&&active===seat&&<path d={marker} className="ludo-turn-marker"/>}
+       </g>;})}
+       {LUDO_RING_POINTS.map((point,square)=><g key={square} style={{color:LUDO_COLORS[ludoSquareColour(square)]}} data-square={square}><rect x={point.x-13} y={point.y-13} width="26" height="26" rx="3" className="ludo-track-tile"/><circle cx={point.x} cy={point.y} r="8.2" className="ludo-track-hole"/></g>)}
+       {LUDO_SEATS.map(seat=>{const a=ludoBoardPoint(seat,18),b=ludoBoardPoint(seat,30);return <g key={seat} style={{color:LUDO_COLORS[seat]}}><path d={`M${a.x},${a.y} L${b.x},${b.y}`} className={'ludo-cross-flight'+(scene.flight?.seat===seat&&scene.flight.kind==='fly'?' is-active':'')}/><path transform={`translate(${a.x} ${a.y}) rotate(${seat*90})`} d="M-4 2 0-3 4 2" className="ludo-shortcut-arrow"/></g>;})}
+diff --git a/src/components/tableGames/TableGameSurface.css b/src/components/tableGames/TableGameSurface.css
+index 42560fc4..c72419bc 100644
+--- a/src/components/tableGames/TableGameSurface.css
++++ b/src/components/tableGames/TableGameSurface.css
+@@ -38,3 +38,25 @@
+ }
+ @media(prefers-reduced-motion:reduce) { .table-dice-stage.is-rolling .table-dice-cube,.table-dice-stage.is-rolling .table-dice-shadow { animation:none; } }
+ @media(forced-colors:active) { .table-dice-stage { forced-color-adjust:none; } .table-game-status { border:1px solid CanvasText; } }
++
++/* Room tables put the round and the player's colour on a single line. */
++.table-game-surface .table-turn.table-game-status {
++  min-height:44px; margin:0 auto 9px; padding:8px 11px; gap:8px;
++  background:var(--color-surface); border:1px solid var(--color-border); border-radius:14px;
++  box-shadow:0 3px 10px #0e231909;
++}
++.table-turn strong,.table-turn small { display:flex; gap:7px; align-items:center; }
++.table-turn strong { min-width:0; font-size:14px; line-height:1.35; }
++.table-turn strong svg { color:var(--table-accent); flex:none; }
++.table-turn .table-turn-dot { margin-inline:4px; }
++.table-turn small { font-size:12px; line-height:1.35; font-weight:550; flex:none; max-width:49%; font-variant-numeric:tabular-nums; }
++.table-turn[data-state=active] strong { color:var(--table-accent); }
++.table-game-surface .table-turn[data-state=finished] {
++  padding-block:12px; border-color:#ca95485e;
++  background:linear-gradient(115deg,#fbb13925,transparent),var(--color-surface);
++}
++.table-turn[data-state=finished] strong { font-size:16px; }
++.table-turn[data-state=finished] svg { color:#cb8b24; }
++.table-game-surface .table-rules { margin-top:10px; font-size:13px; }
++.table-game-surface .table-rules summary { font-weight:600; }
++.table-rules summary svg { flex:none; }
+diff --git a/src/components/tableGames/TableGameSurface.tsx b/src/components/tableGames/TableGameSurface.tsx
+index 9f1a4ba8..66dfac1a 100644
+--- a/src/components/tableGames/TableGameSurface.tsx
++++ b/src/components/tableGames/TableGameSurface.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useRef, useState, type CSSProperties } from 'react';
+-import { ChevronDown, Info } from 'lucide-react';
++import { ChevronDown, Info, Trophy, Flag, Clock3 } from 'lucide-react';
+ import { tableVisualCopy, useReducedTableMotion } from './tableGameVisuals';
+ import type { TableRoomAction, TableRoomView } from '../../lib/tableGameRoomTypes';
+ import './TableGameSurface.css';
+@@ -10,6 +10,20 @@ export interface TableGameTableProps {
+   onAction: (action: TableRoomAction) => void;
+ }
+ 
++/** Keep the caller’s colour in view while the room's roster is folded. */
++export function TableTurn({testId,status,summary,marker,active,finished,winner}: {
++  testId:string; status:string; summary:string; marker:React.ReactNode; active:boolean; finished:boolean; winner:boolean;
++}) {
++  const Icon = winner ? Trophy : finished ? Flag : Clock3;
++  return <div className="table-game-status table-turn" role="status" aria-live="polite" data-testid={testId}
++    data-state={finished ? 'finished' : active ? 'active' : 'waiting'}>
++    <strong>{active && !finished ? <span className="table-turn-dot" aria-hidden="true"/> : <Icon size={18} aria-hidden="true"/>}
++      <bdi>{status}</bdi>
++    </strong>
++    <small>{marker}{summary}</small>
++  </div>;
++}
++
+ export function TableRules({ children }: { children: React.ReactNode }) {
+   const c = tableVisualCopy();
+   return <details className="table-rules"><summary><Info size={15} aria-hidden="true" />{c.rules}<ChevronDown className="table-rules-chevron" size={18} aria-hidden="true" /></summary><div>{children}<p>{c.free}</p></div></details>;
+diff --git a/src/i18n/ludo.ts b/src/i18n/ludo.ts
+index 445badc2..354f7c27 100644
+--- a/src/i18n/ludo.ts
++++ b/src/i18n/ludo.ts
+@@ -50,8 +50,8 @@ const tw: typeof zh = {
+ const en: typeof zh = {
+   title: 'Aeroplane Chess', entry: 'Aeroplane Chess', subtitle: 'You + three AI companions · Free to play',
+   you: 'You', ai: 'AI player', defaultNames: ['AI Player 1', 'AI Player 2', 'AI Player 3'], colors: ['Blue', 'Yellow', 'Green', 'Red'],
+-  close: 'Pause Aeroplane Chess', start: 'Start game', roll: 'Roll dice', move: 'Move selected plane',
+-  yourTurn: 'Your turn to roll', choose: 'Choose a highlighted plane', waiting: 'is playing', bonus: 'A six earns another roll',
++  close: 'Pause Aeroplane Chess', start: 'Start game', roll: 'Roll dice', move: 'Move plane',
++  yourTurn: 'Your turn to roll', choose: 'Pick a plane', waiting: 'is playing', bonus: 'A six earns another roll',
+   plane: 'Plane', hangar: 'Hangar', launch: 'Launch pad', done: 'Finished', runway: 'Home lane', onTrack: 'Progress',
+   chooseTeam: 'Change companions', teamHint: 'Your current friend joins. Pick up to two others; AI players fill empty seats.', current: 'Current friend',
+   selected: 'Selected', canMove: 'Can move', cannotMove: 'Cannot move this roll', preview: 'Landing preview',
+diff --git a/src/i18n/roleplayRooms.ts b/src/i18n/roleplayRooms.ts
+index 43f8b1a4..2c10c46a 100644
+--- a/src/i18n/roleplayRooms.ts
++++ b/src/i18n/roleplayRooms.ts
+@@ -1,7 +1,7 @@
+ import { getLang } from '../i18n';
+ 
+ const copy = {
+-  title: ['好友共演 · 测试版', '好友共演 · 測試版', 'Play with friends · Beta'],
++  title: ['好友共演 · 测试版', '好友共演 · 測試版', 'Story rooms · Beta'],
+   intro: ['和朋友一起成为故事里的人。你们自由交流，AI 负责主持和配角。', '和朋友一起成為故事裡的人。你們自由交流，AI 負責主持和配角。', 'Become part of a story together. You play the characters; AI hosts and plays supporting roles.'],
+   home: ['返回首页', '返回首頁', 'Back to home'],
+   create: ['创建房间', '建立房間', 'Create room'],
+@@ -19,7 +19,7 @@ const copy = {
+   refresh: ['刷新', '重新整理', 'Refresh'],
+   loading: ['正在读取共同剧情…', '正在讀取共同劇情…', 'Loading shared story…'],
+   invite: ['邀请链接', '邀請連結', 'Invitation link'],
+-  copy: ['复制邀请', '複製邀請', 'Copy invitation'],
++  copy: ['复制邀请', '複製邀請', 'Copy link'],
+   copied: ['邀请已复制', '邀請已複製', 'Invitation copied'],
+   inviteHelp: ['开场后不再接纳新成员，原成员可以随时回来。', '開場後不再接納新成員，原成員可以隨時回來。', 'Invitations close when play starts. Existing members can return.'],
+   roles: ['选一个角色', '選一個角色', 'Choose a role'],
+@@ -46,7 +46,7 @@ const copy = {
+   held: ['在途预留', '在途預留', 'Reserved'],
+   expires: ['授权有效至', '授權有效至', 'Authorized until'],
+   revoked: ['未授权或已撤回', '未授權或已撤回', 'Not authorized or revoked'],
+-  start: ['开始共同剧情', '開始共同劇情', 'Start shared story'],
++  start: ['开始共同剧情', '開始共同劇情', 'Start story'],
+   startHelp: ['至少两人选好角色，并分别确认预算及代演规则后，由房主开场。', '至少兩人選好角色，並分別確認預算及代演規則後，由房主開場。', 'The host starts after at least two players choose roles and authorize their budgets and substitution rules.'],
+   story: ['剧情', '劇情', 'Story'],
+   channel: ['发言类型', '發言類型', 'Message type'],
+@@ -97,7 +97,18 @@ const copy = {
+   interrupted: ['本轮未完成。已保存剧情保留，请刷新账单状态后重新查看费用。', '本輪未完成。已保存劇情保留，請重新整理帳單狀態後重新查看費用。', 'This round did not finish. Saved story remains. Refresh billing status before requesting a new quote.'],
+   capacityError: ['本次输入超过房间可参考容量，未发起生成。请减少本轮输入或由原房主调整会员容量。', '本次輸入超過房間可參考容量，未發起生成。請減少本輪輸入或由原房主調整會員容量。', 'This input exceeds room context capacity. No generation started. Reduce pending input or ask the original host to review capacity.'],
+   groupChat: ['一起聊天，一起入戏', '一起聊天，一起入戲', 'A group chat inside a story'],
+-  groupIntro: ['邀请朋友进群，各演一个角色。你们来聊天，AI来接戏。', '邀請朋友進群，各演一個角色。你們來聊天，AI來接戲。', 'Invite your friends and choose your roles. You bring the conversation; AI moves the scene along.'],
++  pickStory: ['选个剧本开场', '選個劇本開場', 'Choose a story'],
++  groupIntro: ['好友分饰角色，AI 接戏。', '好友分飾角色，AI 接戲。', 'Pick roles with friends. AI joins the scene.'],
++  genreMystery: ['推理搜证', '推理搜證', 'Mystery'],
++  genreStory: ['剧情演绎', '劇情演繹', 'Drama'],
++  roomShort: ['房间', '房間', 'Room'],
++  copiedShort: ['已复制', '已複製', 'Copied'],
++  limitShort: ['本场上限', '本場上限', 'Limit'],
++  tabRoles: ['角色', '角色', 'Roles'],
++  tabBudget: ['预算', '預算', 'Budget'],
++  tabScene: ['设定', '設定', 'Story'],
++  investigate: ['读本搜证', '讀本搜證', 'Clues'],
++  reviewBeforeAdvance: ['推进前先确认费用', '推進前先確認費用', 'Review cost first'],
+   cinemaTeaser: ['十天后，旧影院就要交还钥匙。你和三位街坊，能一起筹备怎样的一场放映？', '十天後，舊影院就要交還鑰匙。你和三位街坊，能一起籌備怎樣的一場放映？', 'Ten days until the cinema keys are due. What kind of screening will you and three neighbors put together?'],
+   players: ['位真人', '位真人', 'players'],
+   details: ['房间信息', '房間資訊', 'Room details'],
+@@ -120,7 +131,7 @@ const copy = {
+   budgetPending: ['待本人确认预算', '待本人確認預算', 'Budget confirmation needed'],
+   budgetConfirmed: ['预算已确认', '預算已確認', 'Budget confirmed'],
+   budgetUnknown: ['预算状态待确认', '預算狀態待確認', 'Budget status unconfirmed'],
+-  viewPreparation: ['查看准备情况', '查看準備情況', 'View readiness'],
++  viewPreparation: ['准备情况', '準備情況', 'Readiness'],
+   nextInvite: ['再邀请一位朋友', '再邀請一位朋友', 'Invite one more friend'],
+   nextInviteHelp: ['至少2位真人进入房间后才能开场。先把邀请发给朋友。', '至少2位真人進入房間後才能開場。先把邀請傳給朋友。', 'At least 2 people must join. Send your invitation to a friend.'],
+   nextReturn: ['先确认你已回来', '先確認你已回來', 'Confirm you are back'],
+@@ -130,7 +141,7 @@ const copy = {
+   nextBudget: ['下一步：确认你的预算', '下一步：確認你的預算', 'Next: confirm your budget'],
+   nextWait: ['你已准备好，正在等朋友', '你已準備好，正在等朋友', 'You’re ready. Waiting for friends'],
+   nextReady: ['大家已就绪，可以开场', '大家已就緒，可以開場', 'Everyone is ready to start'],
+-  nextReadyHelp: ['由房主点击开始，随后就能用各自的角色自由聊天。', '由房主點擊開始，隨後就能用各自的角色自由聊天。', 'The host can start. Then everyone can chat in character.'],
++  nextReadyHelp: ['房主开场后，即可用角色身份发言。', '房主開場後，即可以角色身分發言。', 'The host starts the scene.'],
+   waitHost: ['等待房主开场：', '等待房主開場：', 'Waiting for the host to start: '],
+   waitingFor: ['等待：', '等待：', 'Waiting for: '],
+   waitSelectRole: ['待选角', '待選角', 'choose a role'],
+@@ -157,9 +168,9 @@ const copy = {
+   storyEmptyTitle: ['轮到你们登场了', '輪到你們登場了', 'The scene is yours'],
+   storyEmptyHelp: ['说一句台词，或描述你的角色要做什么。', '說一句台詞，或描述你的角色要做什麼。', 'Say a line or describe what your character does.'],
+   discussionEmptyTitle: ['戏外也可以聊两句', '戲外也可以聊兩句', 'Talk between the scenes'],
+-  discussionPlaceholder: ['和朋友商量一下…', '和朋友商量一下…', 'Talk with your friends…'],
+-  storyPlaceholder: ['说一句台词，或描述你的行动…', '說一句台詞，或描述你的行動…', 'Say a line or describe your action…'],
+-  chatFree: ['真人发言免费', '真人發言免費', 'Human messages are free'],
++  discussionPlaceholder: ['和朋友商量一下…', '和朋友商量一下…', 'Discuss…'],
++  storyPlaceholder: ['写台词或动作…', '寫台詞或動作…', 'Line or action…'],
++  chatFree: ['真人发言免费', '真人發言免費', 'Free player chat'],
+   sceneLabel: ['故事现场', '故事現場', 'In the scene'],
+   discussionLabel: ['戏外讨论', '戲外討論', 'Between scenes'],
+   readOnly: ['这场故事已结束，聊天记录会为大家保留。', '這場故事已結束，聊天記錄會為大家保留。', 'This story has ended. Your shared messages are here to reread.'],
+diff --git a/src/i18n/tableGameControls.ts b/src/i18n/tableGameControls.ts
+index f17bdacf..900fd99b 100644
+--- a/src/i18n/tableGameControls.ts
++++ b/src/i18n/tableGameControls.ts
+@@ -21,3 +21,11 @@ export function tableGameControls() {
+     selectionHint: '点棋盘选位置，可用方向键微调，再确认落子。', ready: '可以出牌', selectedCards: '张已选',
+   };
+ }
++
++/** Inline counts on the live game surface and the final result. */
++export function tableCount(count: number, kind: 'move' | 'card' | 'play') {
++  const lang = getLang();
++  const unit = lang === 'en' ? kind + (count === 1 ? '' : 's')
++    : kind === 'card' ? (lang === 'zh-TW' ? '張' : '张') : '手';
++  return count + ' ' + unit;
++}
+diff --git a/src/i18n/tableGameRoom.ts b/src/i18n/tableGameRoom.ts
+index afe177c7..81691fef 100644
+--- a/src/i18n/tableGameRoom.ts
++++ b/src/i18n/tableGameRoom.ts
+@@ -1,99 +1,141 @@
+ import { getLang } from './index';
+ 
+ const zh = {
+-  companyTitle: '这局，和谁一起？', randomAI: '随机加入 AI', randomBusy: '同伴入座中…', randomHint: '从小微信随机补齐空位，也可以点座位邀请好友。', randomDone: '同伴已到齐，准备好就开局。', randomPartial: '可用角色已入座，其余空位可邀请好友，或去小微信添加更多角色。',
+-  gomoku: '五子棋', landlord: '斗地主', ludo: '飞行棋', back: '返回', free: '免费棋桌',
++  seatCount: '人局',
++  guide: '玩法',
++  quickGomoku: '黑棋先手，连成五子即胜',
++  quickLandlord: '叫分定地主，先出完手牌的一方获胜',
++  quickLudo: '掷出 6 起飞，四架飞机先到终点获胜',
++  freeSeat: '空位',
++  removeShort: '移出',
++  removeAI: '移出角色，腾出座位',
++  takingSeat: '已入座',
++  renewHint: '换新后，之前的链接会失效。',
++  leaveLobby: '离开后这张桌子会关闭。暂时离开可点左上角返回。',
++  leaveGuest: '离开后座位将空出，重新加入需要邀请链接。',
++  leaveDone: '确定离开这张桌子吗？',
++  backToSeat: '返回选人',
++  companyTitle: '同桌玩家', randomAI: '随机补齐 AI', randomBusy: '入座中…', randomHint: '从小微信随机补齐空位，也可以点座位邀请好友。', randomDone: '同伴已到齐', randomPartial: '可用角色已入座，还可以邀请好友。',
++  gomoku: '五子棋', landlord: '斗地主', ludo: '飞行棋', back: '返回', free: '免费',
+   discuss: '聊聊这局', discussBusy: '先处理原聊天里的草稿或等待发送完成，再聊这局。', discussHint: '只放入原聊天草稿，确认发送后按正常聊天计费。', discussIntro: '我们来聊聊这局{game}吧。', discussPrompt: '以上是公开的对局记录，AI 同桌由规则引擎代为操作。你觉得这局怎么样？', publicMoves: '最近的公开行动', remainingCards: '剩余手牌张数', winner: '获胜', draw: '平局', completedPlanes: '已到达终点', passed: '不出',
+-  subtitle: '先坐下，再约喜欢的人一起玩', seat: '座位', you: '你', host: '房主', ai: 'AI 角色', human: '真人',
++  subtitle: '点空位选择小微信角色或邀请好友', seat: '座位', you: '你', host: '房主', ai: 'AI 角色', human: '真人',
+   empty: '等一位同伴', add: '邀请入座', replace: '换人', remove: '移出座位', ready: '已准备', notReady: '未准备', offline: '暂离',
+-  choose: '这个位置，想和谁一起玩？', chooseAI: '小微信角色', chooseHuman: '邀请真人',
+-  aiHint: '从你的联系人里选一位。下棋打牌使用免费规则 AI。',
+-  humanHint: '把链接发给现实好友或其他小愈用户，对方登录后即可入座。',
++  choose: '邀请同伴', chooseAI: '选小微信角色', chooseHuman: '邀请好友',
++  aiHint: '规则 AI 免费陪玩。',
++  humanHint: '分享链接，好友登录后即可入座。',
+   search: '搜索角色名字', noCharacters: '没有符合条件的角色。', loadCharacters: '正在加载角色…',
+   charactersFailed: '角色列表没加载好，可以重试。', loadRoom: '正在连接棋桌…', reconnect: '连接中断，正在尝试重连。棋局会保留。',
+-  start: '开始这一局', waitingSeats: '还有空位，点座位邀请同伴', waitingReady: '等待同桌准备',
++  start: '开始游戏', waitingSeats: '还有空位，点座位邀请同伴', waitingReady: '等待同桌准备',
+   getReady: '我准备好了', cancelReady: '取消准备', waitHost: '已准备，等房主开局', hostOnly: '请房主安排这个座位',
+   share: '分享邀请', copy: '复制链接', copied: '邀请链接已复制', shareFailed: '分享未完成，可以复制链接发送。',
+-  inviteTitle: '来小愈，一起玩一局', inviteLabel: '邀请链接', renew: '换一条邀请链接', expires: '链接有效至',
+-  codeLabel: '有好友的邀请？', codePlaceholder: '粘贴邀请链接或邀请码', join: '加入房间', invitation: '有人邀请你来一局',
++  inviteTitle: '邀请好友入座', inviteLabel: '邀请链接', renew: '更换链接', expires: '链接有效至',
++  codeLabel: '用邀请链接或邀请码加入', codePlaceholder: '粘贴链接或邀请码', join: '加入', invitation: '有人邀请你来一局',
+   invitationHint: '加入后即可看到同桌与棋局。', login: '登录后一起玩', loginHint: '登录后可添加角色、邀请好友和恢复棋局。',
+   retry: '重试', cancel: '取消', close: '关闭', okay: '知道了', error: '暂时没连上，请重试。',
+   notFound: '这个房间不存在，或你已不在房间里。', full: '座位已满，可以请房主腾出一个位置。',
+   inviteExpired: '邀请已失效，请好友分享一条新链接。', changed: '棋局刚刚更新，已为你同步，请再操作。',
+   invalidMove: '这一步暂时不能走，请按当前回合操作。', limit: '已有较多房间，请先结束不用的棋桌。',
+   uncertain: '操作结果还没确认，请重试这次操作。', retryAction: '确认这次操作',
+-  resume: '回到最近的棋桌', occupied: '人已入座', lobby: '等同伴', playing: '对局中', finished: '本局结束', ended: '房间已结束',
++  resume: '继续上次的游戏', occupied: '人已入座', lobby: '等同伴', playing: '对局中', finished: '本局结束', ended: '房间已结束',
+   rematch: '再来一局', waitRematch: '等房主发起下一局', leave: '离开房间', end: '结束这局',
+   leaveTitle: '要离开这张棋桌吗？', leaveHint: '对局中离开会结束当前这局。只想暂时收起，可以点左上角返回。',
+   endTitle: '结束当前这局？', endHint: '同桌都会看到本局结束。下一局需要重新准备。', confirmLeave: '确认离开', confirmEnd: '结束本局',
+   removeTitle: '移出这位同桌？', removeHint: '这个位置会空出来，可以邀请另一位同伴。',
+   privacy: '仅分享角色名字和头像，不带入私聊与剧情记忆。',
+   rules: '房间说明', roomHint: '真人和 AI 可以同桌；骰子、发牌和回合由同一张棋桌同步。',
+-  noCost: '棋牌对局免费，不调用付费聊天模型。', recover: '返回会保留棋局，刷新或重新进入可继续。',
+-  alreadyStarted: '这桌已经开局，请好友下一局再邀请你。', characterUnavailable: '这位角色已不可用，请重新选择。', characterSeated: '这位角色已经入座，请选另一位。', rateLimited: '操作有点快，请稍等再试。', moreCharacters: '想邀请更多角色？可以先在小微信添加角色，再回来入座。',
++  noCost: '对局免费，不调用付费聊天模型。', recover: '返回会保留棋局，刷新或重新进入可继续。',
++  alreadyStarted: '这桌已经开局，请好友下一局再邀请你。', characterUnavailable: '这位角色已不可用，请重新选择。', characterSeated: '这位角色已经入座，请选另一位。', rateLimited: '操作有点快，请稍等再试。', moreCharacters: '可在小微信添加更多角色。',
+ };
+ const tw: typeof zh = {
+-  companyTitle: '這局，和誰一起？', randomAI: '隨機加入 AI', randomBusy: '同伴入座中…', randomHint: '從小微信隨機補齊空位，也可以點座位邀請好友。', randomDone: '同伴已到齊，準備好就開局。', randomPartial: '可用角色已入座，其餘空位可邀請好友，或去小微信添加更多角色。',
+-  gomoku: '五子棋', landlord: '鬥地主', ludo: '飛行棋', back: '返回', free: '免費棋桌',
++  seatCount: '人局',
++  guide: '玩法',
++  quickGomoku: '黑棋先手，連成五子即勝',
++  quickLandlord: '叫分定地主，先出完手牌的一方獲勝',
++  quickLudo: '擲出 6 起飛，四架飛機先到終點獲勝',
++  freeSeat: '空位',
++  removeShort: '移出',
++  removeAI: '移出角色，騰出座位',
++  takingSeat: '已入座',
++  renewHint: '換新後，先前的連結會失效。',
++  leaveLobby: '離開後這桌會關閉。暫時離開可點左上角返回。',
++  leaveGuest: '離開後座位將空出，重新加入需要邀請連結。',
++  leaveDone: '確定離開這桌嗎？',
++  backToSeat: '返回選人',
++  companyTitle: '同桌玩家', randomAI: '隨機補齊 AI', randomBusy: '入座中…', randomHint: '從小微信隨機補齊空位，也可以點座位邀請好友。', randomDone: '同伴已到齊', randomPartial: '可用角色已入座，還可以邀請好友。',
++  gomoku: '五子棋', landlord: '鬥地主', ludo: '飛行棋', back: '返回', free: '免費',
+   discuss: '聊聊這局', discussBusy: '先處理原聊天裡的草稿或等待傳送完成，再聊這局。', discussHint: '只放入原聊天草稿，確認傳送後按正常聊天計費。', discussIntro: '我們來聊聊這局{game}吧。', discussPrompt: '以上是公開的對局記錄，AI 同桌由規則引擎代為操作。你覺得這局怎麼樣？', publicMoves: '最近的公開行動', remainingCards: '剩餘手牌張數', winner: '獲勝', draw: '平局', completedPlanes: '已到達終點', passed: '不出',
+-  subtitle: '先坐下，再約喜歡的人一起玩', seat: '座位', you: '你', host: '房主', ai: 'AI 角色', human: '真人',
++  subtitle: '點空位選擇小微信角色或邀請好友', seat: '座位', you: '你', host: '房主', ai: 'AI 角色', human: '真人',
+   empty: '等一位同伴', add: '邀請入座', replace: '換人', remove: '移出座位', ready: '已準備', notReady: '未準備', offline: '暫離',
+-  choose: '這個位置，想和誰一起玩？', chooseAI: '小微信角色', chooseHuman: '邀請真人',
+-  aiHint: '從你的聯絡人裡選一位。下棋打牌使用免費規則 AI。',
+-  humanHint: '把連結傳給現實好友或其他小愈用戶，對方登入後即可入座。',
++  choose: '邀請同伴', chooseAI: '選小微信角色', chooseHuman: '邀請好友',
++  aiHint: '規則 AI 免費陪玩。',
++  humanHint: '分享連結，好友登入後即可入座。',
+   search: '搜尋角色名字', noCharacters: '沒有符合條件的角色。', loadCharacters: '正在載入角色…',
+   charactersFailed: '角色列表沒載入好，可以重試。', loadRoom: '正在連接棋桌…', reconnect: '連線中斷，正在嘗試重連。棋局會保留。',
+-  start: '開始這一局', waitingSeats: '還有空位，點座位邀請同伴', waitingReady: '等待同桌準備',
++  start: '開始遊戲', waitingSeats: '還有空位，點座位邀請同伴', waitingReady: '等待同桌準備',
+   getReady: '我準備好了', cancelReady: '取消準備', waitHost: '已準備，等房主開局', hostOnly: '請房主安排這個座位',
+   share: '分享邀請', copy: '複製連結', copied: '邀請連結已複製', shareFailed: '分享未完成，可以複製連結傳送。',
+-  inviteTitle: '來小愈，一起玩一局', inviteLabel: '邀請連結', renew: '換一條邀請連結', expires: '連結有效至',
+-  codeLabel: '有好友的邀請？', codePlaceholder: '貼上邀請連結或邀請碼', join: '加入房間', invitation: '有人邀請你來一局',
++  inviteTitle: '邀請好友入座', inviteLabel: '邀請連結', renew: '更換連結', expires: '連結有效至',
++  codeLabel: '用邀請連結或邀請碼加入', codePlaceholder: '貼上連結或邀請碼', join: '加入', invitation: '有人邀請你來一局',
+   invitationHint: '加入後即可看到同桌與棋局。', login: '登入後一起玩', loginHint: '登入後可新增角色、邀請好友和恢復棋局。',
+   retry: '重試', cancel: '取消', close: '關閉', okay: '知道了', error: '暫時沒連上，請重試。',
+   notFound: '這個房間不存在，或你已不在房間裡。', full: '座位已滿，可以請房主騰出一個位置。',
+   inviteExpired: '邀請已失效，請好友分享一條新連結。', changed: '棋局剛剛更新，已為你同步，請再操作。',
+   invalidMove: '這一步暫時不能走，請按目前回合操作。', limit: '已有較多房間，請先結束不用的棋桌。',
+   uncertain: '操作結果還沒確認，請重試這次操作。', retryAction: '確認這次操作',
+-  resume: '回到最近的棋桌', occupied: '人已入座', lobby: '等同伴', playing: '對局中', finished: '本局結束', ended: '房間已結束',
++  resume: '繼續上次的遊戲', occupied: '人已入座', lobby: '等同伴', playing: '對局中', finished: '本局結束', ended: '房間已結束',
+   rematch: '再來一局', waitRematch: '等房主發起下一局', leave: '離開房間', end: '結束這局',
+   leaveTitle: '要離開這張棋桌嗎？', leaveHint: '對局中離開會結束目前這局。只想暫時收起，可以點左上角返回。',
+   endTitle: '結束目前這局？', endHint: '同桌都會看到本局結束。下一局需要重新準備。', confirmLeave: '確認離開', confirmEnd: '結束本局',
+   removeTitle: '移出這位同桌？', removeHint: '這個位置會空出來，可以邀請另一位同伴。',
+   privacy: '僅分享角色名字和頭像，不帶入私聊與劇情記憶。',
+   rules: '房間說明', roomHint: '真人和 AI 可以同桌；骰子、發牌和回合由同一張棋桌同步。',
+-  noCost: '棋牌對局免費，不呼叫付費聊天模型。', recover: '返回會保留棋局，重新整理或再次進入可繼續。',
+-  alreadyStarted: '這桌已經開局，請好友下一局再邀請你。', characterUnavailable: '這位角色已無法使用，請重新選擇。', characterSeated: '這位角色已經入座，請選另一位。', rateLimited: '操作有點快，請稍等再試。', moreCharacters: '想邀請更多角色？可以先在小微信新增角色，再回來入座。',
++  noCost: '對局免費，不呼叫付費聊天模型。', recover: '返回會保留棋局，重新整理或再次進入可繼續。',
++  alreadyStarted: '這桌已經開局，請好友下一局再邀請你。', characterUnavailable: '這位角色已無法使用，請重新選擇。', characterSeated: '這位角色已經入座，請選另一位。', rateLimited: '操作有點快，請稍等再試。', moreCharacters: '可在小微信新增更多角色。',
+ };
+ const en: typeof zh = {
+-  companyTitle: 'Who’s joining you?', randomAI: 'Add random AI', randomBusy: 'Seating companions…', randomHint: 'Fill empty seats from Small WeChat, or tap a seat to invite a friend.', randomDone: 'Everyone’s here. Start when you’re ready.', randomPartial: 'Available characters have joined. Invite friends or add more characters in Small WeChat for the remaining seats.',
+-  gomoku: 'Gomoku', landlord: 'Dou Dizhu', ludo: 'Aeroplane Chess', back: 'Back', free: 'Free game table',
++  seatCount: 'players',
++  guide: 'How to play',
++  quickGomoku: 'Black starts. Line up five to win.',
++  quickLandlord: 'Be the first side to play all your cards.',
++  quickLudo: 'Roll a 6 to launch. Get all four planes home first.',
++  freeSeat: 'Open',
++  removeShort: 'Remove',
++  removeAI: 'Remove character to free this seat',
++  takingSeat: 'Seated',
++  renewHint: 'A new link will replace the previous one.',
++  leaveLobby: 'Leaving closes this table. Use Back to keep it open.',
++  leaveGuest: 'Leaving frees your seat. You’ll need an invite to rejoin.',
++  leaveDone: 'Leave this table?',
++  backToSeat: 'Back to player options',
++  companyTitle: 'Players', randomAI: 'Fill with AI', randomBusy: 'Seating…', randomHint: 'Fill empty seats from Small WeChat, or tap a seat to invite a friend.', randomDone: 'Everyone is seated', randomPartial: 'Invite friends to fill the remaining seats.',
++  gomoku: 'Gomoku', landlord: 'Dou Dizhu', ludo: 'Aeroplane Chess', back: 'Back', free: 'Free',
+   discuss: 'Talk about this game', discussBusy: 'Finish the existing chat draft or wait for sending to finish first.', discussHint: 'Adds a draft to the original chat. Normal chat charges apply only when you send it.', discussIntro: 'Let’s talk about this game of {game}.', discussPrompt: 'These are the public game events. AI seats were played by the rule engine. What do you think of the game?', publicMoves: 'Recent public moves', remainingCards: 'Cards remaining', winner: 'Winner', draw: 'Draw', completedPlanes: 'Planes home', passed: 'Pass',
+-  subtitle: 'Take a seat and invite your favourite company', seat: 'Seat', you: 'You', host: 'Host', ai: 'AI character', human: 'Person',
+-  empty: 'An open seat', add: 'Invite someone', replace: 'Change', remove: 'Remove from seat', ready: 'Ready', notReady: 'Not ready', offline: 'Away',
+-  choose: 'Who would you like in this seat?', chooseAI: 'Small WeChat character', chooseHuman: 'Invite a person',
+-  aiHint: 'Choose one of your contacts. Rule-based AI play is free.',
+-  humanHint: 'Send the link to a friend or another Xiaoyu user. They can sign in and take a seat.',
++  subtitle: 'Tap a seat to pick a character or friend.', seat: 'Seat', you: 'You', host: 'Host', ai: 'AI character', human: 'Person',
++  empty: 'An open seat', add: 'Invite', replace: 'Change', remove: 'Remove from seat', ready: 'Ready', notReady: 'Not ready', offline: 'Away',
++  choose: 'Invite a player', chooseAI: 'Pick a Small WeChat character', chooseHuman: 'Invite a friend',
++  aiHint: 'Free, rule-based play.',
++  humanHint: 'Share a link. Your friend can sign in to join.',
+   search: 'Search characters', noCharacters: 'No matching characters.', loadCharacters: 'Loading characters…',
+   charactersFailed: 'Characters could not load. Please retry.', loadRoom: 'Connecting to your table…', reconnect: 'Connection lost. Reconnecting with your game saved.',
+-  start: 'Start the game', waitingSeats: 'Tap an open seat to invite someone', waitingReady: 'Waiting for everyone to get ready',
+-  getReady: 'I am ready', cancelReady: 'Not ready yet', waitHost: 'Ready, waiting for the host', hostOnly: 'The host arranges this seat',
+-  share: 'Share invitation', copy: 'Copy link', copied: 'Invitation link copied', shareFailed: 'Sharing did not finish. You can copy the link instead.',
+-  inviteTitle: 'Join me for a game on Xiaoyu', inviteLabel: 'Invitation link', renew: 'Create a new invitation link', expires: 'Link expires',
+-  codeLabel: 'Have an invitation?', codePlaceholder: 'Paste an invitation link or code', join: 'Join table', invitation: 'You are invited to a game',
++  start: 'Start game', waitingSeats: 'Tap an open seat to invite someone', waitingReady: 'Waiting for everyone to get ready',
++  getReady: 'I am ready', cancelReady: 'Not ready', waitHost: 'Ready, waiting for the host', hostOnly: 'The host arranges this seat',
++  share: 'Share link', copy: 'Copy link', copied: 'Invitation link copied', shareFailed: 'Sharing did not finish. You can copy the link instead.',
++  inviteTitle: 'Invite a friend', inviteLabel: 'Invite link', renew: 'Replace link', expires: 'Link expires',
++  codeLabel: 'Join with a link or code', codePlaceholder: 'Paste a link or code', join: 'Join', invitation: 'You are invited to a game',
+   invitationHint: 'Join to see your table and fellow players.', login: 'Sign in to play together', loginHint: 'Sign in to add characters, invite people and resume games.',
+   retry: 'Retry', cancel: 'Cancel', close: 'Close', okay: 'Got it', error: 'Could not connect. Please retry.',
+   notFound: 'This table is unavailable, or you are no longer a member.', full: 'Every seat is taken. Ask the host for an open seat.',
+   inviteExpired: 'This invitation has expired. Ask for a new link.', changed: 'The game changed. The latest state is here; please try your move again.',
+   invalidMove: 'That move is unavailable. Follow the current turn.', limit: 'You have several tables open. End unused tables first.',
+   uncertain: 'This action has not been confirmed. Please retry the same action.', retryAction: 'Confirm this action',
+-  resume: 'Return to a recent table', occupied: 'seated', lobby: 'Waiting', playing: 'Playing', finished: 'Game finished', ended: 'Table closed',
++  resume: 'Recent tables', occupied: 'seated', lobby: 'Waiting', playing: 'Playing', finished: 'Game finished', ended: 'Table closed',
+   rematch: 'Another round', waitRematch: 'Waiting for the host to start another round', leave: 'Leave table', end: 'End this game',
+   leaveTitle: 'Leave this table?', leaveHint: 'Leaving during play ends this game. To put it away temporarily, use Back instead.',
+   endTitle: 'End this game?', endHint: 'Everyone will see the game end. Players must get ready again for another round.', confirmLeave: 'Leave table', confirmEnd: 'End game',
+   removeTitle: 'Remove this player?', removeHint: 'The seat will become available for someone else.',
+   privacy: 'Only character names and avatars are shared. Private chats and story memories stay separate.',
+   rules: 'About this room', roomHint: 'People and AI can share a table. Dice, cards and turns stay in sync.',
+-  noCost: 'Board and card games are free, with no paid chat-model calls.', recover: 'Back keeps the game. Refresh or return to continue.',
+-  alreadyStarted: 'This game has started. Ask your friend to invite you next round.', characterUnavailable: 'This character is no longer available. Please choose another.', characterSeated: 'This character is already seated. Choose someone else.', rateLimited: 'Please wait a moment before trying again.', moreCharacters: 'For more company, add characters in Small WeChat and return to invite them.',
++  noCost: 'Games are free and use no paid chat models.', recover: 'Back keeps the game. Refresh or return to continue.',
++  alreadyStarted: 'This game has started. Ask your friend to invite you next round.', characterUnavailable: 'This character is no longer available. Please choose another.', characterSeated: 'This character is already seated. Choose someone else.', rateLimited: 'Please wait a moment before trying again.', moreCharacters: 'Add more characters in Small WeChat.',
+ };
+ export const tableGameRoomCopy = (lang = getLang()) => lang === 'en' ? en : lang === 'zh-TW' ? tw : zh;
+diff --git a/src/pages/StoryRoomsPage.tsx b/src/pages/StoryRoomsPage.tsx
+index 9f942b12..87211d4c 100644
+--- a/src/pages/StoryRoomsPage.tsx
++++ b/src/pages/StoryRoomsPage.tsx
+@@ -1,7 +1,8 @@
++import { PlayCover } from '../components/PlayCover';
+ import {ConversationNotice} from '../components/ConversationNotice';
+ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+-import { ArrowLeft, ArrowDown, Users, Copy, Check, Send, BookOpen, MessageCircle, MoreHorizontal, ChevronRight, Film, Wallet, UserPlus, Play, RefreshCw, X } from 'lucide-react';
++import { ArrowLeft, ArrowDown, Users, Copy, Check, Send, BookOpen, MessageCircle, ChevronRight, Search, Film, Wallet, UserPlus, Play, RefreshCw, X } from 'lucide-react';
+ import { lazyDialog } from '../components/ui/lazyDialog';
+ import Modal from '../components/ui/Modal';
+ import RoomMysteryPanel from '../components/RoomMysteryPanel';
+@@ -371,7 +372,7 @@ export default function StoryRoomsPage() {
+   const memberReadiness = () => <ul className="room-readiness-list">{readiness.members.map(row => {
+     const member = row.member, role = room?.scenario.roles.find(item => item.id === member.roleId);
+     return <li key={member.userId} data-user-id={member.userId} className="room-member-readiness">
+-      <div className="room-member-heading"><strong>{member.displayName}{member.userId === identity && ' · ' + c('you')}</strong><span className="room-member-online" data-online={onlineState(member)}>{onlineText(member)}</span>{roleControl(member) && <span>{roleControl(member)}</span>}</div>
++      <Avatar role={role} /><div className="room-member-heading"><strong>{member.displayName}{member.userId === identity && ' · ' + c('you')}</strong><span className="room-member-online" data-online={onlineState(member)}>{onlineText(member)}</span>{roleControl(member) && <span>{roleControl(member)}</span>}</div>
+       <div className="room-member-checks"><span className="room-member-role">{role ? <Check size={13} aria-hidden="true" /> : <Users size={13} aria-hidden="true" />}{role?.name || c('rolePending')}</span><span className="room-member-budget">{row.budgetReady === true ? <Check size={13} aria-hidden="true" /> : <Wallet size={13} aria-hidden="true" />}{c(row.budgetReady === undefined ? 'budgetUnknown' : row.budgetReady ? 'budgetConfirmed' : 'budgetPending')}</span></div>
+     </li>;
+   })}</ul>;
+@@ -428,20 +429,23 @@ export default function StoryRoomsPage() {
+       <header className="room-header">
+         <Link to={id ? '/story-rooms' : '/?open=play'} className="room-button room-icon room-quiet" aria-label={id ? c('back') : playTogetherCopy().title}><ArrowLeft aria-hidden="true" size={21} /></Link>
+         <div className="room-heading"><h1 ref={heading} tabIndex={-1}>{room?.scenario.title || c('title')}</h1><p>{room ? <>{c(room.phase)} · {room.members.length}/4 {c('players')}</> : c('groupChat')}</p></div>
+-        {identity && (room ? <button type="button" className="room-button room-icon room-quiet" aria-label={c('details')} onClick={() => openInfo('people')}><MoreHorizontal size={24} aria-hidden="true" /></button> : <button type="button" className="room-button room-icon room-quiet" aria-label={c('refresh')} disabled={busy || loading} onClick={() => { void perform(() => refresh()); }}><RefreshCw size={19} aria-hidden="true" /></button>)}
++        {identity && (room ? <button type="button" className="room-button room-members-trigger" onClick={() => openInfo('people')} aria-label={c('details') + ' · ' + c('members') + ' · ' + (connected ? c('online') + ' ' + readiness.members.filter(row => row.online).length : c('presenceUnknown'))}><Users size={16} aria-hidden="true" /><span className="room-members-label">{c('roomShort')}</span><span className="room-members-online">{connected ? c('online') + ' ' + readiness.members.filter(row => row.online).length : c('presenceUnknown')}</span><ChevronRight size={13} aria-hidden="true" /></button> : <button type="button" className="room-button room-icon room-quiet" aria-label={c('refresh')} disabled={busy || loading} onClick={() => { void perform(() => refresh()); }}><RefreshCw size={19} aria-hidden="true" /></button>)}
+       </header>
+       {status&&<div className="room-status flex items-center justify-between gap-2"><span role="status">{status}</span><button type="button" className="room-button room-icon room-quiet" aria-label={c('close')} onClick={()=>setStatus('')}><X size={16} aria-hidden="true"/></button></div>}
+       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
+       {error && !sheet && <div className="room-error"><p role="alert">{error}</p><button type="button" className="room-button room-icon room-quiet" aria-label={c('refresh')} disabled={busy} onClick={() => { void perform(() => refresh()); }}><RefreshCw size={17} aria-hidden="true" /></button><button type="button" className="room-button room-icon room-quiet" aria-label={c('close')} onClick={() => setError('')}><X size={17} aria-hidden="true" /></button></div>}
+-      {!identity ? <div className="room-login"><span className="room-welcome-icon"><Users size={32} aria-hidden="true" /></span><h2>{c('groupChat')}</h2><p>{c('intro')}</p><button type="button" className="room-button room-primary" onClick={() => setAuthOpen(true)}>{c('login')}</button><p className="room-muted">{c('loginHelp')}</p></div>
++      {!identity ? <div className="room-login"><span className="room-welcome-icon"><PlayCover game="story-rooms" /></span><h2>{c('groupChat')}</h2><p>{c('intro')}</p><button type="button" className="room-button room-primary" onClick={() => setAuthOpen(true)}>{c('login')}</button><p className="room-muted">{c('loginHelp')}</p></div>
+       : loading ? <div className="room-loading" role="status"><Users size={28} aria-hidden="true" />{c('loading')}</div>
+       : !id ? <>
+-        {rooms.length > 0 && <Panel title={c('rooms')}><ul className="room-list">{rooms.map(item => <li key={item.id}><Link to={'/story-rooms/' + item.id} className="room-saved"><span className="room-saved-avatar"><MessageCircle size={22} aria-hidden="true" /></span><span className="room-saved-title"><strong>{item.title}</strong><span>{c(item.phase)} · {item.players}/4 {c('players')}</span></span><ChevronRight size={18} aria-hidden="true" /></Link></li>)}</ul></Panel>}
++        {rooms.length > 0 && <Panel title={c('rooms')}><ul className="room-list">{rooms.map(item => {
++          const cover = scenarios.find(scenario => scenario.title === item.title)?.cover;
++          return <li key={item.id}><Link to={'/story-rooms/' + item.id} className="room-saved"><span className="room-saved-avatar">{cover ? <img src={cover} alt="" /> : <PlayCover game="story-rooms" />}</span><span className="room-saved-title"><strong>{item.title}</strong><span>{c(item.phase)} · {item.players}/4 {c('players')}</span></span><ChevronRight size={18} aria-hidden="true" /></Link></li>;
++        })}</ul></Panel>}
+         {!rooms.length && !scenarios.length && !error && <p className="room-home-empty">{c('empty')}</p>}
+-        <div className="room-home-intro"><p>{c('groupIntro')}</p><span className="room-muted">2～4 {c('players')} · {c('chatFree')}</span></div>
++        <div className="room-home-intro"><div><h2>{c('pickStory')}</h2><p>{c('groupIntro')}</p><span>2–4 {c('players')} · {c('chatFree')}</span></div><div className="room-marquee"><PlayCover game="story-rooms" /></div></div>
+         {invitation && <button type="button" className="room-button room-primary" disabled={busy} onClick={() => { void perform(async isCurrent => { const next = await joinRoom(invitation); if (isCurrent()) navigate('/story-rooms/' + next.id, { replace: true }); }); }}>{c('join')}</button>}
+         {scenarios.map(scenario => <section key={scenario.id} className="room-scenario">
+-          <div className="room-scenario-art"><img src={scenario.cover || scenario.roles.find(role => role.avatar)?.avatar} alt="" /><span><Film size={18} aria-hidden="true" />{c('title')}</span></div>
++          <div className="room-scenario-art"><img src={scenario.cover || scenario.roles.find(role => role.avatar)?.avatar} alt="" /><span>{scenario.kind === 'mystery' ? <Search size={14} aria-hidden="true" /> : <Film size={14} aria-hidden="true" />}{c(scenario.kind === 'mystery' ? 'genreMystery' : 'genreStory')}</span></div>
+           <div className="room-scenario-content"><h2>{scenario.title}</h2><p>{scenario.id === 'zhouyansheng-oldcinema' ? c('cinemaTeaser') : scenario.background}</p><div className="room-inline room-scenario-bottom"><div className="room-avatar-stack" aria-hidden="true">{scenario.roles.map(role => <Avatar key={role.id} role={role} />)}</div><button type="button" className="room-button room-primary" disabled={busy} onClick={() => { void perform(async isCurrent => { const next = await createRoom(scenario.id, language()); if (isCurrent()) navigate('/story-rooms/' + next.id); }); }}>{c('create')}<ChevronRight size={17} aria-hidden="true" /></button></div></div>
+         </section>)}
+ 
+@@ -450,9 +454,8 @@ export default function StoryRoomsPage() {
+         <div className="room-channels" role="group" aria-label={c('channel')}>
+           <button type="button" className={channel === 'story' ? 'room-channel-active' : ''} aria-pressed={channel === 'story'} onClick={() => changeChannel('story')}><BookOpen size={16} aria-hidden="true" />{c('story')}{unread('story') > 0 && <span className="room-unread">{unread('story')}</span>}</button>
+           <button type="button" className={channel === 'discussion' ? 'room-channel-active' : ''} aria-pressed={channel === 'discussion'} onClick={() => changeChannel('discussion')}><MessageCircle size={16} aria-hidden="true" />{c('discussion')}{unread('discussion') > 0 && <span className="room-unread">{unread('discussion')}</span>}</button>
+-          <button type="button" className="room-members-trigger" onClick={() => openInfo('people')} aria-label={c('members') + ' · ' + (connected ? c('online') + ' ' + readiness.members.filter(row => row.online).length : c('presenceUnknown'))}><Users size={16} aria-hidden="true" /><span className="room-members-label">{c('peopleShort')} {room.members.length}</span><span className="room-members-online">{connected ? c('online') + ' ' + readiness.members.filter(row => row.online).length : c('presenceUnknown')}</span><ChevronRight size={13} aria-hidden="true" /></button>
++          {room.mystery && <button type="button" className="room-button room-mystery-trigger" onClick={() => openInfo('mystery')}><Search size={15} aria-hidden="true" />{c('investigate')} <span>{room.mystery.stage}/3</span></button>}
+         </div>
+-        {room.mystery && <button type="button" className="room-button room-mystery-trigger" onClick={() => openInfo('mystery')}><BookOpen size={16} aria-hidden="true" />{mysteryLabel(room.language)} · {room.mystery.stage}/3</button>}
+         <div className="room-feed-wrap">
+           <div className="room-feed" ref={feed} tabIndex={0} role="region" aria-label={c(channel)} onScroll={event => { const node = event.currentTarget; follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 72; feedPosition.current[channel] = { top: node.scrollTop, pinned: follow.current }; if (follow.current) setNewMessages(false); }}>
+             {room.phase === 'lobby' && <section className="room-preparation" aria-label={c('preparation')}><div className="room-preparation-heading"><h2>{c('preparation')}</h2><span>{connected ? readiness.members.filter(row => row.ready).length + '/' + room.members.length + ' ' + c('ready') : c('presenceUnknown')}</span></div>{memberReadiness()}<p>{c('preparationHelp')}</p></section>}
+@@ -472,7 +475,7 @@ export default function StoryRoomsPage() {
+           {newMessages && <button type="button" className="room-jump room-button" onClick={() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight; follow.current = true; setNewMessages(false); }}><ArrowDown size={16} aria-hidden="true" />{c('newMessages')}</button>}
+         </div>
+         <div className="room-chat-dock">
+-          {room.phase === 'lobby' && <div className="room-lobby-tools"><div className="room-lobby-next" role="status"><strong>{lobbyTitle}</strong><p>{lobbyHelp}</p></div><div className="room-setup-actions"><button type="button" disabled={busy || (lobbyAction === 'refresh' && connection === 'checking') || room.capacityOwnerDeleted} className={'room-button room-lobby-primary ' + (lobbyAction === 'start' ? 'room-primary room-start' : lobbyAction === 'return' ? 'room-primary room-return-button' : '')} onClick={doLobbyAction}>{lobbyAction === 'start' ? <Play size={15} aria-hidden="true" /> : null}{lobbyLabel}</button>{lobbyAction !== 'wait' && <button type="button" className="room-button room-quiet" onClick={() => openInfo('people')}>{c('viewPreparation')}</button>}{room.inviteUrl && lobbyAction !== 'invite' && <button type="button" className="room-button room-quiet" onClick={() => openInfo('people')}><UserPlus size={15} aria-hidden="true" />{c('inviteShort')}</button>}</div>{room.hostUserId === identity && lobbyAction !== 'start' && <button type="button" disabled={busy || !connected || !readiness.canStart} className="room-button room-start" onClick={() => { void action('start', { revision: room.revision }); }}><Play size={15} aria-hidden="true" />{c('start')}</button>}</div>}
++          {room.phase === 'lobby' && <div className="room-lobby-tools"><div className="room-lobby-next" role="status"><strong>{lobbyTitle}</strong><p>{lobbyHelp}</p></div><div className="room-setup-actions"><button type="button" disabled={busy || (lobbyAction === 'refresh' && connection === 'checking') || room.capacityOwnerDeleted} className={'room-button room-lobby-primary ' + (lobbyAction === 'start' ? 'room-primary room-start' : lobbyAction === 'return' ? 'room-primary room-return-button' : '')} onClick={doLobbyAction}>{lobbyAction === 'start' ? <Play size={15} aria-hidden="true" /> : null}{lobbyLabel}</button>{lobbyAction !== 'wait' && <button type="button" className="room-button room-quiet" onClick={() => openInfo('people')}>{c('viewPreparation')}</button>}{room.inviteUrl && lobbyAction !== 'invite' && <button type="button" className="room-button room-quiet" onClick={() => openInfo('people')}><UserPlus size={15} aria-hidden="true" />{c('inviteShort')}</button>}</div>{room.hostUserId === identity && lobbyAction !== 'start' && <button type="button" disabled={busy || !connected || !readiness.canStart} className="room-button room-start room-lobby-start-pending" onClick={() => { void action('start', { revision: room.revision }); }}><Play size={15} aria-hidden="true" />{c('start')}</button>}</div>}
+           {(!composeState.canSend || room.capacityOwnerDeleted || (room.phase === 'paused' && channel === 'discussion')) && room.phase !== 'lobby' && room.phase !== 'ended' && <section className="room-compose-guidance" aria-label={c('draft')}>
+             <div id="room-compose-reason" role="status"><p>{room.capacityOwnerDeleted ? c('ownerDeleted') : composeState.reason === 'paused' || room.phase === 'paused' && channel === 'discussion' && connected && !running ? recovery?.vote ? c('composerPausedDiscuss') : pauseHelp : composeReason}</p>{composeState.waitingUserIds.length > 0 && <p className="room-compose-waiting">{c('voteWaiting')}{composeState.waitingUserIds.map(name).join('、')}</p>}{room.phase === 'paused' && !recovery?.vote && !running && connected && readiness.members.some(row => !row.active) && <p className="room-compose-waiting">{c('waitingFor')}{readiness.members.filter(row => !row.active).map(row => row.member.displayName + ' (' + (row.member.away ? c('away') : onlineText(row.member)) + ')').join('、')}</p>}</div>
+             <div className="room-compose-actions">
+@@ -482,28 +485,28 @@ export default function StoryRoomsPage() {
+             </div>
+           </section>}
+           {room.generation?.state === 'failed' && <ConversationNotice key={room.id+':'+room.generation.id} label={c('interrupted')}><div className="room-runtime-notice" role="status"><p>{c('interrupted')}</p><button type="button" className="room-button room-quiet" disabled={busy} onClick={() => { void perform(() => refresh()); }}>{c('refreshBilling')}</button></div></ConversationNotice>}
+-          {available && room.phase === 'playing' && !running && <div className="room-advance-bar"><span>{isHost ? c('chatFree') : c('hostWait') + ' · ' + name(room.actingHostUserId)}</span><button type="button" className="room-button room-next" disabled={busy || !connected || !myReadiness?.active || room.capacityOwnerDeleted} onClick={() => currentQuote ? setSheet('cost') : isHost ? void askQuote() : void askQuote(true)}><Film size={16} aria-hidden="true" />{currentQuote ? c('reviewCost') : isHost ? c('advanceShort') : c('sponsor')}{currentQuote && ownMaximum > 0 && <strong>{number(ownMaximum)}</strong>}<ChevronRight size={15} aria-hidden="true" /></button></div>}
++          {available && room.phase === 'playing' && !running && <div className="room-advance-bar"><span>{isHost ? c('reviewBeforeAdvance') : c('hostWait') + ' · ' + name(room.actingHostUserId)}</span><button type="button" className="room-button room-next" disabled={busy || !connected || !myReadiness?.active || room.capacityOwnerDeleted} onClick={() => currentQuote ? setSheet('cost') : isHost ? void askQuote() : void askQuote(true)}><Film size={16} aria-hidden="true" />{currentQuote ? c('reviewCost') : isHost ? c('advanceShort') : c('sponsor')}{currentQuote && ownMaximum > 0 && <strong>{number(ownMaximum)}</strong>}<ChevronRight size={15} aria-hidden="true" /></button></div>}
+           {available ? <form onSubmit={submit} className="room-composer"><label htmlFor="room-draft" className="sr-only">{c('draft')}{selectedRole && channel === 'story' ? ' · ' + selectedRole.name : ''}</label><div className="room-composer-row"><textarea ref={composer} id="room-draft" rows={1} maxLength={messageLimit} value={drafts[channel]} placeholder={c(blockedStory ? 'composerDraftPlaceholder' : channel === 'story' ? 'storyPlaceholder' : 'discussionPlaceholder')} onChange={event => setDrafts(previous => ({ ...previous, [channel]: event.target.value }))} className="room-field" aria-describedby={(composeState.canSend || room.phase === 'lobby' ? '' : 'room-compose-reason ') + 'room-compose-hint room-send-keys'} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && window.matchMedia('(hover: hover) and (pointer: fine)').matches) { event.preventDefault(); if (!busy && composeState.canSend && drafts[channel].trim()) event.currentTarget.form?.requestSubmit(); } }} /><button type="submit" disabled={busy || !composeState.canSend || !drafts[channel].trim()} aria-label={c(channel === 'story' ? 'sendStory' : 'sendDiscussion')} title={composeState.canSend ? undefined : composeReason} aria-describedby={composeState.canSend ? undefined : room.phase === 'lobby' ? 'room-compose-hint' : 'room-compose-reason room-compose-hint'} className="room-button room-primary room-send"><Send size={17} aria-hidden="true" /><span>{c(channel === 'story' ? 'sendStory' : 'sendDiscussion')}</span></button></div><div className="room-composer-meta"><p id="room-compose-hint">{!composeState.canSend ? room.phase === 'lobby' ? c('lobbyStoryHint') : c('composerDraftPlaceholder') : channel === 'story' ? (selectedRole?.name ? selectedRole.name + ' · ' : '') + c('chatFree') : c('discussionHelp')}</p>{drafts[channel].length > 0 && <span>{drafts[channel].length}/{messageLimit}</span>}</div></form> : <p className="room-ended-note">{c('readOnly')}</p>}
+           <p id="room-send-keys" className="room-key-hint">{c('sendKeys')}</p><p className="room-ai-disclosure">{c('aiDisclosure')}</p>
+         </div>
+       </> : <p className="room-loading">{c('lost')}</p>}
+     </div>
+-    {sheet && room && <Modal title={c(sheet === 'info' ? 'details' : sheet === 'cost' ? 'quoteTitle' : sheet === 'resume' ? 'resumeShort' : 'end')} ariaLabel={c(sheet === 'info' ? 'details' : sheet === 'cost' ? 'quoteTitle' : sheet === 'resume' ? 'resumeShort' : 'end')} panelRef={dialogPanel} onClose={closeSheet} onBack={backFromSheet} closeLabel={c('close')} showClose={false} surface="bg-clay-surface" width="max-w-xl" padding="p-4 sm:p-6" panelClassName="room-dialog" topSlot={<button type="button" className="room-button room-icon room-dialog-close" aria-label={c('close')} onClick={closeSheet}><X size={19} aria-hidden="true" /></button>}>
++    {sheet && room && <Modal ariaLabel={c(sheet === 'info' ? 'details' : sheet === 'cost' ? 'quoteTitle' : sheet === 'resume' ? 'resumeShort' : 'end')} panelRef={dialogPanel} onClose={closeSheet} onBack={backFromSheet} closeLabel={c('close')} showClose={false} surface="bg-clay-surface" width="max-w-xl" padding="p-4 sm:p-6" panelClassName="room-dialog" topSlot={<div className="room-dialog-header"><h2>{c(sheet === 'info' ? 'details' : sheet === 'cost' ? 'quoteTitle' : sheet === 'resume' ? 'resumeShort' : 'end')}</h2><button type="button" className="room-button room-icon room-dialog-close" aria-label={c('close')} onClick={closeSheet}><X size={19} aria-hidden="true" /></button></div>}>
+       {error && <p className="room-error" role="alert">{error}</p>}
+       {!connected && <div className="room-connection-banner room-modal-connection" role="status"><div><strong>{c(connection === 'checking' ? 'connectionChecking' : 'connectionLost')}</strong><p>{c('connectionHelp')}</p></div><button type="button" className="room-button room-connection-retry" disabled={connection === 'checking'} onClick={() => { void heartbeat(); }}>{c('retryConnection')}</button></div>}
+       {sheet === 'resume' ? <><p className="room-resume-help">{c('composerResumeHelp')}</p>{room.phase === 'paused' ? resumeContent() : <p>{c(room.phase === 'playing' ? 'chatFree' : room.phase)}</p>}</> : sheet === 'info' ? <>
+-        <div className="room-info-tabs" role="group" aria-label={c('details')}>{(['people', 'budget', 'scene', ...(room.mystery ? ['mystery' as const] : [])] as const).map(tab => <button key={tab} type="button" className={'room-button ' + (infoTab === tab ? 'room-tab-selected' : '')} aria-pressed={infoTab === tab} onClick={() => setInfoTab(tab)}>{tab === 'mystery' ? mysteryLabel(room.language) : c(tab === 'people' ? 'members' : tab === 'budget' ? 'budgetShort' : 'scene')}</button>)}</div>
++        <div className="room-info-tabs" role="group" aria-label={c('details')}>{(['people', 'budget', 'scene', ...(room.mystery ? ['mystery' as const] : [])] as const).map(tab => <button key={tab} type="button" className={'room-button ' + (infoTab === tab ? 'room-tab-selected' : '')} aria-label={tab === 'mystery' ? mysteryLabel(room.language) : c(tab === 'people' ? 'members' : tab === 'budget' ? 'budgetShort' : 'scene')} aria-pressed={infoTab === tab} onClick={() => setInfoTab(tab)}>{tab === 'mystery' ? c('investigate') : c(tab === 'people' ? 'tabRoles' : tab === 'budget' ? 'tabBudget' : 'tabScene')}</button>)}</div>
+         {infoTab === 'mystery' && room.mystery ? <RoomMysteryPanel key={room.id + identity} room={room} identity={identity} disabled={busy || !connected || running} onAction={action} /> : infoTab === 'people' ? <>
++          {room.phase === 'lobby' && room.inviteUrl && <div className="room-invitation"><label htmlFor="room-invite">{c('invite')}</label><div className="room-inline"><input id="room-invite" value={new URL(room.inviteUrl, window.location.origin).href} readOnly onFocus={event => event.currentTarget.select()} className="room-field" /><button type="button" className="room-button room-primary" onClick={copyInvite}>{copied ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}{c(copied ? 'copiedShort' : 'copy')}</button></div><p className="room-muted">{c('inviteHelp')}</p></div>}
+           <p className="room-muted room-host-line">{hostLabel}: {name(room.actingHostUserId)}</p>
+           <div className="room-role-grid">{room.scenario.roles.map(role => {
+             const member = room.members.find(player => player.roleId === role.id);
+             return <article key={role.id} className={'room-role ' + (member?.userId === identity ? 'room-role-selected' : '')}><div className="room-inline"><Avatar role={role} /><div><h3>{role.name}</h3><p className="room-muted">{member ? member.displayName + ' · ' + c(member.control === 'returning' ? 'returning' : member.control === 'ai' ? 'substitute' : member.away ? 'away' : 'here') : c(room.phase === 'lobby' ? 'availableRole' : 'npc')}</p></div>{room.phase === 'lobby' && <button type="button" className="room-button room-role-choose" aria-label={role.name + ' · ' + c(member?.userId === identity ? 'selected' : 'choose')} disabled={busy || !connected || !!member} onClick={() => { void action('role', { revision: room.revision, roleId: role.id }); }}>{member?.userId === identity ? <Check size={17} aria-hidden="true" /> : c('chooseShort')}</button>}</div><p>{role.description}</p><details><summary>{c('goal')} · {c('relationships')}</summary><p><strong>{c('goal')}: </strong>{role.goal}</p><p><strong>{c('relationships')}: </strong>{role.relationships}</p></details></article>;
+           })}</div>
+           <section className="room-preparation room-preparation-dialog" aria-label={c('preparation')}><h3>{c(room.phase === 'lobby' ? 'preparation' : 'members')}</h3>{memberReadiness()}<details><summary>{c('rules')}</summary><p>{c('presenceHelp')}</p></details></section>
+-          {room.phase === 'lobby' && room.inviteUrl && <div className="room-invitation"><label htmlFor="room-invite">{c('invite')}</label><div className="room-inline"><input id="room-invite" value={new URL(room.inviteUrl, window.location.origin).href} readOnly onFocus={event => event.currentTarget.select()} className="room-field" /><button type="button" className="room-button" onClick={copyInvite}>{copied ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}{c('copy')}</button></div><p className="room-muted">{c('inviteHelp')}</p></div>}
+           <div className="room-info-actions"><button type="button" className="room-button" disabled={busy} onClick={() => { void perform(() => refresh()); }}><RefreshCw size={16} aria-hidden="true" />{c('refresh')}</button>{available && room.phase !== 'lobby' && <button type="button" className="room-button" disabled={busy || !connected} onClick={() => { void action(me?.away || me?.control !== 'human' ? 'rejoin' : 'away', me?.away || me?.control !== 'human' ? {} : { away: true }); }}>{me?.away || me?.control !== 'human' ? c('return') : c('markAway')}</button>}{isHost && available && room.phase !== 'lobby' && <button type="button" className="room-button" disabled={busy || running} onClick={() => setSheet('end')}>{c('end')}</button>}</div>
+-        </> : infoTab === 'budget' ? <div className="room-budget-content"><p>{c('budgetHelp')}</p>{room.ownBudget && <div className="room-budget-summary"><div><span>{c('spent')}</span><strong>{number(room.ownBudget.spent)}</strong></div><div><span>{c('held')}</span><strong>{number(room.ownBudget.held)}</strong></div><div><span>{c('limit')}</span><strong>{number(room.ownBudget.limit)}</strong></div><p>{room.ownBudget.revoked ? c('revoked') : c('expires') + ' ' + new Date(room.ownBudget.expiresAt).toLocaleString(getLang())}</p></div>}{available && <form onSubmit={event => { event.preventDefault(); void perform(async isCurrent => { const next = await roomAction(id!, 'budget', { limit: Number(budget), substitutionConsent: consent, revoked: false }); if (isCurrent()) { setStatus(c(next.phase === 'paused' ? 'budgetSavedPaused' : 'budgetSaved')); setSheet(next.phase === 'paused' ? 'resume' : null); } return next; }); }}><label htmlFor="room-budget">{c('limit')}</label><input id="room-budget" type="number" min="0" step="0.1" required value={budget} onChange={event => setBudget(event.target.value)} className="room-field" inputMode="decimal" /><label className="room-checkbox"><input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} /><span>{c('consent')}</span></label><div className="room-inline"><button type="submit" disabled={busy || !connected || running} className="room-button room-primary">{c('authorize')}</button>{room.ownBudget && !room.ownBudget.revoked && <button type="button" disabled={busy || !connected} className="room-button" onClick={() => { void action('budget', { limit: room.ownBudget!.limit, substitutionConsent: true, revoked: true }); }}>{c('revoke')}</button>}</div></form>}</div>
+-        : <div className="room-story-info"><h3>{room.scenario.title}</h3><p>{room.scenario.background}</p><h3>{c('opening')}</h3><p>{room.scenario.opening}</p><details><summary>{c('rules')}</summary><p>{c('rulesBody')}</p><p>{c('startHelp')}</p><p>{c('capacity')}</p><p>{room.mystery ? room.scenario.background : c('disclosure')}</p></details></div>}
++        </> : infoTab === 'budget' ? <div className="room-budget-content"><p>{c('budgetHelp')}</p>{room.ownBudget && <div className="room-budget-summary"><div><span>{c('spent')}</span><strong>{number(room.ownBudget.spent)}</strong></div><div><span>{c('held')}</span><strong>{number(room.ownBudget.held)}</strong></div><div><span>{c('limitShort')}</span><strong>{number(room.ownBudget.limit)}</strong></div><p>{room.ownBudget.revoked ? c('revoked') : c('expires') + ' ' + new Date(room.ownBudget.expiresAt).toLocaleString(getLang())}</p></div>}{available && <form onSubmit={event => { event.preventDefault(); void perform(async isCurrent => { const next = await roomAction(id!, 'budget', { limit: Number(budget), substitutionConsent: consent, revoked: false }); if (isCurrent()) { setStatus(c(next.phase === 'paused' ? 'budgetSavedPaused' : 'budgetSaved')); setSheet(next.phase === 'paused' ? 'resume' : null); } return next; }); }}><label htmlFor="room-budget">{c('limit')}</label><input id="room-budget" type="number" min="0" step="0.1" required value={budget} onChange={event => setBudget(event.target.value)} className="room-field" inputMode="decimal" /><label className="room-checkbox"><input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} /><span>{c('consent')}</span></label><div className="room-inline"><button type="submit" disabled={busy || !connected || running} className="room-button room-primary">{c('authorize')}</button>{room.ownBudget && !room.ownBudget.revoked && <button type="button" disabled={busy || !connected} className="room-button" onClick={() => { void action('budget', { limit: room.ownBudget!.limit, substitutionConsent: true, revoked: true }); }}>{c('revoke')}</button>}</div></form>}</div>
++        : <div className="room-story-info">{room.scenario.cover && <img src={room.scenario.cover} alt="" className="room-story-banner" />}<h3>{room.scenario.title}</h3><p>{room.scenario.background}</p><h3>{c('opening')}</h3><p>{room.scenario.opening}</p><details><summary>{c('rules')}</summary><p>{c('rulesBody')}</p><p>{c('startHelp')}</p><p>{c('capacity')}</p><p>{room.mystery ? room.scenario.background : c('disclosure')}</p></details></div>}
+       </> : sheet === 'cost' ? <div className="room-cost">
+         {presentBudgetBlockers.length > 0 && <div className="room-notice"><p>{c('aiBudgetBlocked')}{presentBudgetBlockers.map(row => row.member.displayName).join('、')}</p><button type="button" className="room-button" onClick={() => openInfo(budgetReady ? 'people' : 'budget')}>{c(budgetReady ? 'viewPreparation' : 'budgetShort')}</button></div>}{currentQuote ? <><div className="room-my-cost"><span>{c('myShare')}</span><strong>{number(ownMaximum)}<small>{c('energy')}</small></strong></div><p className="room-muted">{c('quoteExpires')} {messageTime(currentQuote.expiresAt, true)}</p>{currentQuote.sponsorUserId && <div className="room-notice"><strong>{name(currentQuote.sponsorUserId)} · {currentQuote.sponsorConfirmed ? c('sponsored') : c('sponsor')}</strong><p>{c(currentQuote.sponsorUserId === identity ? 'sponsorHelp' : currentQuote.sponsorConfirmed ? 'sponsorOthersConfirmed' : 'sponsorWaiting')}</p></div>}<dl><div><dt>{c('estimate')}</dt><dd>{number(currentQuote.estimatedTotal)} {c('energy')}</dd></div><div><dt>{c('maximum')}</dt><dd>{number(currentQuote.maximumTotal)} {c('energy')}</dd></div></dl><details className="room-cost-details"><summary>{c('costDetails')}</summary><p>{c('quoteHelp')}</p></details><div className="room-cost-actions">{currentQuote.sponsorUserId === identity && !currentQuote.sponsorConfirmed && <button type="button" className="room-button room-primary" disabled={busy || !connected} onClick={() => { void action('sponsor', { quoteId: currentQuote.id, confirm: true }); }}>{c('confirmSponsor')}</button>}{ownMaximum > 0 && <><button type="button" className="room-button" disabled={busy || !connected || fundingApprovedQuote === currentQuote.id} onClick={() => { void perform(async isCurrent => { const next = await roomAction(id!, 'funding-consent', { quoteId: currentQuote.id, confirm: true }); if (isCurrent()) setFundingApprovedQuote(currentQuote.id); return next; }); }}>{fundingApprovedQuote === currentQuote.id ? <Check size={17} aria-hidden="true" /> : null}{c(fundingApprovedQuote === currentQuote.id ? 'fundingApproved' : 'funding')}</button><p className="room-muted">{c('fundingHelp')}</p></>}{isHost && (!currentQuote.sponsorUserId || currentQuote.sponsorConfirmed) && <button type="button" className="room-button room-primary" disabled={busy || !connected} onClick={() => { void perform(async isCurrent => { const next = await roomAction(id!, 'advance', { revision: currentQuote.roomRevision, quoteId: currentQuote.id, confirm: true }); if (isCurrent()) setSheet(null); return next; }); }}><Play size={17} aria-hidden="true" />{c('confirmAdvance')}</button>}{currentQuote.sponsorUserId !== identity && <button type="button" className="room-button" disabled={busy || !connected || !!me?.away} onClick={() => { void askQuote(true); }}>{c('sponsor')}</button>}</div></>
+         : <>{presentBudgetBlockers.length === 0 && <p>{c('quoteExpired')}</p>}<div className="room-inline">{isHost && <button type="button" className="room-button room-primary" disabled={busy || !connected || room.phase !== 'playing' || running || presentBudgetBlockers.length > 0} onClick={() => { void askQuote(); }}>{c('quote')}</button>}<button type="button" className="room-button" disabled={busy || !connected || !!me?.away || room.phase !== 'playing' || running || presentBudgetBlockers.length > 0} onClick={() => { void askQuote(true); }}>{c('sponsor')}</button></div></>}
+diff --git a/src/pages/story-rooms.css b/src/pages/story-rooms.css
+index b65bbc6e..0663d979 100644
+--- a/src/pages/story-rooms.css
++++ b/src/pages/story-rooms.css
+@@ -70,9 +70,8 @@ details.room-panel[open] > :not(summary) { margin-block-start: 12px; }
+ .room-channels { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding-inline: 12px; border-block-end: 1px solid var(--color-border, #e6e8e2); background: var(--color-surface, #fff); flex-shrink: 0; }
+ .room-channels > button { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; font-size: .8125rem; font-weight: 600; border-block-end: 2px solid transparent; color: var(--color-muted-fg, #667085); }
+ .room-channels > .room-channel-active { color: var(--color-primary-text, #167f50); border-block-end-color: currentColor; }
+-.room-channels > .room-members-trigger { margin-inline-start: auto; gap: 5px; font-size: .75rem; font-weight: 500; }
+ .room-members-online { color: var(--color-primary-text, #167f50); font-size: .6875rem; }
+-@media (max-width: 420px) { .room-members-label { display: none; } }
++
+ .room-channel-note { margin-inline-start: auto; font-size: .6875rem; color: var(--color-muted-fg, #667085); }
+ .room-unread { border-radius: 999px; font-size: .6875rem; min-width: 17px; padding: 0 4px; background: var(--color-primary-strong, #178353); color: #fff; }
+ .room-feed-wrap { position: relative; flex: 1; min-height: 100px; }
+@@ -264,7 +263,7 @@ details.room-panel[open] > :not(summary) { margin-block-start: 12px; }
+ .story-rooms-home .room-shell:not(.room-shell-chat) { gap: 16px; }
+ .story-rooms-home .room-home-intro { padding-block: 0; }
+ .story-rooms-home .room-home-intro p { margin-block: 0 4px; font-size: 15px; line-height: 1.55; text-wrap: balance; }
+-.story-rooms-home .room-home-intro p:lang(zh) { max-inline-size: 14em; text-wrap: wrap; }
++
+ .story-rooms-home .room-scenario-content > p { text-wrap: balance; }
+ .story-rooms-home .room-scenario-art img { object-position: center 20%; }
+ 
+@@ -300,3 +299,130 @@ details.room-panel[open] > :not(summary) { margin-block-start: 12px; }
+   .room-lobby-tools { grid-template-columns:1fr; gap:8px; }
+   .room-start { width:100%; }
+ }
++
++/* Friend rooms share the active skin's paper, text and accent colours. */
++.story-rooms,.room-dialog {
++  --room-paper:var(--color-surface,#fff);
++  --room-tint:var(--color-primary-lighter,#f0fdf4);
++  --room-accent:var(--color-primary-text,#167f50);
++  --room-line:var(--color-border,#e6e8e2);
++  --room-soft:var(--color-muted-fg,#667085);
++}
++.story-rooms-home .room-shell:not(.room-shell-chat) { gap:12px; }
++.room-saved-avatar,.room-welcome-icon,.room-marquee { position:relative; overflow:hidden; }
++.room-welcome-icon { width:144px; height:144px; }
++.room-saved-avatar { border-radius:12px; }
++.room-saved { padding-block:8px; min-height:60px; }
++.room-saved-title { gap:2px; }
++.room-panel { padding:12px 14px; gap:4px; border-radius:18px; }
++.room-panel h2 { font-size:13px; color:var(--room-soft); }
++.story-rooms-home .room-home-intro { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px; }
++.story-rooms-home .room-home-intro h2 { font-size:20px; font-weight:700; }
++.story-rooms-home .room-home-intro p { margin:4px 0; font-size:13px; }
++.room-home-intro > div > span { font-size:12px; color:var(--room-accent); }
++.room-marquee { width:clamp(80px,25vw,116px); height:clamp(80px,25vw,116px); flex:none; border-radius:22px; }
++.room-scenario { border-radius:20px; }
++.room-scenario-art > span { inset-inline-end:auto; inset-block-end:10px; gap:5px; background:#151810a6; padding:5px 9px; border-radius:10px; font-size:12px; }
++.story-rooms-home .room-scenario-art img { opacity:1; object-position:center 36%; }
++.room-scenario-content { padding:16px; gap:10px; }
++.room-scenario h2 { font-size:21px; }
++.story-rooms-home .room-scenario-content > p { text-wrap:wrap; font-size:14px; line-height:1.7; }
++@media (max-width:600px) { .room-scenario-art { height:clamp(126px,42vw,198px); } }
++.room-shell-chat > .room-header { padding:6px 10px; border:0; gap:6px; }
++.room-shell-chat .room-heading h1 { font-size:17px; }
++.room-heading > p { font-size:12px; margin:0; }
++.room-members-trigger { background:var(--room-tint); border:0; font-size:12px; color:var(--room-accent); gap:4px; padding-inline:9px; max-width:45%; }
++.room-members-online { font-size:12px; }
++.room-channels { padding:0 10px 6px; gap:4px; }
++.room-channels > button { flex:1; border:0; border-radius:12px; padding:6px; gap:5px; }
++.room-channels > .room-channel-active { background:var(--room-tint); box-shadow:inset 0 -2px currentColor; }
++.room-channels .room-mystery-trigger { margin:0; flex:1.35; align-self:stretch; color:var(--room-accent); }
++.room-mystery-trigger span { font-size:11px; font-weight:700; font-variant-numeric:tabular-nums; }
++.room-preparation { padding:14px; }
++.room-member-readiness { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:10px; padding-block:8px; }
++.room-member-readiness + li { border-top:1px solid var(--room-line); }
++.room-member-readiness .room-avatar { grid-row:1/3; align-self:center; border-radius:12px; }
++.room-member-online { margin-inline-start:auto; }
++.room-member-checks { gap:4px 10px; margin-top:2px; }
++.room-preparation > p { margin-block-start:6px; }
++.room-preparation-heading > span { color:var(--room-accent); background:var(--room-tint); padding:2px 8px; border-radius:10px; }
++.room-lobby-tools { padding-block:8px 0; gap:6px; }
++.room-lobby-next { gap:1px; font-size:13px; }
++.room-setup-actions { gap:4px; }
++.room-setup-actions > .room-lobby-primary { width:auto; flex:1 0 auto; max-width:100%; }
++.room-setup-actions .room-quiet { color:var(--room-accent); padding-inline:7px; }
++.room-advance-bar { padding-block:6px 0; }
++.room-advance-bar > span,.room-composer-meta { font-size:12px; }
++.room-composer-row { gap:7px; }
++.room-scene-message { border-inline-start:3px solid var(--room-accent); }
++.room-scene-label { color:var(--room-accent); }
++.room-message-by { gap:6px; }
++.room-message-by > span:first-child { font-weight:650; }
++.room-dialog { padding:0 16px 16px; scroll-padding-top:64px; }
++.room-dialog-header { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:4px; padding:8px 8px 6px 16px; margin-inline:-16px; margin-bottom:8px; background:var(--room-paper); }
++.room-dialog-header h2 { font-size:18px; }
++.room-dialog-close { position:static; border-radius:50%; background:var(--room-tint); color:var(--room-accent); }
++.room-info-tabs { margin:0 0 14px; gap:3px; border-radius:14px; padding:3px; background:var(--room-tint); flex-wrap:nowrap; }
++.room-info-tabs > button { flex:1 1 auto; border:0; padding-inline:3px; font-size:13px; color:var(--room-soft); background:transparent; }
++.room-info-tabs > .room-tab-selected { background:var(--room-paper); color:var(--room-accent); box-shadow:0 2px 6px #0001; }
++.room-invitation { gap:6px; margin-bottom:12px; }
++.room-invitation .room-inline { gap:6px; }
++.room-invitation .room-field { text-overflow:ellipsis; }
++.room-invitation .room-button { padding-inline:10px; font-size:13px; }
++.room-invitation .room-muted,.room-host-line { font-size:12px; }
++.room-host-line { margin-bottom:8px; }
++.room-role-grid { gap:8px; margin-bottom:12px; }
++.room-role { padding:12px 12px 4px; gap:5px; }
++.room-role p,.room-role summary { font-size:13px; line-height:1.65; }
++.room-role summary { color:var(--room-accent); }
++.room-role-selected { background:var(--room-tint); }
++.room-story-banner { width:100%; height:140px; object-fit:cover; object-position:center 32%; border-radius:13px; }
++.room-budget-content,.room-story-info,.room-cost,.room-mystery { gap:12px; font-size:14px; line-height:1.75; }
++.room-budget-summary,.room-my-cost { padding:14px; background:var(--room-tint); border-radius:14px; }
++.room-my-cost > strong { color:var(--room-accent); font-size:30px; }
++.room-cost-details,.room-story-info details { border-block:1px solid var(--room-line); }
++.room-mystery-stage { padding:10px 12px; border-radius:12px; background:var(--room-tint); color:var(--room-accent); }
++.room-mystery-clues { gap:6px; }
++.room-mystery details { padding:2px 12px; }
++.room-mystery details[open] { border-color:var(--room-accent); }
++@media(max-width:360px) {
++  .room-channels > button { padding-inline:3px; font-size:12px; gap:4px; }
++  .room-channels > button svg { display:none; }
++  .room-info-tabs > button { font-size:12px; }
++  .room-preparation { padding:10px; }
++}
++
++.room-saved-avatar > img { display:block; width:100%; height:100%; object-fit:cover; }
++.room-members-trigger .room-members-online { border-inline-start:1px solid var(--room-line); padding-inline-start:6px; }
++.room-mystery .room-mystery-book { background:var(--room-tint); }
++.room-mystery-book summary { color:var(--room-accent); }
++.room-mystery-book summary svg { display:inline-block; margin-inline-end:6px; vertical-align:-2px; }
++.room-mystery .room-mystery-stage + p { font-size:13px; color:var(--room-soft); }
++.room-investigation-steps { display:flex; gap:5px; margin-block-start:7px; }
++.room-investigation-steps > i { flex:1; height:4px; border-radius:2px; background:var(--room-line); }
++.room-investigation-steps > [data-active="true"] { background:var(--room-accent); }
++.room-mystery-field select { max-width:100%; }
++.room-budget-summary strong { margin-block-start:auto; }
++.room-cost dl > div { align-items:baseline; flex-wrap:nowrap; }
++.room-cost dl dd { flex:none; max-width:50%; text-align:end; }
++.room-lobby-tools { grid-template-columns:minmax(0,1fr) auto; }
++.room-lobby-tools > .room-setup-actions:last-child { grid-column:1/-1; }
++.room-lobby-start-pending { width:auto; font-size:12px; padding-inline:8px; }
++.room-setup-actions > .room-lobby-primary:not(.room-primary) { background:var(--room-tint); border-color:transparent; }
++@media(max-width:600px) {
++  .room-lobby-tools { gap:5px; }
++  .room-lobby-tools .room-start.room-lobby-start-pending { align-self:center; }
++  .room-scenario-bottom { gap:8px; }
++}
++@media(max-width:370px) {
++  .room-shell-chat .room-heading h1 { font-size:16px; }
++  .room-members-trigger { padding-inline:7px; }
++  .room-members-trigger > svg:first-child { display:none; }
++  .room-setup-actions > .room-button { padding-inline:6px; gap:4px; }
++  .room-send { min-width:46px; padding-inline:12px; }
++  .room-send:lang(en) > span { display:none; }
++  .room-home-intro > div > span { display:block; text-wrap:balance; }
++  .room-budget-summary { gap:8px; padding:11px; }
++  .room-budget-summary span { font-size:12px; }
++  .room-cost dl > div { font-size:13px; }
++}
