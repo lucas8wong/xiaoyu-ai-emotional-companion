@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 20:00 | [**Small WeChat dialogs**](deploy/patches/wechat-deep-20261216/) let you compare bubble designs, review memories, search earlier chats and keep voice edits when changing voices. Gift, sharing and backup screens now fit narrow phones. |
 | Dec 16, 19:16 | [**Mobile game rooms**](deploy/patches/gameplay-20261216/) give Gomoku, Dou Dizhu and Aeroplane Chess more space and simplify invitations. Friend story rooms now bring roles, clues and turn costs closer to the action. |
 | Dec 16, 18:48 | [**Small WeChat**](deploy/patches/wechat-mobile-20261216/) adds quick date searches, compact private chat tools and searchable group members. Friend profiles and Moments are easier to navigate on mobile. |
 | Dec 16, 18:31 | [**Play Together**](deploy/patches/play-gallery-20261216/) now shows six illustrations for each of 17 themes. The game picker in Small WeChat uses the same artwork. |
@@ -44,6 +45,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 20:00 | [**小微信操作窗口**](deploy/patches/wechat-deep-20261216/) 支持对比气泡、回看记忆来源和搜索旧对话。换音色后保留台词，优化送礼、分享和备份页面。 |
 | 12 月 16 日 19:16 | [**手机游戏房间**](deploy/patches/gameplay-20261216/) 优化五子棋、斗地主、飞行棋的邀请与操作，好友共演更方便选角、讨论、搜证和核对本轮费用。 |
 | 12 月 16 日 18:48 | [**小微信**](deploy/patches/wechat-mobile-20261216/) 可按日期快速查找聊天记录，私聊工具更紧凑，群聊支持搜索成员，好友资料和朋友圈更适合窄屏。 |
 | 12 月 16 日 18:31 | [**一起玩**](deploy/patches/play-gallery-20261216/) 的六个玩法随 17 款皮肤切换插画，小微信选游戏时也能看到对应封面。 |
