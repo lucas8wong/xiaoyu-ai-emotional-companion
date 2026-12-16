@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 13:20 | [**Story composer and menus**](deploy/patches/story-dock-20261216/) leave more room for reading and let readers reopen reply ideas. |
 | Dec 16, 12:17 | [**Mobile story controls**](deploy/patches/story-density-20261216/) show model details on two lines and fit dialogue and recap ranges together. |
 | Dec 16, 11:57 | [**Story reply toolbar**](deploy/patches/story-toolbar-20261216/) returns to separate controls with a one-tap rewrite arrow. |
 | Dec 16, 11:40 | [**Story controls on mobile**](deploy/patches/story-light-20261216/) keep both rows available with a labeled Rewrite button. Shorter setup and archive dialogs. |
@@ -36,6 +37,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 13:20 | [**剧情输入框与常用菜单**](deploy/patches/story-dock-20261216/) 帮写建议可收起重看，推进前看预估和上限，早期剧情提醒移至更多。 |
 | 12 月 16 日 12:17 | [**剧情阅读与参考栏**](deploy/patches/story-density-20261216/) 模型线路和名称分行，原文与摘要回合并排，优化模型与叙事弹窗。 |
 | 12 月 16 日 11:57 | [**剧情回复工具栏**](deploy/patches/story-toolbar-20261216/) 恢复分段按钮和独立的配音、费用及添加好友入口，圆箭头可直接打开重写。 |
 | 12 月 16 日 11:40 | [**手机剧情操作**](deploy/patches/story-light-20261216/) 保留两排工具，最新可重写回复旁可直接点「重写」，开场、推进和存档弹窗更简洁。 |

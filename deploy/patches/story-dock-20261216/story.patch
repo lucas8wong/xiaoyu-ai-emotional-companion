@@ -1,0 +1,1406 @@
+diff --git a/src/components/RoleplayComposerTools.tsx b/src/components/RoleplayComposerTools.tsx
+index 2c2fd020..1d991279 100644
+--- a/src/components/RoleplayComposerTools.tsx
++++ b/src/components/RoleplayComposerTools.tsx
+@@ -1,7 +1,7 @@
+ import type {StoryToolAction} from '../lib/storyToolLimits';
+ import { useRef, useState, type ReactNode } from 'react';
+ import { createPortal } from 'react-dom';
+-import { Plus, Sparkles, WandSparkles, Zap } from 'lucide-react';
++import { List, Loader2, Plus, Sparkles, WandSparkles, Zap } from 'lucide-react';
+ import { quotaChatRemain, quotaIsUnlimited } from '../lib/quotaDisplay';
+ import { energyBalance, formatEnergyBalance } from '../lib/energyBalance';
+ import { refreshQuota } from '../lib/quotaStore';
+@@ -45,7 +45,7 @@ export default function RoleplayComposerTools({ quota, disabled, loading, hasSug
+         <button type="button" className="rp-energy-button" data-testid="rp-composer-energy-details" aria-label={c.energyHint + ' · ' + balance} title={balance} aria-haspopup="dialog" onClick={() => { setOpen(true); void refreshQuota(); }}>
+           <span className="rp-energy-values">
+             {split.creditEnabled && !split.unlimited ? <>
+-              <span><span>{t('energyAvailable')}</span><strong>{amount(available)}</strong></span>
++              <span><span>{c.balanceLabel}</span><strong>{amount(available)}</strong></span>
+             </> : <span>{quota && quotaIsUnlimited(quota) ? <><Zap size={12} aria-hidden="true" /><strong>∞</strong></> : quota ? <><Zap size={12} aria-hidden="true" /><strong>{amount(quotaChatRemain(quota))}</strong></> : c.balanceLabel}</span>}
+           </span>
+         </button>
+@@ -53,13 +53,21 @@ export default function RoleplayComposerTools({ quota, disabled, loading, hasSug
+         {forecast && <div className="rp-tools-forecast">{forecast}</div>}
+       </div>
+       <div className="rp-action-row">
+-        <button type="button" data-testid="rp-story-boost" className="rp-action-card rp-action-card--boost" disabled={boostDisabled} onClick={onBoost} title={boost.intro} aria-label={c.advanceShort + ' · ' + c.advance + ' · ' + boost.paid}>
++        <button type="button" data-testid="rp-story-boost" className="rp-action-card rp-action-card--boost" aria-haspopup="dialog" disabled={boostDisabled} onClick={onBoost} title={boost.intro} aria-label={c.advanceShort + ' · ' + c.advance + ' · ' + boost.paid}>
+           <span className="rp-action-icon" aria-hidden="true"><Sparkles size={15} strokeWidth={2} /></span>
+           <span className="rp-action-text"><strong>{c.advanceShort}</strong><Zap className="rp-paid-mark" size={10} aria-hidden="true"><title>{c.paid}</title></Zap></span>
+         </button>
+-        <button type="button" className="rp-action-card" data-testid="rp-composer-suggest" disabled={disabled || loading} onClick={onSuggest} aria-busy={loading} aria-label={(loading ? c.loadingShort + ' · ' + c.loading : c.helpShort) + ' · ' + c.help + (hasSuggestions ? ' · ' + c.refresh : '') + ' · ' + c.paid} title={c.helpRule}>
+-          <span className="rp-action-icon" aria-hidden="true"><WandSparkles size={15} strokeWidth={2} /></span>
+-          <span className="rp-action-text"><strong>{loading ? c.loadingShort : c.helpShort}</strong><Zap className="rp-paid-mark" size={10} aria-hidden="true"><title>{c.paid}</title></Zap></span>
++        <button type="button" className="rp-action-card" data-testid="rp-composer-suggest" disabled={disabled}
++          data-ready={hasSuggestions} aria-haspopup="dialog" onClick={onSuggest} aria-busy={loading}
++          aria-label={loading ? c.loading : hasSuggestions ? c.reopenLabel : c.help + ' · ' + c.paid}
++          title={hasSuggestions ? c.reopenLabel : c.helpRule}>
++          <span className="rp-action-icon" aria-hidden="true">
++            {loading ? <Loader2 className="motion-safe:animate-spin" size={15}/> : hasSuggestions ? <List size={15}/> : <WandSparkles size={15}/>}
++          </span>
++          <span className="rp-action-text">
++            <strong data-testid={loading || hasSuggestions ? 'rp-suggest-reopen' : undefined}>{loading ? c.loadingShort : hasSuggestions ? c.reopen : c.helpShort}</strong>
++            {!hasSuggestions && !loading && <Zap className="rp-paid-mark" size={10} aria-hidden="true"><title>{c.paid}</title></Zap>}
++          </span>
+         </button>
+       </div>
+     </div>
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index 588b1d48..43dd1603 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -84,7 +84,7 @@ import CommunityUnreadDot from './CommunityUnreadDot';
+ import { useCustomStoryList } from '../hooks/useCustomStoryList';
+ import RoleplayComposerTools from './RoleplayComposerTools';
+ import { roleplayToolsCopy } from '../i18n/roleplayToolsCopy';
+-import { energyNumber } from '../lib/energyNumber';
++import StoryReplyIdeas from './StoryReplyIdeas';
+ import RoleplayContinueShelf from './RoleplayContinueShelf';
+ const StoryArchivesModal = lazyDialog(() => import('./StoryArchivesModal'));
+ import RoleplayStoryIntro from './RoleplayStoryIntro';
+@@ -115,7 +115,7 @@ const StoryMemoryManager = lazy(() => import('./StoryMemoryManager'));
+ const warmMemoryModule = () => prefetchPageModule(() => import('./StoryMemoryManager'));
+ import { createPortal } from 'react-dom';
+ import { bottomAnchorPx } from '../lib/viewportAnchor';
+-import { GitBranch, FolderOpen, ArrowLeft, ArrowDown, ArrowUpRight, House, Send, Square, Sparkles, RotateCcw, RefreshCw, ChevronDown, ChevronLeft, ChevronRight, User, Users, Heart, ScrollText, BookOpen, AlertTriangle, Coins, Gift, Info, HelpCircle, Pencil, Trash2, Search, X, Check, Share2, Star, ExternalLink, SlidersHorizontal, Music, Volume2, MoreHorizontal, Palette, Image as ImageIcon, ListTree, Lock, Megaphone } from 'lucide-react';
++import { GitBranch, FolderOpen, ArrowLeft, ArrowDown, ArrowUpRight, House, Send, Square, Sparkles, RotateCcw, RefreshCw, ChevronDown, ChevronLeft, ChevronRight, User, Users, Heart, ScrollText, BookOpen, AlertTriangle, Coins, Gift, Info, HelpCircle, Pencil, Trash2, Search, X, Check, Share2, Star, ExternalLink, SlidersHorizontal, Music, Volume2, MoreHorizontal, Palette, Image as ImageIcon, ListTree, Lock, MessageSquare, Megaphone } from 'lucide-react';
+ import { refreshQuota } from '../lib/quotaStore';
+ import { useLiveQuota } from '../hooks/useLiveQuota';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+@@ -189,7 +189,6 @@ import { saveRewriteObservation } from './saveRewriteObservation';
+ import type { RewriteObservation, RewriteCheck } from '../lib/rewriteObservation';
+ import { getFeedbackOwner } from '../services/api';
+ import FeedbackButton from './FeedbackButton';
+-import { SkinFeedbackIcon } from './SkinIcon';
+ import AiFeedbackMark from './AiFeedbackMark';
+ import QuotaNearExhaust from './QuotaNearExhaust';
+ import { RP_CREATE_EVENT } from '../lib/rpCreateEvent';
+@@ -227,6 +226,7 @@ import './story-detail-finish.css';
+ import './story-reader-finish.css';
+ import './story-dialogs-finish.css';
+ import './story-reading-layout.css';
++import './story-composer.css';
+ import Modal from './ui/Modal';
+ import { ROLEPLAY_OVERLAY, ROLEPLAY_PANEL_SHADOW, ROLEPLAY_PANEL_SURFACE, ROLEPLAY_SAFE_MAX_HEIGHT, ROLEPLAY_SAFE_Y_PADDING, RoleplayOverlayGlow, RoleplayOverlayHeader } from './RoleplayOverlayChrome';
+ // AI 文游（千世书引擎 + 字体）体积大，且仅在点开「AI 文游」时才需要 → 懒加载独立分包，
+@@ -3564,15 +3564,6 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     if (rpUserScrollTimerRef.current) window.clearTimeout(rpUserScrollTimerRef.current);
+   }, []);
+ 
+-  // AI 辅助选项展开时会压缩聊天可视区，强制吸底，避免最近几条消息被遮住
+-  useEffect(() => {
+-    if (stage !== 'chat') return;
+-    if (!suggestLoading && suggestions.length === 0) return;
+-    stickToBottomRef.current = true;
+-    setRpAtBottom(true);
+-    requestRPScrollToBottom('auto');
+-  }, [suggestLoading, suggestions.length, stage]);
+-
+   /**
+    * 剧本页面切换（intro/list/detail/custom/tags/chat）回到页面顶部，避免新页面「卡在中间」。
+    *
+@@ -5441,6 +5432,8 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     setSuggestError('');
+     // 上一批建议 = 本轮判重退费的比较对象（清空前先留一份）
+     const prevSuggestions = suggestions;
++    const previousCharge = suggestCharge;
++    let received = false;
+     setSuggestDuplicate(false);
+     setSuggestions([]);
+     try {
+@@ -5449,9 +5442,11 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       if (r.success && r.data) setSuggestCharge(typeof r.data.chargedEnergy === 'number' && Number.isFinite(r.data.chargedEnergy) && r.data.chargedEnergy >= 0 ? r.data.chargedEnergy : undefined);
+       if (r.success && r.data && r.data.duplicate) {
+         // 与上一批重复：服务端已回滚额度（本次不扣），保留上一批并提示用户
++        received = true;
+         setSuggestions(prevSuggestions);
+         setSuggestDuplicate(true);
+       } else if (r.success && r.data && Array.isArray(r.data.suggestions) && r.data.suggestions.length > 0) {
++        received = true;
+         setSuggestions(r.data.suggestions);
+       } else if (r.code === 'STORY_TOOL_DAILY_LIMIT') {
+         setSuggestError('STORY_TOOL_DAILY_LIMIT');
+@@ -5468,7 +5463,15 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       if (request === suggestionRequest.current) setSuggestError(t('errNetwork'));
+     } finally {
+       loadChatQuota(true);
+-      if (request === suggestionRequest.current) setSuggestLoading(false);
++      if (request === suggestionRequest.current) {
++        // A failed refresh must not discard the suggestions the reader already has.
++        if (!received && prevSuggestions.length) {
++          setSuggestions(prevSuggestions);
++          setSuggestCharge(previousCharge);
++          setSuggestionDetailsHidden(true);
++        }
++        setSuggestLoading(false);
++      }
+     }
+   };
+   const sendSuggestion = (content: string) => {
+@@ -5739,15 +5742,23 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       rpMoreRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+       return;
+     }
+-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
++    if (!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+     const items = Array.from(rpMoreMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+     if (!items.length) return;
+     event.preventDefault();
+     const current = Math.max(0, items.indexOf(document.activeElement as HTMLElement));
+-    const next = event.key === 'Home' ? 0
+-      : event.key === 'End' ? items.length - 1
+-      : event.key === 'ArrowDown' ? (current + 1) % items.length
+-      : (current - 1 + items.length) % items.length;
++    let next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
++      : (current + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
++    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
++      const box = items[current].getBoundingClientRect();
++      const step = event.key === 'ArrowUp' ? -1 : 1;
++      const col = box.left + box.width / 2;
++      for (let n = 1; n < items.length; n++) {
++        const candidate = (current + step * n + items.length) % items.length;
++        const r = items[candidate].getBoundingClientRect();
++        if (Math.abs(r.top - box.top) > 2 && col >= r.left && col <= r.right) { next = candidate; break; }
++      }
++    }
+     items[next].focus();
+   };
+ 
+@@ -8467,7 +8478,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                 aria-expanded={rpMoreOpen}
+                 aria-haspopup="menu"
+                 title={t('rpMoreOpen')}
+-                data-testid="rp-more-entry"
++                data-testid="rp-more-entry" aria-controls={rpMoreOpen ? "rp-more-menu" : undefined}
+                 className="flex min-h-11 w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] bg-white/75 px-1 py-1 text-[11px] font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(var(--color-border-rgb)/0.85)] transition-[background-color,scale] duration-150 ease-out hover:bg-white active:scale-[0.96] aria-expanded:bg-primary-lighter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:active:scale-100"
+               >
+                 {rpMoreOpen ? <X className="h-4 w-4 shrink-0" aria-hidden="true" /> : <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />}<span>{roleplayToolsCopy().more}</span>
+@@ -8543,17 +8554,28 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+             ref={rpMoreMenuRef}
+             role="menu"
+             aria-label={t('rpMoreOpen')}
+-            data-testid="rp-more-menu"
++            data-testid="rp-more-menu" id="rp-more-menu"
+             onKeyDown={handleRpMoreMenuKeyDown}
+             style={rpMorePos}
+-            className="skin-popover-surface settings-modal-enter absolute z-50 w-64 max-w-[calc(100%-1rem)] overflow-y-auto overscroll-contain rounded-[22px] p-2 text-ink"
++            className="rp-reader-menu skin-popover-surface settings-modal-enter absolute z-50 overflow-y-auto overscroll-contain text-ink"
+           >
+             <span className="pointer-events-none absolute -start-10 -top-12 h-28 w-28 rounded-full bg-primary/18 blur-2xl" aria-hidden="true" />
+             <span className="pointer-events-none absolute -end-8 top-6 h-24 w-24 rounded-full bg-accent/10 blur-2xl" aria-hidden="true" />
+-            <div className="relative z-10 flex items-center gap-2 px-2.5 pb-2 pt-1">
+-              <span className="h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_0_4px_rgb(var(--color-primary-rgb)/0.10)]" aria-hidden="true" />
+-              <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-primary-text">{t('rpMoreOpen')}</p>
+-            </div>
++            {earlierCount > 0 && !earlierNoticeDismissed && (
++              <div data-testid="rp-earlier-notice" className="rp-menu-history" role="group">
++                <button type="button" role="menuitem" data-testid="rp-earlier-notice-open"
++                  onClick={() => { setRpMoreOpen(false); setHistoryOpen(true); }}>
++                  <BookOpen size={16} aria-hidden="true"/>
++                  <span>{t('rpHiddenHistoryNotice').replace('{n}', String(earlierCount))}</span>
++                  <strong>{t('rpHiddenHistoryView')}</strong>
++                </button>
++                <button type="button" role="menuitem" data-testid="rp-earlier-notice-dismiss"
++                  onClick={() => { dismissEarlierNotice(); rpMoreMenuRef.current?.querySelector<HTMLButtonElement>('[data-testid="rp-welcome-reopen"]')?.focus({preventScroll:true}); }}
++                  aria-label={t('rpHiddenHistoryDismiss')} title={t('rpHiddenHistoryDismiss')}>
++                  <X size={15} aria-hidden="true"/>
++                </button>
++              </div>
++            )}
+             <button type="button" role="menuitem" data-testid="rp-welcome-reopen" onClick={() => { setRpMoreOpen(false); setWelcomeOpen(true); }}
+               className="relative z-10 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-start text-[13px] font-medium text-ink hover:bg-primary-lighter/80 focus-visible:ring-2 focus-visible:ring-primary">
+               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text"><BookOpen className="h-4 w-4" aria-hidden="true" /></span>
+@@ -8563,10 +8585,10 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+               className="relative z-10 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-start text-[13px] font-medium text-ink hover:bg-primary-lighter/80 focus-visible:ring-2 focus-visible:ring-primary">
+               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text"><Sparkles className="h-4 w-4" aria-hidden="true" /></span><span className="min-w-0 flex-1">{playHintsLabel()}</span><ChevronRight size={14} aria-hidden="true" />
+             </button>
+-            {onGoChat && bridgeEnabled() && <button type="button" role="menuitem" data-testid="rp-bridge-pull" onClick={() => { setRpMoreOpen(false); goChatFromPull(); }}
++            {onGoChat && bridgeEnabled() && <button type="button" role="menuitem" data-testid="rp-bridge-pull" data-solo={!onOpenChat} onClick={() => { setRpMoreOpen(false); goChatFromPull(); }}
+               className="relative z-10 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-start text-[13px] font-medium text-ink transition-[background-color,scale] duration-150 ease-out hover:bg-primary-lighter/80 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:active:scale-100">
+               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text"><Heart className="h-4 w-4" aria-hidden="true" /></span>
+-              <span className="min-w-0 flex-1"><span className="block">{t('rpBridgePullBtn')}</span><span className="mt-0.5 block text-[11px] leading-relaxed text-ink-soft">{t('rpBridgePullHint')}</span></span><ChevronRight size={14} className="shrink-0 text-ink-soft" aria-hidden="true" />
++              <span className="min-w-0 flex-1">{t('rpBridgePullBtn')}</span>
+             </button>}
+             {onOpenChat && <button type="button" role="menuitem" data-testid="rp-daily-chat-menu" onClick={() => { setRpMoreOpen(false); openDailyChat(); }}
+               disabled={sending || regenerating || continuing}
+@@ -8590,24 +8612,24 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+               className="relative z-10 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-medium text-ink transition-[background-color,color,scale] duration-150 ease-out hover:bg-primary-lighter/80 hover:text-primary-text active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:active:scale-100"
+             >
+               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text shadow-[inset_0_0_0_1px_rgb(var(--color-primary-rgb)/0.10)]"><Palette className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></span>
+-              <span className="flex-1">{t('skinAppearance')}<span className="ml-1.5 text-[10px] text-ink-soft">{t('rpTransparencyHint')}</span></span>
++              <span className="flex-1" title={t('rpTransparencyHint')}>{t('skinAppearance')}</span>
+             </button>
+-            <div role="separator" className="my-1 border-t border-clay-border" />
+             <button
+               role="menuitem"
+-              onClick={() => { setRpMoreOpen(false); setFeedbackOpen(true); }}
++              data-play-hint="share" onClick={() => { setRpMoreOpen(false); setShareOpen(true); }}
+               className="relative z-10 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-medium text-ink transition-[background-color,color,scale] duration-150 ease-out hover:bg-primary-lighter/80 hover:text-primary-text active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:active:scale-100"
+             >
+-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text shadow-[inset_0_0_0_1px_rgb(var(--color-primary-rgb)/0.10)]"><SkinFeedbackIcon className="h-4 w-4" /></span>
+-              <span className="flex-1">{t('profileFeedback')}</span>
++              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text shadow-[inset_0_0_0_1px_rgb(var(--color-primary-rgb)/0.10)]"><Share2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></span>
++              <span className="flex-1">{t('chatShare')}</span>
+             </button>
++            <div role="separator" className="my-1 border-t border-clay-border" />
+             <button
+               role="menuitem"
+-              data-play-hint="share" onClick={() => { setRpMoreOpen(false); setShareOpen(true); }}
++              onClick={() => { setRpMoreOpen(false); setFeedbackOpen(true); }}
+               className="relative z-10 flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13px] font-medium text-ink transition-[background-color,color,scale] duration-150 ease-out hover:bg-primary-lighter/80 hover:text-primary-text active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:active:scale-100"
+             >
+-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text shadow-[inset_0_0_0_1px_rgb(var(--color-primary-rgb)/0.10)]"><Share2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></span>
+-              <span className="flex-1">{t('chatShare')}</span>
++              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-primary-lighter text-primary-text shadow-[inset_0_0_0_1px_rgb(var(--color-primary-rgb)/0.10)]"><MessageSquare className="h-4 w-4" aria-hidden="true" /></span>
++              <span className="flex-1">{t('profileFeedback')}</span>
+             </button>
+             <button
+               role="menuitem"
+@@ -9331,51 +9353,13 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         {/* 顺流预警：还剩最后 1 条（非打断）；剧情模式文案走「这幕还没演完」 */}
+         
+         <QuotaNearExhaust quota={chatQuota} story memoryCount={collectedMemories.length} onContinue={() => onNeedPay?.('roleplay', messages.filter((m) => m.role === 'user').length)} />
+-        {/* 剧情助推已并入 RoleplayComposerTools 的动作行（2026-10-28）：两个 AI 动作等宽并排，
+-            不再单独占一行靠右飘着；弹窗本身仍由这里持有。 */}
+-        {boostOpen&&selected&&<StoryBoostDialog onClose={()=>setBoostOpen(false)} onQuote={async kind=>{await saveQueueRef.current?.drain();return quoteRoleplayBoost({scenarioId:selected.id,messages:toRequestMessages(messages),lang:rpLang,aiName:aiName.trim()||undefined,userName:userName.trim()||undefined,userPreference,narrativeStyle:activeNarrativeStyle,innerMonologueEnabled:innerOn,thinkingLevel,mode:rpMode,aiPerson:aiPersonRef.current,statusFields,statusPace,boost:{kind,quoteOnly:true}},selected.id,rpMode);}} onConfirm={(kind,quote)=>{setBoostOpen(false);setSending(true);setSendFailed(null);setOpeningTyped(null);stickToBottomRef.current=true;void runTurn(messages,undefined,undefined,messages,undefined,{kind,token:quote.token});}}/>}
+-        <RoleplayComposerTools quota={chatQuota} loading={suggestLoading} hasSuggestions={suggestions.length > 0}
+-          forecast={!generationActive ? <TurnEnergyForecast compact forecast={turnForecast} model={unlimitedOn?adultProvider:'deepseek'}
+-            lastCharge={messages.filter(m=>m.role==='assistant').at(-1)?.usage?.chargedEnergy??messages.filter(m=>m.role==='assistant').at(-1)?.chargedEnergy}
+-            onModels={()=>chatModelPickerRef.current?.openModels()} onMemory={ids=>{setMemoryOmittedIds(ids||[]);setMemoryInitialView('memory-limit');setMemoryFocusId(null);setMemoryOpen(true);}}/> : undefined}
+-          disabled={sending || regenerating || continuing || modelSwitching || editTarget != null || !canUseSuggest(chatQuota)} onSuggest={() => void generateSuggestions()}
+-          boostDisabled={sending || regenerating || continuing || generationActive || modelSwitching || archiveSaveFailed || editTarget != null || messages.at(-1)?.role !== 'assistant' || !!messages.at(-1)?.incomplete}
+-          onBoost={() => setBoostOpen(true)} onMembership={openToolMembership} />
+-        {/* 候选结果仅在请求后占空间，关闭按钮不挤进常驻工具行。 */}
+-        <div className={(suggestLoading || suggestions.length > 0 || suggestError) ? 'rp-suggestions mb-2' : ''}>
+-          {suggestionDetailsHidden&&(suggestions.length>0||suggestLoading)&&<button type="button" data-testid="rp-suggest-reopen" className="min-h-11 rounded-xl px-2 text-xs underline focus-visible:outline-2" onClick={()=>{setSuggestionDetailsHidden(false);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-testid="rp-suggest-fold"]')?.focus({preventScroll:true}));}}>{suggestLoading?noticeCopy.suggestPending:noticeCopy.suggestReady}</button>}
+-          {!suggestionDetailsHidden&&(suggestions.length > 0 || suggestLoading) && <div data-testid="rp-suggest-summary" className="flex min-h-8 items-center justify-between gap-2">
+-            {suggestLoading ? <p role="status" className="flex min-w-0 items-center gap-1.5 text-[11px] leading-relaxed text-ink-soft">
+-              <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-primary border-t-transparent motion-safe:animate-spin" />
+-              <span className="truncate">{t('rpSuggestLoading')}</span>
+-            </p> : <p className="text-[11px] leading-relaxed text-ink-soft" data-testid="rp-suggest-charge" role="status">{suggestCharge === undefined ? roleplayToolsCopy().unknownReceipt : roleplayToolsCopy().receipt.replace('{n}', String(energyNumber(suggestCharge)))}</p>}
+-            <button type="button" data-testid="rp-suggest-fold" onClick={() => { setSuggestionDetailsHidden(true); bridgeStuckRef.current = true; requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="rp-suggest-reopen"]')?.focus({preventScroll:true})); }} aria-label={t('rpSuggestClose')} title={t('rpSuggestClose')} className="ms-auto flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-ink-soft hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"><X size={15} /></button>
+-          </div>}
+-          {suggestLoading || (suggestionDetailsHidden && suggestions.length>0) ? null : suggestions.length > 0 ? (
+-            <>
+-              {suggestDuplicate && (
+-                <p data-testid="rp-suggest-duplicate" className="mb-1.5 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11.5px] leading-relaxed text-amber-900">
+-                  {t('rpSuggestDuplicate')}
+-                </p>
+-              )}
+-              <p className="rp-suggestion-caption">{t('rpSuggestCaption')}</p>
+-              <div className="rp-suggestion-options grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[40vh] overflow-y-auto">
+-                {suggestions.map((sg, i) => (
+-                  <button
+-                    key={i}
+-                    onClick={() => sendSuggestion(sg)}
+-                    disabled={sending || regenerating || continuing || modelSwitching || editTarget != null}
+-                    className="text-left text-[13px] leading-relaxed rounded-xl border border-clay-border bg-white px-2.5 py-2 hover:border-primary hover:bg-primary-soft transition-colors disabled:opacity-50 whitespace-pre-wrap"
+-                  >
+-                    {sg}
+-                  </button>
+-                ))}
+-              </div>
+-            </>
+-          ) : (
+-            suggestError ? suggestError === 'STORY_TOOL_DAILY_LIMIT' ? <StoryToolLimitNotice action="suggestions" onDismiss={() => { setSuggestError(''); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="rp-composer-suggest"]')?.focus({preventScroll:true})); }} onMembership={openToolMembership} /> : <div className="rp-suggestion-error flex items-center gap-1 text-ink-soft"><p role="alert" className="min-w-0 flex-1 leading-relaxed">{suggestError}</p><StoryNoticeClose testId="rp-suggest-error-close" onClose={()=>{setSuggestError('');requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-testid="rp-composer-suggest"]')?.focus({preventScroll:true}));}}/></div> : null
+-          )}
+-        </div>
++        {!suggestionDetailsHidden && (suggestLoading || suggestions.length > 0) && (
++          <StoryReplyIdeas replies={suggestions} loading={suggestLoading} duplicate={suggestDuplicate}
++            charge={suggestCharge} disabled={sending || regenerating || continuing || modelSwitching || editTarget != null}
++            canRefresh={canUseSuggest(chatQuota)} onSend={sendSuggestion} onRefresh={() => void generateSuggestions()}
++            onFold={() => { setSuggestionDetailsHidden(true); bridgeStuckRef.current = true; }} />
++        )}
++        {suggestError ? suggestError === 'STORY_TOOL_DAILY_LIMIT' ? <StoryToolLimitNotice action="suggestions" onDismiss={() => { setSuggestError(''); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-testid="rp-composer-suggest"]')?.focus({preventScroll:true})); }} onMembership={openToolMembership} /> : <div className="rp-suggestion-error flex items-center gap-1 text-ink-soft"><p role="alert" className="min-w-0 flex-1 leading-relaxed">{suggestError}</p><StoryNoticeClose testId="rp-suggest-error-close" onClose={()=>{setSuggestError('');requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-testid="rp-composer-suggest"]')?.focus({preventScroll:true}));}}/></div> : null}
+         {/* 判重退费提示（2026-10-01）：这一条与上一段重复 → 服务端已回滚额度、本次不扣。
+             ⚠️ 纯 UI 提示，绝不写进 messages（红线 6）。 */}
+         {repeatFreeNotice && !repeatReceiptSnooze.hidden && (
+@@ -9407,31 +9391,21 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+             <button type="button" disabled={archiveRetrying || generationActive} className="min-h-[44px] shrink-0 px-3 underline disabled:opacity-60" onClick={() => { archiveRetryTokenRef.current += 1; setArchiveRetrying(true); setArchiveSaveCode(''); setArchiveRetry(archiveRetryTokenRef.current); }}>{archiveRetrying ? (getLang() === 'en' ? 'Saving…' : getLang() === 'zh-TW' ? '保存中…' : '保存中…') : (getLang() === 'en' ? 'Retry save' : getLang() === 'zh-TW' ? '重試保存' : '重试保存')}</button>
+           </div></StoryChatNoticeDetails>
+         )}
+-        {earlierCount > 0 && !earlierNoticeDismissed && (
+-          <div data-testid="rp-earlier-notice" className="mb-2 flex items-center gap-2 rounded-xl border border-clay-border bg-white/90 px-2.5 py-1.5 text-[11.5px] leading-relaxed text-ink-soft shadow-sm">
+-            <BookOpen className="h-3.5 w-3.5 shrink-0 text-primary-text" aria-hidden="true" />
+-            <span className="min-w-0 flex-1">{t('rpHiddenHistoryNotice').replace('{n}', String(earlierCount))}</span>
+-            <button
+-              type="button"
+-              data-testid="rp-earlier-notice-open"
+-              onClick={() => setHistoryOpen(true)}
+-              className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-primary-strong px-3 text-[11px] font-semibold leading-none text-white shadow-sm transition-[background-color,scale] duration-150 hover:bg-primary-text active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 motion-reduce:transition-none motion-reduce:active:scale-100"
+-            >
+-              {t('rpHiddenHistoryView')}
+-            </button>
+-            <button
+-              type="button"
+-              data-testid="rp-earlier-notice-dismiss"
+-              onClick={dismissEarlierNotice}
+-              aria-label={t('rpHiddenHistoryDismiss')}
+-              title={t('rpHiddenHistoryDismiss')}
+-              className="shrink-0 rounded-full p-1 text-ink-soft transition-colors hover:bg-gray-100"
+-            >
+-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+-            </button>
+-          </div>
+-        )}
+         </div>
++        {/* 剧情助推已并入 RoleplayComposerTools 的动作行（2026-10-28）：两个 AI 动作等宽并排，
++            不再单独占一行靠右飘着；弹窗本身仍由这里持有。 */}
++        {boostOpen&&selected&&<StoryBoostDialog onClose={()=>setBoostOpen(false)} onQuote={async kind=>{await saveQueueRef.current?.drain();return quoteRoleplayBoost({scenarioId:selected.id,messages:toRequestMessages(messages),lang:rpLang,aiName:aiName.trim()||undefined,userName:userName.trim()||undefined,userPreference,narrativeStyle:activeNarrativeStyle,innerMonologueEnabled:innerOn,thinkingLevel,mode:rpMode,aiPerson:aiPersonRef.current,statusFields,statusPace,boost:{kind,quoteOnly:true}},selected.id,rpMode);}} onConfirm={(kind,quote)=>{setBoostOpen(false);setSending(true);setSendFailed(null);setOpeningTyped(null);stickToBottomRef.current=true;void runTurn(messages,undefined,undefined,messages,undefined,{kind,token:quote.token});}}/>}
++        <RoleplayComposerTools quota={chatQuota} loading={suggestLoading} hasSuggestions={suggestions.length > 0}
++          forecast={!generationActive ? <TurnEnergyForecast compact forecast={turnForecast} model={unlimitedOn?adultProvider:'deepseek'}
++            lastCharge={messages.filter(m=>m.role==='assistant').at(-1)?.usage?.chargedEnergy??messages.filter(m=>m.role==='assistant').at(-1)?.chargedEnergy}
++            onModels={()=>chatModelPickerRef.current?.openModels()} onMemory={ids=>{setMemoryOmittedIds(ids||[]);setMemoryInitialView('memory-limit');setMemoryFocusId(null);setMemoryOpen(true);}}/> : undefined}
++          disabled={sending || regenerating || continuing || modelSwitching || editTarget != null || (!suggestions.length && !canUseSuggest(chatQuota))}
++          onSuggest={() => {
++            if (suggestLoading || suggestions.length) setSuggestionDetailsHidden(false);
++            else void generateSuggestions();
++          }}
++          boostDisabled={sending || regenerating || continuing || generationActive || modelSwitching || archiveSaveFailed || editTarget != null || messages.at(-1)?.role !== 'assistant' || !!messages.at(-1)?.incomplete}
++          onBoost={() => setBoostOpen(true)} onMembership={openToolMembership} />
+         {/* Keep cancellation and length feedback beside the editor even when earlier notices scroll. */}
+         {editTarget != null && (
+           <div data-testid="rp-edit-banner" className="rp-edit-banner">
+diff --git a/src/components/StoryArchiveCard.tsx b/src/components/StoryArchiveCard.tsx
+index 27dd31f4..b700827b 100644
+--- a/src/components/StoryArchiveCard.tsx
++++ b/src/components/StoryArchiveCard.tsx
+@@ -7,6 +7,8 @@ import {
+   Check,
+   Eye,
+   ChevronDown,
++  Pencil,
++  Trash2,
+ } from "lucide-react";
+ import { storyArchiveCopy } from "../i18n/storyArchives";
+ import {
+@@ -94,7 +96,7 @@ export default function StoryArchiveCard({
+         </button>
+       </div>
+       <details className="archive-management">
+-        <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-primary-text">
++        <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-primary-text" aria-label={archiveText(u.manageNamed, { name: label }) + ' · ' + archiveText(u.messages, { n: item.messageCount })}>
+           <span className="archive-meta">{archiveText(u.messages, { n: item.messageCount })}</span>
+           {u.manage}<ChevronDown size={14} aria-hidden="true" />
+         </summary>
+@@ -106,7 +108,7 @@ export default function StoryArchiveCard({
+             disabled={busy}
+             onClick={onRename}
+           >
+-            {c.rename}
++            <Pencil size={14} aria-hidden="true" />{c.rename}
+           </button>
+           <button
+             type="button"
+@@ -114,7 +116,7 @@ export default function StoryArchiveCard({
+             disabled={busy}
+             onClick={onDelete}
+           >
+-            {c.remove}
++            <Trash2 size={14} aria-hidden="true" />{c.remove}
+           </button>
+         </div>
+       </details>
+diff --git a/src/components/StoryArchivesModal.tsx b/src/components/StoryArchivesModal.tsx
+index f0aa01eb..9a7755ea 100644
+--- a/src/components/StoryArchivesModal.tsx
++++ b/src/components/StoryArchivesModal.tsx
+@@ -34,6 +34,7 @@ import type { RoleplayMode } from '../lib/roleplayMode';
+ import { ROLEPLAY_OVERLAY, ROLEPLAY_SAFE_MAX_HEIGHT, ROLEPLAY_SAFE_Y_PADDING, RoleplayOverlayGlow } from './RoleplayOverlayChrome';
+ import './story-archives.css';
+ import './story-library-design.css';
++import './story-library-sheets.css';
+ import { openConversationTransfer } from '../lib/conversationTransfer';
+ import { conversationImportCopy } from '../i18n/conversationImport';
+ import { conversationExportCopy, conversationTransferEntryLabel } from '../i18n/conversationExport';
+diff --git a/src/components/StoryBookPanel.tsx b/src/components/StoryBookPanel.tsx
+index a3a6ecbd..5dc0cb12 100644
+--- a/src/components/StoryBookPanel.tsx
++++ b/src/components/StoryBookPanel.tsx
+@@ -1,5 +1,6 @@
+ import { bookDesignCss, bookDesignKicker, bookTextLayout, bookTextStyle, bookParagraphs, bookHeadingLayout, bookHeadingStyle } from "../lib/storyBookDesign";
+ import BookChoice from "./BookChoice";
++import { ChevronDown, CircleHelp } from "lucide-react";
+ import StoryBookExport, { type BookExportFormat, type BookExportLink } from './StoryBookExport';
+ import { storyJourneyCopy } from "../i18n/storyJourney";
+ import { archiveText } from "../i18n/storyArchiveExperience";
+@@ -557,7 +558,7 @@ export default function StoryBookPanel({
+           </details>}
+           {!!routeBooks.length && !creatingProject && <button type="button" className="archive-action" disabled={busy} onClick={() => setCreatingProject(true)}>{journey.newBook}</button>}
+           {(!routeBooks.length || creatingProject) && <form
+-            className="workspace-form"
++            className="workspace-form book-setup"
+             onSubmit={(e) => {
+               e.preventDefault();
+               void create();
+@@ -609,7 +610,14 @@ export default function StoryBookPanel({
+               />
+             )}
+             {kind === "novel" && (
+-              <details className="workspace-chapter workspace-writing-settings"><summary>{journey.settings}</summary><div className="workspace-form">
++              <details className="workspace-chapter workspace-writing-settings">
++                <summary>
++                  <strong>{journey.settings}</strong>
++                  <span className="book-writing-summary">
++                    {customStyle ? g.custom : style} · {customView ? g.custom : g.viewLabels[g.views.indexOf(viewpoint)] ?? viewpoint}
++                  </span>
++                </summary>
++                <div className="workspace-form">
+                 <div className="workspace-field-row">
+                   <label>
+                     {c.style}
+@@ -741,7 +749,11 @@ export default function StoryBookPanel({
+               </div></details>
+             )}
+             <details className="workspace-inline-help book-writing-help">
+-              <summary>{g.writingHelp}</summary>
++              <summary>
++                <CircleHelp size={16} aria-hidden="true" />
++                {g.writingHelp}
++                <ChevronDown size={15} aria-hidden="true" />
++              </summary>
+               {kind === "novel" && (
+                 <div className="workspace-example">
+                   <small>{c.original}</small>
+diff --git a/src/components/StoryBoostDialog.tsx b/src/components/StoryBoostDialog.tsx
+index a7f40d44..2ab01829 100644
+--- a/src/components/StoryBoostDialog.tsx
++++ b/src/components/StoryBoostDialog.tsx
+@@ -5,10 +5,13 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { STORY_BOOST_KINDS, type StoryBoostKind, type StoryBoostQuote } from '../lib/storyBoost';
+ import { storyBoostCopy, storyBoostError } from '../i18n/storyBoostCopy';
+ import { energyNumber } from '../lib/energyNumber';
+-import { Sparkles } from 'lucide-react';
++import { Compass, MapPin, Sparkles, Users, Zap } from 'lucide-react';
+ import { t } from '../i18n';
+ import { ROLEPLAY_OVERLAY, ROLEPLAY_PANEL_SHADOW, ROLEPLAY_PANEL_SURFACE, ROLEPLAY_SAFE_MAX_HEIGHT, RoleplayOverlayHeader } from './RoleplayOverlayChrome';
+ import './story-input-design.css';
++import './story-cost-sheets.css';
++
++const optionIcons = { auto: Compass, npc: Users, event: Zap, transition: MapPin };
+ 
+ export default function StoryBoostDialog({onClose,onQuote,onConfirm}:{onClose:()=>void;onQuote:(kind:StoryBoostKind)=>Promise<{success:boolean;data?:StoryBoostQuote;code?:string}>;onConfirm:(kind:StoryBoostKind,quote:StoryBoostQuote)=>void}){
+   const c=storyBoostCopy(),panel=useRef<HTMLDivElement>(null),serial=useRef(0),uid=useId();
+@@ -16,18 +19,21 @@ export default function StoryBoostDialog({onClose,onQuote,onConfirm}:{onClose:()
+   useDialogFocus(true,panel,onClose);
+   async function estimate(){const id=++serial.current;setLoading(true);setError('');setQuote(undefined);try{const r=await onQuote(kind);if(id!==serial.current)return;if(r.success&&r.data)setQuote(r.data);else setError(storyBoostError(r.code));}catch{setError(c.failure);}finally{if(id===serial.current)setLoading(false);}}
+   return createPortal(<Modal onClose={onClose} ariaLabel={c.title} panelRef={panel} showClose={false} width="max-w-md" maxHeight={ROLEPLAY_SAFE_MAX_HEIGHT} padding="p-0" layout="flex" overflow="overflow-hidden" surface={ROLEPLAY_PANEL_SURFACE} shadow={ROLEPLAY_PANEL_SHADOW} overlayClassName={ROLEPLAY_OVERLAY} panelClassName="rp-boost-panel">
+-    <RoleplayOverlayHeader title={c.title} icon={<Sparkles size={22} />} onClose={onClose} closeLabel={t('authClose')} tone="settings" />
++    <RoleplayOverlayHeader compact title={c.title} icon={<Sparkles size={22} />} onClose={onClose} closeLabel={t('authClose')} tone="settings" />
+     <div className="rp-boost-content">
+       <fieldset className="min-w-0" disabled={loading}>
+-        <legend className="text-sm leading-relaxed text-ink">{c.intro}</legend>
++        <legend className="sr-only">{c.intro}</legend>
+         <div className="rp-boost-options">
+-          {STORY_BOOST_KINDS.map((value,i)=>
++          {STORY_BOOST_KINDS.map((value,i)=>{
++            const Icon=optionIcons[value];
++            return (
+             <label key={value} data-selected={kind===value} className="cursor-pointer rounded-xl border text-ink">
+-              <strong>{c.kinds[i]}</strong>
++              <strong><Icon aria-hidden="true" size={16}/>{c.kinds[i]}</strong>
+               <input type="radio" name="story-boost-kind" checked={kind===value}
+                 onChange={()=>{setKind(value);setQuote(undefined);setError('');}} />
+               <span>{c.descriptions[i]}</span>
+-            </label>)}
++            </label>);
++          })}
+         </div>
+       </fieldset>
+       <p id={uid+'-rule'} className="text-xs leading-relaxed text-ink-soft">{c.rule}</p>
+@@ -36,8 +42,8 @@ export default function StoryBoostDialog({onClose,onQuote,onConfirm}:{onClose:()
+       <div id={uid+'-quote'} role="status" aria-atomic="true" className="rp-boost-quote">
+         {loading ? c.loading : error}
+         {quote && <dl>
+-          <div><dt>{c.estimate}</dt><dd>{energyNumber(quote.estimatedEnergy)}</dd></div>
+-          <div><dt>{c.maximum}</dt><dd>{energyNumber(quote.maxEnergy)}</dd></div>
++          <div><dt>{c.estimate}</dt><dd>{energyNumber(quote.estimatedEnergy)} <small>{c.unit}</small></dd></div>
++          <div><dt>{c.maximum}</dt><dd>{energyNumber(quote.maxEnergy)} <small>{c.unit}</small></dd></div>
+         </dl>}
+       </div>
+       <button type="button" className="min-h-11 rounded-xl border border-clay-border px-4 text-sm text-ink" onClick={onClose}>{c.cancel}</button>
+diff --git a/src/components/StoryReplyIdeas.tsx b/src/components/StoryReplyIdeas.tsx
+new file mode 100644
+index 00000000..ceccc120
+--- /dev/null
++++ b/src/components/StoryReplyIdeas.tsx
+@@ -0,0 +1,64 @@
++import {useRef} from 'react';
++import {createPortal} from 'react-dom';
++import {ArrowUpRight, Loader2, RefreshCw, WandSparkles, X, Zap} from 'lucide-react';
++import {t} from '../i18n';
++import {roleplayToolsCopy} from '../i18n/roleplayToolsCopy';
++import {energyNumber} from '../lib/energyNumber';
++import {useDialogFocus} from '../hooks/useDialogFocus';
++import {ROLEPLAY_PANEL_SHADOW, ROLEPLAY_PANEL_SURFACE, ROLEPLAY_SAFE_MAX_HEIGHT} from './RoleplayOverlayChrome';
++import Modal from './ui/Modal';
++
++interface Props {
++  replies: string[];
++  loading: boolean;
++  duplicate: boolean;
++  charge?: number;
++  disabled: boolean;
++  canRefresh: boolean;
++  onSend: (text: string) => void;
++  onRefresh: () => void;
++  onFold: () => void;
++}
++
++/** Only the explicit refresh action can request another batch from this sheet. */
++export default function StoryReplyIdeas({replies, loading, duplicate, charge, disabled, canRefresh, onSend, onRefresh, onFold}: Props) {
++  const panel = useRef<HTMLDivElement>(null);
++  const copy = roleplayToolsCopy();
++  useDialogFocus(true, panel, onFold);
++  return createPortal(
++    <Modal panelRef={panel} onClose={onFold} ariaLabel={copy.help} showClose={false}
++      width="max-w-md" padding="p-0" layout="flex" overflow="overflow-hidden"
++      surface={ROLEPLAY_PANEL_SURFACE} shadow={ROLEPLAY_PANEL_SHADOW} radius="rounded-[24px]"
++      maxHeight={ROLEPLAY_SAFE_MAX_HEIGHT} panelClassName="rp-ideas-sheet"
++      overlayClassName="rp-ideas-overlay z-[70] flex items-end justify-center bg-[#080b19]/40">
++      <header data-testid="rp-suggest-summary">
++        <span className="rp-ideas-icon"><WandSparkles size={19} aria-hidden="true" /></span>
++        <div>
++          <h2>{copy.help}</h2>
++          {!loading && <p className="rp-suggestion-caption">{t('rpSuggestCaption')}</p>}
++        </div>
++        <button type="button" data-testid="rp-suggest-fold" onClick={onFold} aria-label={t('rpSuggestClose')} title={t('rpSuggestClose')}>
++          <X size={19} aria-hidden="true"/>
++        </button>
++      </header>
++      {loading ? (
++        <p className="rp-ideas-wait" role="status"><Loader2 size={18} className="motion-safe:animate-spin" aria-hidden="true"/>{t('rpSuggestLoading')}</p>
++      ) : <>
++        <div className="rp-suggestion-options">
++          {duplicate && <p data-testid="rp-suggest-duplicate" role="status">{t('rpSuggestDuplicate')}</p>}
++          {replies.map((reply, index) => (
++            <button type="button" key={index} onClick={() => onSend(reply)} disabled={disabled}>
++              <span>{reply}</span><ArrowUpRight size={16} aria-hidden="true"/>
++            </button>
++          ))}
++        </div>
++        <footer>
++          <span data-testid="rp-suggest-charge" role="status">{charge === undefined ? copy.unknownReceipt : copy.receipt.replace('{n}', String(energyNumber(charge)))}</span>
++          <button type="button" data-testid="rp-suggest-refresh" onClick={onRefresh} disabled={disabled || !canRefresh}>
++            <RefreshCw size={14} aria-hidden="true"/>{copy.refresh}
++            <span><Zap size={12} aria-hidden="true"/>{copy.paid}</span>
++          </button>
++        </footer>
++      </>}
++    </Modal>, document.body);
++}
+diff --git a/src/components/StorySettingsModal.tsx b/src/components/StorySettingsModal.tsx
+index a192455e..9a7d3ea9 100644
+--- a/src/components/StorySettingsModal.tsx
++++ b/src/components/StorySettingsModal.tsx
+@@ -3,12 +3,13 @@ import { ChevronRight, Pencil, SlidersHorizontal } from 'lucide-react';
+ import Modal from './ui/Modal';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { storyPersonalizationCopy } from '../i18n/storyPersonalization';
++import './story-library-sheets.css';
+ 
+ export default function StorySettingsModal({ onClose, onEdit, onReply, busy }: { onClose: () => void; onEdit: () => void; onReply: () => void; busy: boolean }) {
+   const c = storyPersonalizationCopy(), panel = useRef<HTMLDivElement>(null);
+   useDialogFocus(true, panel, onClose);
+   return <Modal onClose={onClose} title={c.settings} ariaLabel={c.settings} panelRef={panel} width="max-w-sm" padding="p-3" headerClassName="mb-2" panelClassName="story-settings-panel">
+-    <div className="space-y-2" data-testid="rp-story-settings">
++    <div className="story-settings-list" data-testid="rp-story-settings">
+       <button type="button" disabled={busy} onClick={onEdit} className="story-settings-entry" data-testid="rp-edit-story-settings">
+         <Pencil className="h-4 w-4 shrink-0 text-primary-text" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{c.edit}</span><span className="mt-0.5 block text-xs leading-snug">{c.hint}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-primary-text rtl:rotate-180" aria-hidden="true" />
+       </button>
+diff --git a/src/components/StoryWorkspacePanel.tsx b/src/components/StoryWorkspacePanel.tsx
+index 11c5768b..49112760 100644
+--- a/src/components/StoryWorkspacePanel.tsx
++++ b/src/components/StoryWorkspacePanel.tsx
+@@ -34,7 +34,7 @@ import StoryBookPanel, { type StoryBookNavigation } from "./StoryBookPanel";
+ import { storyBookGuide } from "../i18n/storyBookGuide";
+ import { storyJourneyCopy } from "../i18n/storyJourney";
+ import { archiveText } from "../i18n/storyArchiveExperience";
+-import { GitBranch, BookOpen, Plus } from "lucide-react";
++import { GitBranch, BookOpen, Plus, ChevronRight } from "lucide-react";
+ import type { StoryBookDocument } from "../lib/storyWorkspace";
+ import "./story-workspace.css";
+ interface Props {
+@@ -568,20 +568,23 @@ export default function StoryWorkspacePanel({
+                 </Group>
+               );
+             })}
+-          <details className="archive-new-options">
++          <details className="archive-new-options" onToggle={event => {
++            const options = event.currentTarget;
++            if (options.open) options.scrollIntoView({ block: 'nearest' });
++          }}>
+             <summary><Plus size={16} aria-hidden="true" />{en ? 'New save' : tw ? '新增存檔' : '新建存档'}</summary>
+             <p className="workspace-hint">{archiveText(journey.slots, { n: catalog.items.length, max: catalog.limit })}</p>
+             <button type="button" className="archive-action archive-intent" disabled={busy || blocked || !data || catalog.items.length >= catalog.limit} onClick={() => {
+               if (!catalog.entitled) { onRequestAccess?.(); return; }
+               const activeScheme = catalog.items.find(item => item.id === catalog.active)?.schemeId;
+               if (activeScheme && activeScheme !== 'legacy') beginNew(activeScheme); else onStartOriginal?.();
+-            }}><strong>{en ? 'Same setting' : tw ? '沿用設定' : '沿用设定'}</strong><span>{en ? 'Keep your current progress and start at the opening.' : tw ? '保留目前進度，從原開場開始。' : '保留当前进度，从原开场开始。'}</span></button>
++            }}><strong>{en ? 'Same setting' : tw ? '沿用設定' : '沿用设定'}</strong><span>{en ? 'Start at the opening and keep this save.' : tw ? '保留目前進度，從原開場開始。' : '保留当前进度，从原开场开始。'}</span><ChevronRight size={16} aria-hidden="true" /></button>
+             <button type="button" className="archive-action archive-intent" disabled={busy || blocked || !data || catalog.items.length >= catalog.limit} onClick={() => {
+               if (!catalog.entitled) { onRequestAccess?.(); return; }
+               setSavedSetting(false); operation.current = browserUuid();
+               setDefinition(JSON.parse(JSON.stringify(data!.definition)) as StoryWorkspaceDefinition);
+               setName(''); setPane('scheme');
+-            }}><strong>{en ? 'New setting' : tw ? '更換設定' : '更换设定'}</strong><span>{journey.newSettingHint}</span></button>
++            }}><strong>{en ? 'New setting' : tw ? '更換設定' : '更换设定'}</strong><span>{journey.newSettingHint}</span><ChevronRight size={16} aria-hidden="true" /></button>
+           </details>
+           {catalog.items.length > 1 && <details className="archive-extra-tools"><summary>{en ? 'Routes and comparison' : tw ? '路線與對照' : '路线与对照'}</summary>
+           <StoryRouteMap items={catalog.items} onCompare={(sourceId, branchId, forkEnd) => {
+diff --git a/src/components/TurnEnergyForecast.tsx b/src/components/TurnEnergyForecast.tsx
+index c7e264c9..6665d5a7 100644
+--- a/src/components/TurnEnergyForecast.tsx
++++ b/src/components/TurnEnergyForecast.tsx
+@@ -15,6 +15,9 @@ import {organizationBillingCopy} from '../i18n/storyOrganization';
+ import {sta1nRequestCopy} from '../lib/sta1nModels';
+ import StoryTurnTokenPreview from './StoryTurnTokenPreview';
+ import {memoryOmissionText,storyTurnPreviewCopy} from '../i18n/storyTurnPreview';
++import {storyCostCopy} from '../i18n/storyCostCopy';
++import {roleplayToolsCopy} from '../i18n/roleplayToolsCopy';
++import './story-cost-sheets.css';
+ 
+ export default function TurnEnergyForecast({forecast,model,lastCharge,onModels,onMemory,compact=false}:{
+   forecast:ReturnType<typeof useTurnForecast>;model:string;lastCharge?:number;onModels:()=>void;onMemory?:(ids?:string[])=>void;
+@@ -25,13 +28,28 @@ export default function TurnEnergyForecast({forecast,model,lastCharge,onModels,o
+   useDialogFocus(open,panel,()=>setOpen(false));
+   const n=typeof range?.estimate==='number'?energyNumber(range.estimate>=10?Math.round(range.estimate):range.estimate):'';
+   const title=range?.included?c.included:n!==''?c.title.replace('{n}',String(n)):forecast.loading?c.loading:forecast.issue?c[forecast.issue]:forecast.failed?c.failed:c.pending;
++  // Only a story forecast includes the server's story input preview.
++  const story=compact && forecast.data?.preview ? storyCostCopy[getLang()] : null;
++  const receipt=typeof lastCharge==='number'&&Number.isFinite(lastCharge)?energyNumber(lastCharge):undefined;
++  const price=range&&!range.included&&typeof range.estimate==='number'?energyNumber(range.estimate):undefined;
++  const spread=range&&!range.included&&(!story||energyNumber(range.min)!==price||energyNumber(range.max)!==price)
++    ? c.range.replace('{min}',String(energyNumber(range.min))).replace('{max}',String(energyNumber(range.max))):'';
+   const content=<>
++      {story&&<div className="story-cost-summary">
++        <dl>
++          <div><dt>{fixedRequestPrice?story.fixed:story.next}</dt><dd>{price===undefined?title:<>{price} <small>{c.unit}</small></>}</dd></div>
++          {receipt!==undefined&&<div><dt>{story.previous}</dt><dd>{receipt} <small>{c.unit}</small></dd></div>}
++        </dl>
++        {spread&&<p>{spread}</p>}
++        {!fixedRequestPrice&&price!==undefined&&<p>{story.actual}</p>}
++        {range?.reasoningUnmeasured&&<p>{c.reasoningExtra}</p>}
++      </div>}
+       {forecast.data?.preview&&<StoryTurnTokenPreview preview={forecast.data.preview} onOmitted={onMemory?ids=>{setOpen(false);onMemory(ids);}:undefined} onSettings={onMemory?()=>{setOpen(false);onMemory();}:undefined}/>}
+-      {range?.reasoningUnmeasured&&<p className="text-xs">{c.reasoningExtra}</p>}
++      {!story&&range?.reasoningUnmeasured&&<p className="text-xs">{c.reasoningExtra}</p>}
+       {forecast.recovery?<StoryMemoryRecoveryNotice recovery={forecast.recovery} onMemory={onMemory?()=>{setOpen(false);onMemory();}:undefined} onUpgrade={plan=>{setOpen(false);requestMembershipUpgrade('story-input-limit',plan);}}/>:(forecast.issue==='memoryLimit'||forecast.issue==='inputLimit')&&<p role="status">{c[`${forecast.issue}Help`]}</p>}
+-      {range&&!range.included&&<><p className="tabular-nums">{c.range.replace('{min}',String(energyNumber(range.min))).replace('{max}',String(energyNumber(range.max)))}</p></>}
+-      {typeof lastCharge==='number'&&Number.isFinite(lastCharge)&&<p className="tabular-nums">{c.receipt.replace('{n}',String(energyNumber(lastCharge)))}</p>}
+-      <div className="flex flex-wrap gap-2">
++      {!story&&spread&&<p className="tabular-nums">{spread}</p>}
++      {!story&&receipt!==undefined&&<p className="tabular-nums">{c.receipt.replace('{n}',String(receipt))}</p>}
++      <div className={story?'story-cost-actions':'flex flex-wrap gap-2'}>
+         <button type="button" onClick={()=>{setOpen(false);onModels();}} className="min-h-11 rounded-xl bg-primary-lighter px-3 text-primary-text">{c.models}</button>
+         {onMemory&&!forecast.recovery&&<button type="button" onClick={()=>{setOpen(false);onMemory();}} className="min-h-11 rounded-xl bg-primary-lighter px-3 text-primary-text">{c.memory}</button>}
+         {(!range||forecast.failed)&&<button type="button" onClick={forecast.retry} className="min-h-11 rounded-xl px-3 underline">{c.retry}</button>}
+@@ -42,11 +60,14 @@ export default function TurnEnergyForecast({forecast,model,lastCharge,onModels,o
+         <div className="space-y-2 pb-1">{range?.reasoningUnmeasured&&<p>{c.reasoningBasis}</p>}{range&&!range.included&&!fixedRequestPrice&&<p>{range.basis==='recent'?c.calibrated:c.initial}</p>}<p>{fixedRequestPrice?sta1nRequestCopy[getLang()==='zh-CN'?'zh':getLang()==='en'?'en':'zh-TW']:range?.included?c.legacy:c.variation}</p><p>{c.basis} {forecast.data?.basis==='receipt'?c.observed:c.rough}</p>{fixedRequestPrice?<p>{organizationBillingCopy().routePrice}</p>:<><p>{c.high}</p><p>{c.low}</p></>}</div>
+       </details>
+   </>;
++  const showEstimateLabel = story && n !== '' && !range?.included && !forecast.data?.preview?.omittedItems;
+   if(compact)return <>
+-    <button type="button" className="rp-forecast-button" data-testid="turn-energy-forecast" aria-haspopup="dialog" aria-expanded={open} aria-label={c.heading+' · '+title+(forecast.data?.preview?.omittedItems?' · '+memoryOmissionText(forecast.data.preview.omission?.cause==='limit'?storyTurnPreviewCopy[getLang()].limitCause:storyTurnPreviewCopy[getLang()].omitted,forecast.data.preview,getLang()):'' )} title={c.heading+' · '+title} onClick={()=>setOpen(true)}><Zap size={12} aria-hidden="true"/><span className="flex min-w-0 flex-col items-center leading-tight"><span>{range?.included?c.compactIncluded:n!==''?'≈'+n:forecast.loading?c.compactLoading:forecast.issue==='memoryLimit'||forecast.issue==='inputLimit'?c.compactLimit:c.compactPending}</span>{!!forecast.data?.preview?.omittedItems&&<small className="text-[9px] font-normal" data-testid="composer-memory-partial">{forecast.data.preview?.omission?.cause==='limit'?storyTurnPreviewCopy[getLang()].lowLimit:storyTurnPreviewCopy[getLang()].partial}</small>}</span></button>
++    <button type="button" className={showEstimateLabel ? 'rp-forecast-button rp-estimate-value' : 'rp-forecast-button'} data-testid="turn-energy-forecast" aria-haspopup="dialog" aria-expanded={open} aria-label={c.heading+' · '+title+(forecast.data?.preview?.omittedItems?' · '+memoryOmissionText(forecast.data.preview.omission?.cause==='limit'?storyTurnPreviewCopy[getLang()].limitCause:storyTurnPreviewCopy[getLang()].omitted,forecast.data.preview,getLang()):'' )} title={c.heading+' · '+title} onClick={()=>setOpen(true)}>
++      {showEstimateLabel ? <span className="rp-forecast-label" aria-hidden="true">{roleplayToolsCopy().estimate}</span> : <Zap size={12} aria-hidden="true"/>}
++      <span className="flex min-w-0 flex-col items-center leading-tight"><span>{range?.included?c.compactIncluded:n!==''?'≈'+n:forecast.loading?c.compactLoading:forecast.issue==='memoryLimit'||forecast.issue==='inputLimit'?c.compactLimit:c.compactPending}</span>{!!forecast.data?.preview?.omittedItems&&<small className="text-[9px] font-normal" data-testid="composer-memory-partial">{forecast.data.preview?.omission?.cause==='limit'?storyTurnPreviewCopy[getLang()].lowLimit:storyTurnPreviewCopy[getLang()].partial}</small>}</span></button>
+     {open&&createPortal(<Modal onClose={()=>setOpen(false)} ariaLabel={c.heading} panelRef={panel} showClose={false} width="max-w-md" padding="p-0" radius="rounded-[28px]" layout="flex" overflow="overflow-hidden" maxHeight={ROLEPLAY_SAFE_MAX_HEIGHT} surface={ROLEPLAY_PANEL_SURFACE} shadow={ROLEPLAY_PANEL_SHADOW} overlayClassName={ROLEPLAY_OVERLAY}>
+-      <RoleplayOverlayHeader title={c.heading} icon={<Zap size={22}/>} onClose={()=>setOpen(false)} closeLabel={t('authClose')} tone="settings"/>
+-      <div className="rp-energy-panel space-y-2"><p className="font-semibold text-ink">{title}</p>{content}</div>
++      <RoleplayOverlayHeader compact={!!story} title={story?.heading||c.heading} icon={<Zap size={22}/>} onClose={()=>setOpen(false)} closeLabel={t('authClose')} tone="settings"/>
++      <div className={'rp-energy-panel space-y-2'+(story?' story-cost-forecast':'')}>{!story&&<p className="font-semibold text-ink">{title}</p>}{content}</div>
+     </Modal>,document.body)}
+   </>;
+   return <details className="min-w-0 text-xs text-ink-soft" data-testid="turn-energy-forecast">
+diff --git a/src/components/story-composer.css b/src/components/story-composer.css
+new file mode 100644
+index 00000000..2a807b41
+--- /dev/null
++++ b/src/components/story-composer.css
+@@ -0,0 +1,221 @@
++/* Reading navigation and actions share the active skin. */
++[data-testid="rp-toolbar-collapse"] .chrome-white-top > .flex { padding: 0 9px 0 5px; }
++[data-testid="rp-toolbar-collapse"] .chrome-white-top > .flex > button {
++  justify-content:center; width:40px; min-height:44px; padding:0; border-radius:50%; color:var(--color-fg);
++}
++[data-testid="rp-chat-shell"] [data-testid="rp-compact-toolbar"] {
++  max-width:540px;
++  grid-template-columns:1.18fr .9fr 1.18fr .84fr;
++  gap:2px;
++  padding:0;
++}
++[data-testid="rp-chat-shell"] [data-testid="rp-compact-toolbar"] button {
++  min-height:44px; height:100%; padding:0 2px; gap:5px;
++  font-size:13px; font-weight:550; letter-spacing:0; line-height:1.2;
++  color:var(--color-fg); position:relative;
++}
++[data-testid="rp-compact-toolbar"] button svg {
++  width:16px; height:16px; flex-shrink:0; color:var(--color-primary-text); stroke-width:1.8;
++}
++[data-testid="rp-chat-shell"] [data-testid="rp-compact-toolbar"] button[aria-expanded="true"] { color:var(--color-primary-text); }
++[data-testid="rp-chat-shell"] [data-testid="rp-more-entry"]::before {
++  position:absolute; content:""; inset:6px 1px; background:rgb(var(--color-primary-rgb) / .085); border-radius:11px; pointer-events:none;
++}
++@media (max-width:359px) {
++  [data-testid="rp-toolbar-collapse"] .chrome-white-top > .flex { padding-inline:2px 5px; }
++  [data-testid="rp-chat-shell"] [data-testid="rp-compact-toolbar"] button { font-size:12px; gap:3px; }
++  [data-testid="rp-compact-toolbar"] button svg { width:14px; height:14px; }
++}
++:root:lang(en) [data-testid="rp-chat-shell"] [data-testid="rp-compact-toolbar"] { grid-template-columns:1.21fr .88fr 1.09fr .82fr; }
++@media (max-width:379px) {
++  :root:lang(en) [data-testid="rp-chat-shell"] [data-testid="rp-compact-toolbar"] button { font-size:11.5px; gap:3px; padding:0; }
++}
++
++/* Menu width stays inside the story shell, even in a small embedded view. */
++[data-testid="rp-more-menu"].rp-reader-menu {
++  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start;
++  width:360px; max-width:calc(100% - 22px); gap:2px 4px; padding:9px;
++  border-radius:20px; color:var(--color-fg); box-shadow:inset 0 0 0 1px var(--rp-tool-edge), 0 18px 55px #1013262e;
++}
++[data-testid="rp-more-menu"].rp-reader-menu > [role="separator"] { padding:0; grid-column:1/-1; margin:4px 6px; border-color:var(--rp-tool-edge); }
++[data-testid="rp-more-menu"].rp-reader-menu > [role="menuitem"] {
++  padding:6px; gap:7px; min-height:46px; border-radius:12px; min-width:0; line-height:1.4; font-size:13px;
++  overflow-wrap:anywhere;
++}
++[data-testid="rp-more-menu"].rp-reader-menu > [role="menuitem"] > span:first-child {
++  display:grid; place-items:center; width:29px; height:29px; flex-shrink:0; border-radius:10px;
++  box-shadow:none; background:rgb(var(--color-primary-rgb) / .095);
++}
++.rp-reader-menu > [role="menuitem"] > svg:last-child { display:none; }
++[data-testid="rp-more-menu"].rp-reader-menu > [role="menuitem"]:last-child {
++  justify-content:center; background:rgb(225 29 72 / .055); box-shadow:none;
++}
++[data-testid="rp-more-menu"].rp-reader-menu > [role="menuitem"]:last-child > span:first-child { background:none; }
++[data-testid="rp-more-menu"].rp-reader-menu > [role="menuitem"]:last-child > span:last-child { flex:0 1 auto; }
++.rp-reader-menu > [data-testid="rp-daily-chat-menu"],
++.rp-reader-menu > [data-testid="rp-bridge-pull"][data-solo="true"] { grid-column:1/-1; }
++.rp-reader-menu > [data-testid="rp-bridge-pull"] + [data-testid="rp-daily-chat-menu"] { grid-column:auto; }
++[data-testid="rp-more-menu"].rp-reader-menu .rp-menu-history {
++  position:relative; grid-column:1/-1; padding:0; margin:0 0 4px; display:flex;
++  border-radius:13px; background:rgb(var(--color-primary-rgb) / .10);
++}
++[data-testid="rp-more-menu"].rp-reader-menu .rp-menu-history > button {
++  min-width:44px; display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px;
++  color:var(--color-primary-text); font-size:12px; border-radius:12px; padding:0;
++}
++[data-testid="rp-more-menu"].rp-reader-menu .rp-menu-history > button:first-child {
++  flex:1; padding-inline-start:12px; justify-content:flex-start; text-align:start;
++}
++.rp-menu-history > button > svg { flex-shrink:0; }
++.rp-menu-history > button > strong { margin-inline-start:auto; white-space:nowrap; }
++.rp-reader-menu button:focus-visible, .rp-ideas-sheet button:focus-visible {
++  outline:2px solid var(--color-primary-text); outline-offset:-2px;
++}
++@media (max-width:359px) {
++  [data-testid="rp-more-menu"].rp-reader-menu { padding:7px; gap:2px; }
++  [data-testid="rp-more-menu"].rp-reader-menu > [role="menuitem"] { font-size:12px; gap:5px; padding:5px; }
++  [data-testid="rp-more-menu"].rp-reader-menu > [role="menuitem"] > span:first-child { width:24px; height:26px; }
++}
++
++/* Balance, top-up and estimate use real values. The two writing actions stay separate. */
++[data-testid="rp-chat-shell"] [data-testid="rp-composer"] {
++  padding:0 10px max(6px, env(safe-area-inset-bottom)); border-top:0; border-radius:20px 20px 0 0;
++  box-shadow:0 -4px 16px rgb(0 0 0 / .07),inset 0 1px 0 var(--rp-tool-edge);
++}
++[data-testid="rp-composer"] .rp-reference { padding-inline:5px; }
++[data-testid="rp-composer"] .rp-reference [data-testid="story-reference-hide"],
++[data-testid="rp-composer"] .rp-reference-switch button,
++[data-testid="rp-composer"] .rp-reference-organize { min-height:36px; }
++[data-testid="rp-composer"] .rp-composer-tools[data-has-forecast] {
++  grid-template-columns:minmax(48px,auto) 44px minmax(52px,auto) repeat(2,minmax(60px,1fr));
++  flex:none; gap:3px; margin:0; min-height:44px;
++}
++[data-testid="rp-composer"] .rp-composer-tools[data-has-forecast="false"] {
++  grid-template-columns:minmax(48px,auto) 44px repeat(2,minmax(60px,1fr));
++}
++[data-testid="rp-composer"] .rp-composer-tools .rp-energy-values > span {
++  gap:0; justify-content:center; text-align:center; line-height:1.25;
++}
++[data-testid="rp-composer"] .rp-composer-tools .rp-energy-values strong {
++  font-size:13px; font-weight:650; line-height:1.32; color:var(--color-fg);
++}
++[data-testid="rp-composer"] .rp-composer-tools .rp-energy-values span > span,
++[data-testid="rp-composer"] .rp-forecast-label {
++  font-size:11px; font-weight:500; line-height:1.32; color:var(--color-muted-fg);
++}
++[data-testid="rp-composer"] .rp-composer-tools .rp-get-energy-button { width:100%; min-width:0; padding:0; }
++[data-testid="rp-composer"] .rp-composer-tools .rp-get-energy-button svg {
++  box-sizing:border-box; width:27px; height:27px; padding:5px; border-radius:50%; border:0; color:var(--color-primary-text);
++  box-shadow:none; background:rgb(var(--color-primary-rgb) / .12);
++}
++[data-testid="rp-composer"] .rp-composer-tools .rp-forecast-button {
++  width:100%; padding:2px 4px; gap:2px; font-weight:600; font-size:13px; font-variant-numeric:tabular-nums;
++  line-height:1.2; border:0; box-shadow:none;
++}
++[data-testid="rp-composer"] .rp-forecast-button.rp-estimate-value { flex-direction:column; gap:0; }
++[data-testid="rp-composer"] .rp-composer-tools .rp-forecast-button small { font-size:10px; white-space:normal; }
++[data-testid="rp-composer"] .rp-action-row .rp-action-card { gap:5px; padding-inline:4px; }
++[data-testid="rp-composer"] .rp-action-card .rp-action-text strong { font-size:13px; font-weight:600; }
++[data-testid="rp-composer"] .rp-action-row .rp-action-card::before {
++  border:0; border-radius:12px; inset:5px 0; background:rgb(var(--color-primary-rgb) / .095);
++  box-shadow:inset 0 0 0 1px rgb(var(--color-primary-rgb) / .095);
++}
++[data-testid="rp-composer"] .rp-action-row .rp-action-card--boost::before {
++  background:linear-gradient(110deg,rgb(var(--color-primary-rgb) / .18),rgb(var(--color-primary-rgb) / .085));
++}
++[data-testid="rp-composer"] .rp-action-row .rp-action-card[data-ready="true"]::before {
++  background:var(--color-surface); box-shadow:inset 0 0 0 1px var(--color-primary-text);
++}
++[data-testid="rp-composer"] .rp-action-row .rp-action-icon { display:flex; }
++[data-testid="rp-composer"] .rp-action-row .rp-paid-mark { opacity:.82; }
++@media (max-width:359px) {
++  [data-testid="rp-chat-shell"] [data-testid="rp-composer"] { padding-inline:7px; }
++  [data-testid="rp-composer"] .rp-composer-tools[data-has-forecast="true"] { grid-template-columns:minmax(47px,auto) 44px minmax(48px,auto) repeat(2,minmax(60px,1fr)); gap:2px; }
++  [data-testid="rp-composer"] .rp-action-row .rp-action-card { gap:3px; padding-inline:2px; }
++  [data-testid="rp-composer"] .rp-action-row .rp-action-text strong { font-size:12px; }
++}
++@media (max-width:419px) {
++  :root:lang(en) [data-testid="rp-composer"] .rp-action-row .rp-action-icon { display:none; }
++  :root:lang(en) [data-testid="rp-composer"] .rp-action-row .rp-action-card { padding-inline:1px; }
++  :root:lang(en) [data-testid="rp-composer"] .rp-action-row .rp-action-text strong { font-size:11.5px; }
++}
++
++/* Keep the textarea and its send/stop control within one frame. */
++[data-testid="rp-composer"] .rp-message-editor {
++  padding:0; gap:0; border-radius:21px; --rp-draft-max:120px;
++  background:var(--color-surface);
++  box-shadow:inset 0 0 0 1px rgb(var(--color-fg-rgb) / .19);
++}
++[data-testid="rp-composer"] .rp-message-editor:focus-within {
++  box-shadow:inset 0 0 0 1.5px var(--color-primary-text), 0 0 0 2px rgb(var(--color-primary-rgb) / .09);
++}
++/* Spacing outside the scrollable text keeps complete lines visible at the caret. */
++[data-testid="rp-composer"] .rp-message-editor > div:first-child { padding-block:10px; }
++[data-testid="rp-composer"] .rp-message-editor textarea,
++[data-testid="rp-composer"] .rp-message-editor textarea:focus {
++  border:0; border-radius:0; background:transparent; box-shadow:none; outline:none;
++  min-height:24px; max-height:var(--rp-draft-max); padding:0 39px 0 14px;
++  font-size:16px; line-height:24px; caret-color:var(--color-primary-text);
++}
++[data-testid="rp-composer"] .rp-message-editor textarea::placeholder { font-size:14px; color:var(--color-muted-fg); }
++[data-testid="rp-composer"] .rp-message-editor .rp-bracket-in { right:1px; border-radius:50%; font-weight:600; color:var(--color-primary-text); }
++[data-testid="rp-composer"] .rp-message-editor > button[data-testid] {
++  width:44px; height:44px; min-height:44px; margin:0; position:relative; isolation:isolate;
++  background:transparent; box-shadow:none; border:none; color:var(--color-surface); border-radius:50%;
++}
++[data-testid="rp-composer"] .rp-message-editor > button[data-testid]::before {
++  content:""; position:absolute; inset:5px; border-radius:50%; z-index:-1;
++  background:var(--color-primary-text); pointer-events:none;
++}
++[data-testid="rp-composer"] .rp-message-editor > button[data-testid]:disabled { opacity:1; color:var(--color-muted-fg); }
++[data-testid="rp-composer"] .rp-message-editor > button[data-testid]:disabled::before { background:rgb(var(--color-fg-rgb) / .08); }
++[data-testid="rp-composer"] .rp-message-editor > button:focus-visible { outline:2px solid var(--color-primary-text); outline-offset:-2px; }
++[data-testid="rp-composer"] .rp-message-editor > button svg { width:17px; height:17px; }
++@media (max-height:470px) {
++  [data-testid="rp-chat-shell"] [data-testid="rp-composer"] { max-height:min(59vh,calc(100vh - 122px)); max-height:min(59dvh,calc(100dvh - 122px)); }
++  [data-testid="rp-composer"] .rp-message-editor { --rp-draft-max:48px; }
++}
++@media (max-height:350px) {
++  [data-testid="rp-composer"] .rp-message-editor { --rp-draft-max:24px; }
++  [data-testid="rp-chat-shell"] [data-testid="rp-composer"] { overflow-y:auto; }
++}
++
++/* Suggestions are transient. Hiding them never adds a row below the toolbar. */
++.rp-ideas-overlay { padding:10px 10px max(10px,env(safe-area-inset-bottom)); }
++.rp-ideas-sheet { color:var(--color-fg); background-color:var(--color-surface); }
++.rp-ideas-sheet > header, .rp-ideas-sheet > footer {
++  position:relative; flex:none; display:flex; align-items:center; gap:10px; padding:13px 10px 10px 16px;
++}
++.rp-ideas-sheet > header > div { flex:1; min-width:0; }
++.rp-ideas-sheet h2 { font-size:16px; font-weight:650; }
++.rp-ideas-sheet .rp-ideas-icon {
++  width:37px; height:37px; flex:none; display:grid; place-items:center;
++  color:var(--color-primary-text); background:rgb(var(--color-primary-rgb) / .12); border-radius:13px;
++}
++.rp-ideas-sheet .rp-suggestion-caption, .rp-ideas-sheet footer > span { color:var(--color-muted-fg); font-size:12px; line-height:1.5; margin:2px 0 0; }
++.rp-ideas-sheet > header button { width:44px; height:44px; flex:none; display:grid; place-items:center; border-radius:50%; }
++.rp-ideas-sheet .rp-suggestion-options { display:flex; flex-direction:column; min-height:0; gap:6px; padding:4px 13px; overflow-y:auto; }
++.rp-ideas-sheet .rp-suggestion-options button {
++  display:flex; align-items:center; gap:10px; flex:none; width:100%; color:var(--color-fg); font-size:14px; line-height:1.55;
++  border-radius:14px; padding:11px 13px; background:rgb(var(--color-primary-rgb) / .065);
++  box-shadow:inset 0 0 0 1px var(--rp-tool-edge);
++}
++.rp-ideas-sheet .rp-suggestion-options button span { flex:1; min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
++.rp-ideas-sheet .rp-suggestion-options svg { flex:none; color:var(--color-primary-text); }
++.rp-ideas-sheet [data-testid="rp-suggest-duplicate"] { padding:8px 10px; font-size:13px; line-height:1.5; color:var(--color-fg); }
++.rp-ideas-sheet button:disabled { opacity:.5; }
++.rp-ideas-sheet > footer { padding:7px 16px 10px; justify-content:space-between; gap:6px; }
++.rp-ideas-sheet > footer button, .rp-ideas-wait, .rp-ideas-sheet footer button span {
++  display:flex; align-items:center; justify-content:center; gap:5px; color:var(--color-primary-text); font-size:13px; font-weight:600;
++}
++.rp-ideas-sheet > footer button { min-height:44px; padding:0 9px; border-radius:12px; white-space:nowrap; background:rgb(var(--color-primary-rgb) / .085); }
++.rp-ideas-sheet footer button span { font-size:11px; gap:1px; font-weight:500; }
++.rp-ideas-wait { padding:24px 12px 36px; gap:10px; }
++@media (hover:hover) {
++  .rp-ideas-sheet button:enabled:hover, .rp-reader-menu [role="menuitem"]:enabled:hover,
++  [data-testid="rp-compact-toolbar"] button:hover { background-color:rgb(var(--color-primary-rgb) / .13); }
++}
++@media (forced-colors:active) {
++  .rp-ideas-sheet button, [data-testid="rp-composer"] .rp-message-editor { border:1px solid ButtonText; }
++  [data-testid="rp-composer"] .rp-message-editor > button[data-testid] { color:ButtonText; }
++}
+diff --git a/src/components/story-cost-sheets.css b/src/components/story-cost-sheets.css
+new file mode 100644
+index 00000000..3e7baeaf
+--- /dev/null
++++ b/src/components/story-cost-sheets.css
+@@ -0,0 +1,125 @@
++/* Story-only surfaces. The forecast and balance primitives also serve chat. */
++.rp-boost-panel .rp-boost-content .rp-boost-options { margin-top: 0; }
++.rp-boost-panel .rp-boost-options label strong {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  font-size: 14px;
++  line-height: 1.5;
++}
++.rp-boost-panel .rp-boost-options strong svg { flex: none; color: var(--color-primary-text); }
++.rp-boost-panel .rp-boost-options label > span { font-size: 12px; line-height: 1.5; }
++.rp-boost-panel .rp-boost-content > p:last-child { font-size: 12px; line-height: 1.6; }
++.rp-boost-panel .rp-boost-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr); }
++.rp-boost-panel .rp-boost-actions button { padding-inline: 8px; overflow-wrap: anywhere; }
++.rp-boost-panel .rp-boost-actions .rp-boost-quote {
++  grid-column: 1 / -1;
++  max-height: 26vh;
++  overflow: auto;
++  overflow-wrap: anywhere;
++}
++.rp-boost-panel .rp-boost-quote dl > div {
++  display: block;
++  min-width: 0;
++  padding: 7px 10px;
++}
++.rp-boost-panel .rp-boost-quote dl > div:last-child { background: rgb(var(--color-fg-rgb) / .05); }
++.rp-boost-panel .rp-boost-quote dt, .story-cost-summary dt {
++  font-size: 12px;
++  color: var(--color-muted-fg);
++}
++.rp-boost-panel .rp-boost-quote dd, .story-cost-summary dd {
++  font-size: 19px;
++  font-weight: 650;
++  font-variant-numeric: tabular-nums;
++  line-height: 1.45;
++}
++.rp-boost-panel .rp-boost-quote dd small, .story-cost-summary dd small { font-size: 12px; font-weight: 500; }
++.rp-boost-panel .rp-boost-quote dl > div:first-child dd, .story-cost-summary dl > div:first-child dd { color: var(--color-primary-text); }
++
++.rp-energy-panel.story-cost-forecast { font-variant-numeric: tabular-nums; }
++.story-cost-summary {
++  border-radius: 16px;
++  padding: 10px 12px;
++  background: linear-gradient(115deg, rgb(var(--color-primary-rgb) / .1), rgb(var(--color-primary-rgb) / .035));
++}
++.story-cost-summary dl { display: flex; flex-wrap: wrap; gap: 6px 12px; }
++.story-cost-summary dl > div { flex: 1 1 96px; min-width: 0; }
++.story-cost-summary dl > div + div { padding-inline-start: 12px; border-inline-start: 1px solid rgb(var(--color-fg-rgb) / .14); }
++.story-cost-summary p { margin: 4px 0 0; font-size: 12px; }
++.rp-energy-panel.story-cost-forecast > .story-turn-preview { margin-block: 6px 10px; gap: 7px; }
++.story-cost-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
++.story-cost-actions > button { padding-inline: 6px; font-size: 13px; line-height: 1.35; font-weight: 600; }
++.story-cost-actions > button:only-child, .story-cost-actions > button:nth-child(3) { grid-column: 1 / -1; }
++.rp-energy-panel.story-cost-forecast > details {
++  padding: 0 4px;
++  margin-block: 6px 0;
++  border: 0;
++  border-top: 1px solid rgb(var(--color-fg-rgb) / .12);
++  border-radius: 0;
++}
++.rp-energy-panel.story-cost-forecast > details > summary {
++  min-height: 44px;
++  font-size: 13px;
++  font-weight: 600;
++}
++.rp-energy-panel.story-cost-forecast > details[open] { padding-bottom: 8px; }
++
++.rp-energy-panel > p[data-testid="energy-available-total"] {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: baseline;
++  gap: 2px 10px;
++  margin: 0 0 9px;
++  color: var(--color-primary-text);
++}
++.rp-energy-panel > [data-testid="energy-available-total"] strong {
++  font-size: 24px;
++  line-height: 1.25;
++  font-variant-numeric: tabular-nums;
++}
++.rp-energy-panel > dl.rp-energy-pools { display: block; margin-bottom: 10px; }
++.rp-energy-panel > dl.rp-energy-pools > div {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) fit-content(56%);
++  column-gap: 12px;
++  align-items: baseline;
++  padding: 9px 12px;
++  border-radius: 0;
++  border-width: 0 0 1px;
++  background: rgb(var(--color-surface-rgb) / .72);
++}
++.rp-energy-panel > dl.rp-energy-pools > div:first-child { border-start-start-radius: 14px; border-start-end-radius: 14px; }
++.rp-energy-panel > dl.rp-energy-pools > div:last-child { border-end-start-radius: 14px; border-end-end-radius: 14px; border: 0; }
++.rp-energy-panel > dl.rp-energy-pools dt { font-size: 13px; font-weight: 600; }
++.rp-energy-panel > dl.rp-energy-pools dd { font-size: 17px; padding: 0; text-align: end; }
++.rp-energy-panel > dl.rp-energy-pools p {
++  grid-column: 1 / -1;
++  margin: 2px 0 0;
++  color: var(--color-muted-fg);
++  font-size: 12px;
++  line-height: 1.45;
++}
++.rp-energy-panel > .rp-energy-pools ~ p { margin-block: 8px; font-size: 12px; }
++.rp-energy-panel > .story-allowance { margin-block: 12px; }
++.rp-energy-panel > .story-allowance ~ section { margin-block: 12px; }
++.rp-energy-panel > .story-allowance ~ section h3 { margin-bottom: 3px; }
++.rp-energy-panel > .story-allowance ~ [data-testid="quota-guide-hint"] {
++  width: 100%;
++  white-space: normal;
++  justify-content: center;
++  border-radius: 12px;
++  background: rgb(var(--color-primary-rgb) / .1);
++}
++@media (max-width: 359px) {
++  .rp-boost-panel .rp-boost-options label strong { font-size: 13px; gap: 4px; }
++  .rp-boost-panel .rp-boost-options label strong svg { width: 14px; }
++  .rp-boost-panel .rp-boost-options label { column-gap: 3px; }
++  .rp-boost-panel .rp-overlay-heading h2 { font-size: 16px; }
++  .rp-overlay-heading:has(+ .story-cost-forecast) h2,
++  .rp-overlay-heading:has(+ .rp-energy-panel > .rp-energy-pools) h2 { font-size: 16px; }
++}
++@media (max-height: 460px) {
++  .rp-boost-panel .rp-boost-quote dl > div { padding-block: 3px; }
++  .rp-boost-panel .rp-boost-quote dd { font-size: 15px; }
++}
+diff --git a/src/components/story-library-sheets.css b/src/components/story-library-sheets.css
+new file mode 100644
+index 00000000..68d9a44a
+--- /dev/null
++++ b/src/components/story-library-sheets.css
+@@ -0,0 +1,112 @@
++/* Keep the two settings destinations together, with the whole row tappable. */
++.story-settings-panel .story-settings-list {
++  background: linear-gradient(110deg, var(--story-wash), transparent), var(--color-surface);
++  border: 1px solid var(--story-hairline);
++  border-radius: 15px;
++}
++.story-settings-panel .story-settings-list > .story-settings-entry {
++  padding: 12px;
++  border: 0;
++  background: transparent;
++  box-shadow: none;
++}
++.story-settings-panel [data-testid=rp-story-settings].story-settings-list > button + button {
++  margin: 0;
++  position: relative;
++}
++.story-settings-list > button + button::before {
++  content: "";
++  position: absolute;
++  top: 0;
++  right: 12px;
++  left: 56px;
++  height: 1px;
++  background: var(--story-hairline);
++}
++.story-settings-panel .story-settings-list > button:enabled:active {
++  background: var(--story-wash);
++}
++
++/* The collapsed row identifies the active choices without opening the form. */
++.story-archives .story-book-panel .workspace-form.book-setup {
++  gap: 10px;
++  grid-template-columns: minmax(0, 1fr);
++}
++.story-archives .book-setup .workspace-writing-settings > summary strong {
++  flex: none;
++}
++.story-archives .book-setup summary .book-writing-summary {
++  flex: 1 1 auto;
++  min-width: 0;
++  text-align: end;
++  font-size: 12px;
++  font-weight: 400;
++  line-height: 1.45;
++  overflow-wrap: anywhere;
++}
++.book-setup .workspace-writing-settings[open] .book-writing-summary { display: none; }
++.story-archives .book-setup .book-writing-help > summary {
++  padding-inline: 6px;
++  color: var(--archive-secondary);
++  font-size: 13px;
++  font-weight: 500;
++}
++.story-archives .book-setup .book-writing-help > summary::before { content: none; }
++.book-setup .book-writing-help > summary svg:last-child { margin-inline-start: auto; }
++.book-setup .book-writing-help[open] > summary svg:last-child { transform: rotate(180deg); }
++.story-archives .book-setup .workspace-writing-settings + .book-writing-help { margin-top: -6px; }
++.story-archives .book-setup :is(input,select,textarea,summary) { scroll-margin-block: 12px; }
++
++.story-archives .archive-scroll { overscroll-behavior: contain; scroll-padding-block: 12px; }
++.story-archives .archive-card .archive-management > summary {
++  color: var(--color-primary-text);
++  font-size: 13px;
++  font-weight: 600;
++}
++.story-archives .archive-card .archive-management > summary .archive-meta {
++  font-weight: 400;
++  color: var(--archive-secondary);
++}
++.story-archives .archive-new-options[open] > summary > svg { transform: rotate(45deg); }
++.story-archives .archive-new-options > .archive-intent {
++  display: grid;
++  grid-template-columns: minmax(0,1fr) auto;
++  gap: 2px 8px;
++  justify-items: start;
++}
++.story-archives .archive-intent > span {
++  grid-column: 1;
++  color: var(--archive-secondary);
++}
++.story-archives .archive-intent > svg {
++  grid-column: 2;
++  grid-row: 1 / 3;
++  align-self: center;
++  color: var(--color-primary-text);
++}
++.story-archives .archive-confirm {
++  grid-template-columns: auto minmax(0,1fr);
++  gap: 12px;
++}
++.story-archives .archive-confirm > * { grid-column: 1 / -1; }
++.story-archives .archive-confirm > .archive-danger-icon {
++  grid-column: 1;
++  width: 42px;
++  height: 42px;
++  border-radius: 13px;
++}
++.story-archives .archive-danger-icon + h3 {
++  grid-column: 2;
++  align-self: center;
++  overflow-wrap: anywhere;
++}
++.story-archives .archive-pane .archive-reader-note {
++  margin-block-end: 10px;
++  padding: 6px 10px;
++}
++.story-archives .archive-pane .archive-transcript { gap: 11px; }
++.story-archives .archive-transcript .archive-message .archive-bubble { padding: 9px 12px; }
++@media (max-width: 359px) {
++  .story-archives .book-setup .workspace-writing-settings > summary strong { flex: 0 1 auto; }
++  .story-archives .book-setup summary .book-writing-summary { flex: 1 1 52%; }
++}
+diff --git a/src/i18n/roleplayToolsCopy.ts b/src/i18n/roleplayToolsCopy.ts
+index 920ade5f..d3999cfd 100644
+--- a/src/i18n/roleplayToolsCopy.ts
++++ b/src/i18n/roleplayToolsCopy.ts
+@@ -1,5 +1,6 @@
+ import { getLang } from './index';
+ const zh = {
++  estimate: '预估', reopen: '看建议', reopenLabel: '查看已生成的建议，不重复扣费',
+   balanceLabel: '元气', getEnergy: '来领元气', preference: '偏好', more: '更多',
+   dailyShort: '日', permanentShort: '永', advanceShort: '推进', helpShort: '帮写', loadingShort: '稍候',
+   saves: '存档', director: '导演', daily: '每日', permanent: '永久',
+@@ -7,12 +8,13 @@ const zh = {
+   dailyTitle: '每日元气', permanentTitle: '永久元气',
+   dailyRule: '每日刷新，未用完的部分不累计。', permanentRule: '购买或奖励获得，不随每日刷新清零。',
+   spendRule: '先使用每日元气，再使用永久元气。余额和实际消耗最多显示一位小数。',
+-  storyRule: '剧情回复按实际模型用量结算，每条回复旁显示本次消耗。',
++  storyRule: '回复按模型计费，实际消耗显示在回复下方。',
+   advance: '推进剧情', help: '帮我写回复', refresh: '换一组', paid: '需元气', loading: '生成中',
+-  helpRule: '生成 4 条候选回应供你选择，生成过程消耗元气。选中后会直接发送，随后的剧情回复另行计费。重复建议退回本次费用。',
+-  receipt: '本次接话消耗 {n} 元气', unknownReceipt: '本次消费尚未确认',
++  helpRule: '生成 4 条建议会消耗元气，建议重复会退回元气。点选即发送，剧情回复另计费。',
++  receipt: '帮写已用 {n} 元气', unknownReceipt: '本次消费尚未确认',
+ };
+ const tw: typeof zh = {
++  estimate: '預估', reopen: '看建議', reopenLabel: '查看已產生的建議，不重複扣費',
+   balanceLabel: '元氣', getEnergy: '來領元氣', preference: '偏好', more: '更多',
+   dailyShort: '日', permanentShort: '永', advanceShort: '推進', helpShort: '幫寫', loadingShort: '稍候',
+   saves: '存檔', director: '導演', daily: '每日', permanent: '永久',
+@@ -20,12 +22,13 @@ const tw: typeof zh = {
+   dailyTitle: '每日元氣', permanentTitle: '永久元氣',
+   dailyRule: '每日更新，未用完的部分不累計。', permanentRule: '購買或獎勵獲得，不隨每日更新清零。',
+   spendRule: '先使用每日元氣，再使用永久元氣。餘額和實際消耗最多顯示一位小數。',
+-  storyRule: '劇情回覆按實際模型用量結算，每則回覆旁顯示本次消耗。',
++  storyRule: '回覆依模型計費，實際消耗顯示在回覆下方。',
+   advance: '推進劇情', help: '幫我寫回覆', refresh: '換一組', paid: '需元氣', loading: '生成中',
+-  helpRule: '生成 4 則候選回應供你選擇，生成過程消耗元氣。選中後會直接傳送，隨後的劇情回覆另行計費。重複建議退回本次費用。',
+-  receipt: '本次接話消耗 {n} 元氣', unknownReceipt: '本次消費尚未確認',
++  helpRule: '產生 4 則建議會消耗元氣，建議重複會退回元氣。點選即傳送，劇情回覆另計費。',
++  receipt: '幫寫已用 {n} 元氣', unknownReceipt: '本次消費尚未確認',
+ };
+ const en: typeof zh = {
++  estimate: 'Estimate', reopen: 'Replies', reopenLabel: 'View generated replies at no extra cost',
+   balanceLabel: 'Energy', getEnergy: 'Find energy', preference: 'Settings', more: 'More',
+   dailyShort: 'D', permanentShort: 'B', advanceShort: 'Advance', helpShort: 'Ideas', loadingShort: 'Wait',
+   saves: 'Saves', director: 'Director', daily: 'Daily', permanent: 'Banked',
+@@ -33,9 +36,9 @@ const en: typeof zh = {
+   dailyTitle: 'Daily energy', permanentTitle: 'Permanent energy',
+   dailyRule: 'Refreshes daily. Unused energy does not carry over.', permanentRule: 'Purchased or earned energy stays after the daily refresh.',
+   spendRule: 'Daily energy is used first, then permanent energy. Balances and charges show up to one decimal place.',
+-  storyRule: 'Story replies are charged by actual model usage. Each reply shows its settled charge.',
++  storyRule: 'Rates vary by model. Each reply shows its final charge.',
+   advance: 'Advance story', help: 'Write my reply', refresh: 'New ideas', paid: 'Uses energy', loading: 'Generating',
+-  helpRule: 'Generate 4 possible replies to choose from. Generation uses energy. Choosing one sends it immediately; the following story reply is charged separately. Duplicate ideas are refunded.',
++  helpRule: 'Four suggestions cost energy. Duplicates are refunded. Tap one to send it immediately. The next story reply costs extra.',
+   receipt: 'Reply ideas used {n} energy', unknownReceipt: 'This charge is not yet confirmed',
+ };
+ export const roleplayToolsCopy = () => getLang() === 'en' ? en : getLang() === 'zh-TW' ? tw : zh;
+diff --git a/src/i18n/storyBookGuide.ts b/src/i18n/storyBookGuide.ts
+index 21430821..58ffe7ab 100644
+--- a/src/i18n/storyBookGuide.ts
++++ b/src/i18n/storyBookGuide.ts
+@@ -91,8 +91,8 @@ const en = {
+     "For example: they meet again at the station and decide to stay together",
+   endingBadge: "New fictional ending",
+   appendEnding: "Add an optional ending",
+-  prepareNovel: "Prepare the whole novel & check cost",
+-  prepareOriginal: "Arrange original text & preview",
++  prepareNovel: "Prepare novel & check cost",
++  prepareOriginal: "Create & preview book",
+   progress: "{done} of {total} chapters saved",
+   projectHelp:
+     "{n} source records",
+@@ -202,7 +202,7 @@ const zh: typeof en = {
+   endingPlaceholder: "例如：两人在车站重逢，说开误会，决定一起留下来",
+   endingBadge: "AI补写的创作结局",
+   appendEnding: "给这本小说补写结局",
+-  prepareNovel: "准备整部小说并查看费用",
++  prepareNovel: "准备小说并查看费用",
+   prepareOriginal: "整理原文并预览",
+   progress: "已保存 {done} / {total} 章",
+   projectHelp:
+@@ -312,7 +312,7 @@ const tw: typeof en = {
+   endingPlaceholder: "例如：兩人在車站重逢，說開誤會，決定一起留下來",
+   endingBadge: "AI補寫的創作結局",
+   appendEnding: "給這本小說補寫結局",
+-  prepareNovel: "準備整部小說並查看費用",
++  prepareNovel: "準備小說並查看費用",
+   prepareOriginal: "整理原文並預覽",
+   progress: "已保存 {done} / {total} 章",
+   projectHelp:
+diff --git a/src/i18n/storyBoostCopy.ts b/src/i18n/storyBoostCopy.ts
+index 2298aba4..99eb21a2 100644
+--- a/src/i18n/storyBoostCopy.ts
++++ b/src/i18n/storyBoostCopy.ts
+@@ -2,24 +2,24 @@ import { getLang } from './index';
+ export function storyBoostCopy() {
+   const en=getLang()==='en',tw=getLang()==='zh-TW';
+   return en ? {
+-    title:'Advance the story',paid:'Energy · confirm first',intro:'How should this scene unfold?',
+-    kinds:['Auto','Character','Event','New scene'],
+-    descriptions:['Follow the story’s natural pace.','A familiar face appears or sends word.','Build on a clue or introduce a new event.','Move on without choosing your actions.'],
+-    quote:'Get estimate',loading:'Checking estimate…',confirm:'Confirm & advance',cancel:'Cancel',estimate:'Est. energy',maximum:'Energy cap',
+-    rule:'Writing and checks are billed together by usage, up to the cap. Failed checks cost nothing. Your draft stays intact.',
++    title:'Next scene',paid:'Energy · confirm first',intro:'How should this scene unfold?',
++    kinds:['Auto','Cast','Event','New scene'],
++    descriptions:['Follow the story’s pace.','Bring someone back or get a message.','Follow a clue or add a twist.','Change scenes. You choose how to act.'],
++    quote:'Get estimate',loading:'Checking estimate…',confirm:'Confirm & advance',cancel:'Cancel',estimate:'Estimate',maximum:'Maximum',unit:'energy',
++    rule:'Writing and checks count toward one cap. You pay for actual use only if checks pass. Your draft stays intact.',
+     expired:'The story or settings changed, or this estimate expired. Get a new estimate.',failure:'The story could not be advanced safely. No energy charged. Try another approach.',
+     save:'Wait for the latest scene to finish saving, then try again.',busy:'An advance is already being processed. Check the latest scene before trying again.',unknown:'The result is not confirmed yet. Check the latest scene and energy transactions before trying again.'
+   } : tw ? {
+-    title:'劇情助推',paid:'消耗元氣 · 先確認',intro:'接下來，這一幕怎麼演？',
+-    kinds:['幫我選','配角介入','觸發事件','轉換場景'],descriptions:['順著目前的劇情自然發展。','讓已有的配角現身或傳來訊息。','呼應伏筆，或發生新事件。','自然轉場，行動由你決定。'],
+-    quote:'查看預估',loading:'正在估算…',confirm:'確認並助推',cancel:'取消',estimate:'預計元氣',maximum:'本次最多元氣',
+-    rule:'正文與檢查合併計費，依實際用量扣除元氣，不超過本次上限。檢查未通過不扣元氣。草稿會保留。',
++    title:'推進劇情',paid:'消耗元氣 · 先確認',intro:'接下來，這一幕怎麼演？',
++    kinds:['自然發展','配角登場','觸發事件','轉換場景'],descriptions:['順著劇情往下演','讓配角現身或傳訊息','呼應伏筆或帶來轉折','轉場後由你決定行動'],
++    quote:'查看預估',loading:'正在估算…',confirm:'確認推進',cancel:'取消',estimate:'預計消耗',maximum:'本次上限',unit:'元氣',
++    rule:'正文與檢查合併按量計費，最多扣到本次上限。檢查未通過不扣元氣。草稿會保留。',
+     expired:'劇情或設定已變更，或報價已過期，請重新查看預估。',failure:'這次未能生成通過檢查的新發展，未扣元氣。可換一種方式重試。',save:'請等待最新一幕保存完成後重試。',busy:'助推已在處理中，請先查看最新劇情再重試。',unknown:'尚未確認助推結果，請先查看最新劇情和元氣明細，再重試。'
+   } : {
+-    title:'剧情助推',paid:'消耗元气 · 先确认',intro:'接下来，这一幕怎么演？',
+-    kinds:['帮我选','配角介入','触发事件','切换场景'],descriptions:['顺着当前剧情自然发展。','让已有配角出现或传来消息。','呼应伏笔，或发生新事件。','自然转场，行动由你决定。'],
+-    quote:'查看预估',loading:'正在估算…',confirm:'确认并助推',cancel:'取消',estimate:'预计元气',maximum:'本次最多元气',
+-    rule:'正文和检查合并计费，按实际用量扣元气，不超过本次上限。检查未通过不扣元气。草稿会保留。',
++    title:'推进剧情',paid:'消耗元气 · 先确认',intro:'接下来，这一幕怎么演？',
++    kinds:['自然发展','配角登场','触发事件','切换场景'],descriptions:['顺着剧情往下演','让配角现身或发消息','呼应伏笔或带来转折','转场后由你决定行动'],
++    quote:'查看预估',loading:'正在估算…',confirm:'确认推进',cancel:'取消',estimate:'预计消耗',maximum:'本次上限',unit:'元气',
++    rule:'正文和检查合并按量计费，不超过本次上限。检查未通过不扣元气。草稿会保留。',
+     expired:'剧情或设定已变更，或报价已过期，请重新查看预估。',failure:'这次未能生成通过检查的新发展，未扣元气。可换一种方式重试。',save:'请等待最新一幕保存完成后重试。',busy:'助推已在处理中，请先查看最新剧情再重试。',unknown:'尚未确认助推结果，请先查看最新剧情和元气明细，再重试。'
+   };
+ }
+diff --git a/src/i18n/storyCostCopy.ts b/src/i18n/storyCostCopy.ts
+new file mode 100644
+index 00000000..95003051
+--- /dev/null
++++ b/src/i18n/storyCostCopy.ts
+@@ -0,0 +1,5 @@
++export const storyCostCopy = {
++  'zh-CN': { heading:'元气预估', next:'本次预计', fixed:'每次请求', previous:'上次实扣', actual:'按实际用量结算，可能超出预估。' },
++  'zh-TW': { heading:'元氣預估', next:'本次預估', fixed:'每次請求', previous:'上次實扣', actual:'依實際用量計費，可能超出預估。' },
++  en: { heading:'Reply estimate', next:'This reply', fixed:'Per request', previous:'Last charge', actual:'Billed by usage. The final charge may be higher.' },
++};
+diff --git a/src/i18n/storyJourney.ts b/src/i18n/storyJourney.ts
+index 453222fb..1377896d 100644
+--- a/src/i18n/storyJourney.ts
++++ b/src/i18n/storyJourney.ts
+@@ -9,7 +9,7 @@ const en = {
+   collect: 'Add {n} new source records', collectHint: 'Adds draft chapters to this book. Saved chapters stay; check and confirm energy costs before generating.',
+   collectClosed: 'This book has a creative ending. Start another book to collect later scenes.',
+   collectChanged: 'This book’s source no longer matches the start of this route. Keep it and create a separate book.',
+-  newSettingHint: 'Change identities, relationships or the background to start an independent story.',
++  newSettingHint: 'Start a separate story with new roles, relationships or a new setting.',
+   start: 'Save setting & start', settingName: 'Story name',
+   savedSetting: 'Setting saved. Retry opening the story; your current story is kept.',
+   slots: '{n} of {max} saves used in this mode. All settings share these slots.',
+@@ -25,7 +25,7 @@ const en = {
+   bookRead: 'Read book', bookStart: 'Start generating', bookContinue: 'Continue generating', bookRetry: 'Open to retry', bookView: 'View progress',
+   unfinishedHint: 'These books keep the selected source records. Open a book to generate or retry its unfinished chapters.',
+   route: 'Source story: {name}',
+-  snapshot: 'Each book keeps its selected source passages. Later play does not change saved chapters.',
++  snapshot: 'Books keep the selected text. New replies won’t change saved chapters.',
+   unavailable: 'Book progress could not load. Open My novel to retry.',
+ };
+ const zh: typeof en = {
+@@ -53,7 +53,7 @@ const zh: typeof en = {
+   bookRead: '阅读作品', bookStart: '开始生成', bookContinue: '继续生成', bookRetry: '查看并重试', bookView: '查看进度',
+   unfinishedHint: '这些作品已保留所选原文，打开后可生成或重试未完成的章节。',
+   route: '所属故事：{name}',
+-  snapshot: '作品保留所选原文，后续游玩不会自动改动已保存章节。',
++  snapshot: '作品保留所选原文，继续剧情不影响已保存的章节。',
+   unavailable: '作品进度暂未加载，可打开“我的小说”重试。',
+ };
+ const tw: typeof en = {
+@@ -81,7 +81,7 @@ const tw: typeof en = {
+   bookRead: '閱讀作品', bookStart: '開始生成', bookContinue: '繼續生成', bookRetry: '查看並重試', bookView: '查看進度',
+   unfinishedHint: '這些作品已保留所選原文，開啟後可生成或重試未完成的章節。',
+   route: '所屬故事：{name}',
+-  snapshot: '作品保留所選原文，後續遊玩不會自動改動已儲存章節。',
++  snapshot: '作品保留所選原文，繼續劇情不影響已儲存的章節。',
+   unavailable: '作品進度暫未載入，可開啟「我的小說」重試。',
+ };
+ export const storyJourneyCopy = () => getLang() === 'en' ? en : getLang() === 'zh-TW' ? tw : zh;
+diff --git a/src/i18n/storyPersonalization.ts b/src/i18n/storyPersonalization.ts
+index c161c9cf..eaf70953 100644
+--- a/src/i18n/storyPersonalization.ts
++++ b/src/i18n/storyPersonalization.ts
+@@ -1,7 +1,7 @@
+ import { getLang } from './index';
+ const zh = {
+   settings: '剧情设置', edit: '编辑设定', reply: '回复偏好', replyHint: '文风、节奏与内心独白',
+-  hint: '角色、关系、背景与开场，仅自己可见。',
++  hint: '角色、关系、背景与开场，仅自己可见',
+   effect: '新设定用于后续对话，聊天记录保留；新开场需重开。',
+   save: '保存并继续', restart: '保存后重新开始', restartHint: '重开前会确认清空存档，取消仍保留新设定。',
+   remaining: '本月剩余 {n} 次修改', unlimited: '本月修改不限次数', author: '编辑自己的原创剧本不占修改次数',
+@@ -14,7 +14,7 @@ const zh = {
+ };
+ const tw: typeof zh = {
+   settings: '劇情設定', edit: '編輯設定', reply: '回覆偏好', replyHint: '文風、節奏與內心獨白',
+-  hint: '角色、關係、背景與開場，僅自己可見。',
++  hint: '角色、關係、背景與開場，僅自己可見',
+   effect: '新設定用於後續對話，聊天記錄保留；新開場需重開。',
+   save: '儲存並繼續', restart: '儲存後重新開始', restartHint: '重開前會確認清空存檔，取消仍保留新設定。',
+   remaining: '本月剩餘 {n} 次修改', unlimited: '本月修改不限次數', author: '編輯自己的原創劇本不佔修改次數',
+@@ -27,7 +27,7 @@ const tw: typeof zh = {
+ };
+ const en: typeof zh = {
+   settings: 'Story settings', edit: 'Edit story', reply: 'Reply preferences', replyHint: 'Style, pace and inner thoughts',
+-  hint: 'Characters, relationships, setting and opening. Changes are private.',
++  hint: 'Private edits to roles, relationships, setting and opening',
+   effect: 'Future replies use your saved settings. Existing messages stay as they are. Restart to experience a changed opening.',
+   save: 'Save and continue', restart: 'Save, then restart', restartHint: 'You will confirm before clearing the current save. Cancelling the restart keeps your new settings.',
+   remaining: '{n} edits left this month', unlimited: 'Unlimited setting edits this month', author: 'Your original stories use no setting edits',
