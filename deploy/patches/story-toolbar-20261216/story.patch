@@ -1,0 +1,120 @@
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index f1352558..6b987c00 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -9053,10 +9053,9 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                           onClick={() => openRegenerate(i)}
+                           aria-label={t('rpRegenerate')}
+                           title={t('rpRegenerate')}
+-                          className="rp-rewrite-action inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-soft select-none transition-colors hover:text-primary-text hover:border-primary/30"
++                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-soft select-none transition-colors hover:text-primary-text hover:border-primary/30"
+                         >
+                           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+-                          <span>{getLang() === 'en' ? 'Rewrite' : getLang() === 'zh-TW' ? '重寫' : '重写'}</span>
+                         </button>
+                       )}
+                       </span>
+diff --git a/src/components/story-reading-layout.css b/src/components/story-reading-layout.css
+index b6a856f1..df17e0fe 100644
+--- a/src/components/story-reading-layout.css
++++ b/src/components/story-reading-layout.css
+@@ -1,91 +1,6 @@
+-/* Keep message controls visible in reading order. The shared surface supplies
+-   contrast even over a bright photograph or custom background. */
+-[data-testid="rp-transcript"] .rp-reply-actions {
+-  --reply-divider: rgb(var(--color-fg-rgb) / .11);
+-  --reply-wash: rgb(var(--color-primary-rgb) / .1);
+-  max-width: 460px;
+-  background: linear-gradient(115deg,rgb(var(--color-primary-rgb) / .045),transparent 72%),rgb(var(--color-surface-rgb) / .96);
+-  box-shadow: 0 2px 8px #11192312;
+-  border-radius: 13px;
+-}
+-[data-testid="rp-chat-shell"] [data-testid="rp-transcript"] .rp-reply-actions {
+-  margin-top: 4px;
+-  gap: 0 4px;
+-}
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary {
+-  flex: 1 0 100%;
+-  justify-content: space-between;
+-  padding: 0 3px;
+-  min-width: 0;
+-  background: none;
+-  box-shadow: none;
+-  border: 0;
+-}
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary .rp-message-branch,
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary [data-testid="recent-scene-perspective"],
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary .rp-rewrite-action {
+-  padding-inline: 3px;
+-  gap: 3px;
+-}
+-[data-testid="rp-transcript"] .rp-reply-actions .story-reply-primary > span.w-px,
+-[data-testid="rp-transcript"] .rp-reply-actions .story-reply-primary > span.inline-flex > span.w-px { display: none; }
+-[data-testid="rp-transcript"] .rp-reply-actions .story-reply-primary > span.inline-flex { gap: 2px; }
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button {
+-  min-height: 40px;
+-  color: var(--color-fg);
+-  border-radius: 10px;
+-}
+-[data-testid="rp-transcript"] .story-reply-primary .rp-message-branch,
+-[data-testid="rp-transcript"] .story-reply-primary [data-testid="recent-scene-perspective"] { background: none; }
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button[aria-pressed="true"],
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary .rp-rewrite-action {
+-  color: var(--color-primary-text);
+-  background: var(--reply-wash);
+-}
+-[data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary .rp-rewrite-action {
+-  height: 40px; min-height: 40px; width: auto; font-weight: 650;
+-  background: transparent;
+-  position: relative;
+-}
+-.rp-rewrite-action::before {
+-  content: ""; position: absolute; inset: 4px 0; background: var(--reply-wash);
+-  border-radius: 9px; pointer-events: none;
+-}
+-.rp-rewrite-action > span { white-space: nowrap; }
+-[data-testid="rp-chat-shell"] .rp-reply-actions .rp-reply-audio-receipt {
+-  flex: 1 1 auto;
+-  min-width: 0;
+-  gap: 0 3px;
+-}
+-[data-testid="rp-chat-shell"] .rp-reply-actions .voice-message-group,
+-[data-testid="rp-chat-shell"] .rp-reply-actions .rp-reply-receipt,
+-[data-testid="rp-chat-shell"] .rp-reply-actions [data-testid="rp-daily-chat-entry"] {
+-  background: none; border: none; box-shadow: none; color: var(--color-primary-text);
+-}
+-[data-testid="rp-chat-shell"] .rp-reply-actions .voice-edit-link { color: var(--color-muted-fg); }
+-[data-testid="rp-chat-shell"] .rp-reply-actions .rp-reply-receipt > span { color: var(--color-muted-fg); }
+-[data-testid="rp-transcript"] .rp-reply-actions .rp-reply-audio-receipt:not(:empty) { margin-inline-start: 5px; }
+-[data-testid="rp-chat-shell"] .rp-reply-actions:has(.rp-reply-audio-receipt:not(:empty)) .story-reply-primary { box-shadow: inset 0 -1px var(--reply-divider); border-radius: 0; }
+-[data-testid="rp-transcript"] .rp-reply-actions [data-testid="rp-daily-chat-entry"] { margin-inline-start: auto; }
+ [data-testid="rp-transcript"] .rp-editable-line { width: 100%; flex-direction: row-reverse; align-items: center; gap: 6px; max-width: 100%; }
+ [data-testid="rp-transcript"] .rp-editable-line > .user-message-bubble { min-width: 0; max-width: 85%; }
+ [data-testid="rp-transcript"] .rp-editable-line > .justify-end { margin-top: 0; flex: none; }
+-[data-testid="rp-transcript"] .rp-reply-actions button:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: -2px; }
+-@media (hover:hover) {
+-  [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button:enabled:hover,
+-  [data-testid="rp-transcript"] .rp-reply-actions button:enabled:hover { background-color: var(--reply-wash); }
+-}
+-@media (max-width: 379px) {
+-  [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary { padding-inline: 1px; }
+-  [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button[class] { padding-inline: 2px; gap: 2px; }
+-}
+-@media (max-width: 459px) {
+-  .story-reply-primary:lang(en) .rp-message-branch svg { display: none; }
+-}
+-@media (min-width: 440px) {
+-  [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button { min-width: 44px; }
+-}
+-
+ /* A short estimate, the dialogue range and the 24-hour hide control fit together.
+    The full multi-range explanation and last-reply switcher retain their own rows. */
+ [data-testid="rp-composer"] [data-testid="story-reference-panel"] {
+@@ -124,7 +39,3 @@
+ .rp-guide-heading h1 { font-size: 18px; line-height: 1.4; font-weight: 650; }
+ .rp-guide-heading p { margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--wallet-muted); }
+ .rp-guide-page .space-y-4 > button:last-child { border-radius: var(--wallet-radius); background: var(--wallet-action); color: var(--wallet-action-ink); }
+-@media (forced-colors:active) {
+-  [data-testid="rp-transcript"] .rp-reply-actions { border: 1px solid CanvasText; }
+-  [data-testid="rp-transcript"] .rp-reply-actions .rp-rewrite-action { outline: 1px solid ButtonText; }
+-}
