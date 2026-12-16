@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 18:31 | [**Play Together**](deploy/patches/play-gallery-20261216/) now shows six illustrations for each of 17 themes. The game picker in Small WeChat uses the same artwork. |
 | Dec 16, 18:24 | [**Automatic feedback**](deploy/patches/automatic-feedback-20261216/) now records interrupted AI responses and more technical failures in background work, voice and checkout. |
 | Dec 16, 17:15 | [**Story reference controls**](deploy/patches/story-reference-20261216/) distinguish the next estimate from the last reply and explain skipped turns. |
 | Dec 16, 14:37 | [**Chapter review and story settings**](deploy/patches/story-journey-20261216/) show source dialogue first and keep actions visible for drafts, book exports, writing preferences and world settings. |
@@ -41,6 +42,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 18:31 | [**一起玩**](deploy/patches/play-gallery-20261216/) 的六个玩法随 17 款皮肤切换插画，小微信选游戏时也能看到对应封面。 |
 | 12 月 16 日 18:24 | [**自动反馈**](deploy/patches/automatic-feedback-20261216/) 新增 AI 输出中断、后台生成、语音和会员结算等技术故障记录。 |
 | 12 月 16 日 17:15 | [**剧情参考和建议**](deploy/patches/story-reference-20261216/) 区分预计和实际参考，早期内容可能略过时可点开查看建议。 |
 | 12 月 16 日 14:37 | [**剧情原文、重写与设定**](deploy/patches/story-journey-20261216/) 查看原文时收起长摘要，支持新旧稿切换，优化小说导出、回复偏好和世界书导入。 |
