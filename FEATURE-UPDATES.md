@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 20:38 | [**Play Together on mobile**](deploy/patches/play-deep-20261216/) covers six games. Review public moves, switch clues without losing draft answers, revisit Werewolf events and browse Life Simulator saves. |
 | Dec 16, 20:00 | [**Small WeChat dialogs**](deploy/patches/wechat-deep-20261216/) let you compare bubble designs, review memories, search earlier chats and keep voice edits when changing voices. Gift, sharing and backup screens now fit narrow phones. |
 | Dec 16, 19:16 | [**Mobile game rooms**](deploy/patches/gameplay-20261216/) give Gomoku, Dou Dizhu and Aeroplane Chess more space and simplify invitations. Friend story rooms now bring roles, clues and turn costs closer to the action. |
 | Dec 16, 18:48 | [**Small WeChat**](deploy/patches/wechat-mobile-20261216/) adds quick date searches, compact private chat tools and searchable group members. Friend profiles and Moments are easier to navigate on mobile. |
@@ -45,6 +46,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 20:38 | [**一起玩手机版**](deploy/patches/play-deep-20261216/) 优化六种玩法。棋桌可查公开记录，共演可保留未提交的推理，狼人杀可回看本局事件，人生模拟器简化存档操作。 |
 | 12 月 16 日 20:00 | [**小微信操作窗口**](deploy/patches/wechat-deep-20261216/) 支持对比气泡、回看记忆来源和搜索旧对话。换音色后保留台词，优化送礼、分享和备份页面。 |
 | 12 月 16 日 19:16 | [**手机游戏房间**](deploy/patches/gameplay-20261216/) 优化五子棋、斗地主、飞行棋的邀请与操作，好友共演更方便选角、讨论、搜证和核对本轮费用。 |
 | 12 月 16 日 18:48 | [**小微信**](deploy/patches/wechat-mobile-20261216/) 可按日期快速查找聊天记录，私聊工具更紧凑，群聊支持搜索成员，好友资料和朋友圈更适合窄屏。 |
