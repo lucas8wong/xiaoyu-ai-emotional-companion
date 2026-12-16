@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 23:08 | [**Small WeChat on mobile**](deploy/patches/wechat-edges-20261216/) aligns private and group messages, media, actions and mobile panels across themes. |
 | Dec 16, 22:35 | [**Mobile story reading**](deploy/patches/story-edges-20261216/) keeps dialogue, narration, status and continuation controls aligned across themes. |
 | Dec 16, 21:57 | [**Mobile story replies**](deploy/patches/story-align-20261216/) keep actions, voice, costs and the friend button aligned with the dialogue. |
 | Dec 16, 21:28 | [**Play Together in-game controls**](deploy/patches/play-round-20261216/) include Gomoku replay, player filters, public clue search, Werewolf mentions and editable Life Simulator actions. |
@@ -49,6 +50,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 23:08 | [**小微信手机布局**](deploy/patches/wechat-edges-20261216/) 对齐私聊与群聊的消息、贴图和操作条，优化窄屏输入与弹窗。 |
 | 12 月 16 日 22:35 | [**手机剧情阅读**](deploy/patches/story-edges-20261216/) 对齐群像台词、旁白、状态和续写提示，修正深色展示卡、输入栏和弹窗。 |
 | 12 月 16 日 21:57 | [**手机剧情回复**](deploy/patches/story-align-20261216/) 的两排工具对齐上方气泡或状态卡，复制时重写按钮保持原位。 |
 | 12 月 16 日 21:28 | [**一起玩局内操作**](deploy/patches/play-round-20261216/) 支持五子棋回看、按玩家查记录、搜索公开线索、狼人杀发言时提及玩家，人生模拟器行动失败后可改稿。 |

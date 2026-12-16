@@ -1,0 +1,1052 @@
+diff --git a/src/components/ChatConversation.css b/src/components/ChatConversation.css
+index ce69b66c..e0752f5f 100644
+--- a/src/components/ChatConversation.css
++++ b/src/components/ChatConversation.css
+@@ -107,7 +107,7 @@
+ :root[data-color-mode="dark"] .chat-compose-editor textarea { background-color:var(--conversation-canvas); }
+ :root[data-color-mode="dark"] .character-groups .cg-header-main > button:last-child { background:var(--color-primary-lighter); color:var(--color-primary-text); }
+ :root[data-color-mode="dark"] .chat-conversation-header :is(.bg-white,[class*="bg-white/"]) { background-color:var(--color-surface); }
+-:root[data-color-mode="dark"] .chat-message-scroll [data-role] button:not(.user-message-quote) { background-color:var(--color-surface); color:var(--color-fg); }
++:root[data-color-mode="dark"] .chat-message-stack [data-character-sticker] button { background-color:var(--color-surface); color:var(--color-fg); }
+ @container (max-width:280px) {
+   .chat-conversation-header [data-testid="chat-bubble-settings"] { width:44px; padding:0; justify-content:center; }
+   .chat-conversation-header [data-testid="chat-bubble-settings"] > span { display:none; }
+diff --git a/src/components/ChatGiftPicker.tsx b/src/components/ChatGiftPicker.tsx
+index 33ad23d9..aa621516 100644
+--- a/src/components/ChatGiftPicker.tsx
++++ b/src/components/ChatGiftPicker.tsx
+@@ -53,6 +53,26 @@ export default function ChatGiftPicker({
+   };
+   useDialogFocus(!detail && !gift, panel, stepBack);
+   useModalBack(!detail && !gift, stepBack);
++  useEffect(() => {
++    if (!detail && !gift) return;
++    // Mobile browsers resize the viewport after the note has already received focus.
++    const viewport = window.visualViewport;
++    let frame = 0;
++    const revealNote = () => {
++      cancelAnimationFrame(frame);
++      frame = requestAnimationFrame(() => {
++        const field = document.activeElement;
++        if (field?.matches('.shop-gift-flow[data-chat-gift] #shop-gift-note')) {
++          field.scrollIntoView({ block: 'nearest' });
++        }
++      });
++    };
++    viewport?.addEventListener('resize', revealNote);
++    return () => {
++      viewport?.removeEventListener('resize', revealNote);
++      cancelAnimationFrame(frame);
++    };
++  }, [detail, gift]);
+   useEffect(() => {
+     if (!gift && !detail && trigger.current?.isConnected) {
+       trigger.current.focus({ preventScroll: true });
+@@ -110,6 +130,7 @@ export default function ChatGiftPicker({
+             <Gift className="h-5 w-5 text-primary-text" />
+             <h2
+               id="chat-gift-title"
++              title={t("shopGiftTo", { name: character.name })}
+               className="min-w-0 flex-1 text-[16px] font-semibold [overflow-wrap:anywhere]"
+             >
+               {t("shopGiftTo", { name: character.name })}
+diff --git a/src/components/ChatGroupComposer.tsx b/src/components/ChatGroupComposer.tsx
+index ebb53295..b745d5e5 100644
+--- a/src/components/ChatGroupComposer.tsx
++++ b/src/components/ChatGroupComposer.tsx
+@@ -38,7 +38,8 @@ export default function ChatGroupComposer({ draft, onDraft, target, onTarget, me
+   const voiceGate = useRef(false);
+   const draftRef = useRef(draft); draftRef.current = draft;
+   const onDraftRef = useRef(onDraft); onDraftRef.current = onDraft;
+-  const compact = panel === 'emoji' || (focused && window.innerHeight - height > 120);
++  const compact = panel === 'emoji' || (focused && window.innerHeight - height > 120)
++    || (height <= 480 && (focused || !!panel));
+   dismissRef.current = () => {
+     if (!panel) return false;
+     setPanel(panel === 'gift' ? 'tools' : null);
+@@ -109,7 +110,7 @@ export default function ChatGroupComposer({ draft, onDraft, target, onTarget, me
+     setGift(null);
+   };
+   return <>
+-    <footer className="cg-composer cg-composer--chat chat-composer shrink-0" data-testid="group-composer">
++    <footer className="cg-composer cg-composer--chat chat-composer shrink-0" data-testid="group-composer" data-short={height<=480 || panel==='emoji'}>
+       {(panel === 'exchange' || panel === 'gift' || panel === 'tools') && <div className="cg-composer-popover"
+         data-testid={panel === 'tools'?'group-attach-panel':'group-gift-members'}>
+         <div className="cg-popover-head">
+diff --git a/src/components/ChatGroups.css b/src/components/ChatGroups.css
+index 2631ae1c..45d4f5e9 100644
+--- a/src/components/ChatGroups.css
++++ b/src/components/ChatGroups.css
+@@ -158,3 +158,45 @@
+ .cg-model-info .rp-model-chip-copy { min-inline-size:0; }
+ .cg-model-info .rp-model-chip-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+ @container group-chat (max-width:280px) { .cg-reading-tools>.cg-model-info { grid-column:1 / -1; } }
++
++/* Group message alignment */
++.character-groups .cg-message .cg-message-body {
++  display:flex; flex-direction:column; align-items:flex-start;
++  max-width:calc(100% - 53px);
++}
++.character-groups .cg-message--me .cg-message-body { align-items:flex-end; }
++.character-groups .cg-message-body > * { min-width:0; max-width:100%; }
++.character-groups .cg-message-body .cg-speaker {
++  margin:0 0 4px; padding:2px 7px; border-radius:9px;
++  background:rgb(var(--color-surface-rgb) / .94); color:var(--color-fg);
++}
++.character-groups .cg-charge { margin-inline:0; }
++.character-groups .cg-charge .energy-charge {
++  max-width:100%; white-space:normal; overflow-wrap:anywhere; line-height:1.35;
++}
++.character-groups .cg-message-body figure { margin-block:5px 0; }
++.character-groups .cg-message-body figure:first-child { margin-top:0; }
++.character-groups .cg-message-body figure img { border-radius:14px; }
++.character-groups .cg-typing {
++  width:fit-content; max-width:100%; margin-inline:0; gap:6px; padding:4px 10px;
++  border-radius:12px; color:var(--color-fg); background:var(--color-surface);
++}
++.character-groups .cg-typing-dots { padding:6px 2px; }
++.character-groups .cg-time time { background:rgb(var(--color-surface-rgb) / .94); }
++.character-groups .cg-composer .cg-composer-popover {
++  max-height:min(380px,60vh,var(--cg-panel-room,60vh));
++  max-height:min(380px,60dvh,var(--cg-panel-room,60dvh));
++}
++.cg-composer .cg-popover-head > button { flex:none; margin-inline-end:0; }
++.cg-composer .cg-popover-head > p { min-width:0; overflow-wrap:anywhere; }
++.cg-composer [role="status"] button { flex:none; }
++.cg-composer [role="status"] span { min-width:0; overflow-wrap:anywhere; }
++.character-groups .cg-composer textarea { max-height:calc(4.125em + 24px); }
++.character-groups .cg-composer[data-short=true] textarea { max-height:calc(2.75em + 24px); }
++.character-groups .cg-composer .chat-compose-editor textarea { overflow-wrap:anywhere; }
++.character-groups .cg-composer .chat-compose-editor textarea::placeholder { font-size:14px; }
++.character-groups .cg-composer .chat-energy-values > span { gap:2px; }
++.character-groups .cg-composer .chat-energy-values > span > * { line-height:1.35; }
++@media (max-width:359px) {
++  .character-groups .cg-members, .character-groups .cg-person-grid { grid-template-columns:minmax(0,1fr); }
++}
+diff --git a/src/components/ChatGroups.tsx b/src/components/ChatGroups.tsx
+index 2ab57bfc..7f87e0ff 100644
+--- a/src/components/ChatGroups.tsx
++++ b/src/components/ChatGroups.tsx
+@@ -119,7 +119,25 @@ export default function ChatGroups({ characters, groupId, initialMemberId, viewS
+   },[current]);
+   // Poll only an accepted pending turn. Polling never triggers a model call.
+   const activeRoomId = room?.id;
++  const observedHeight = useRef(0);
+   const generating = room?.turn?.status === 'generating';
++  // Drafts, voice status and the emoji tray can resize the reader without
++  // changing any messages. Keep the last item visible only while following it.
++  useLayoutEffect(()=>{
++    const list=scroller.current, shell=panel.current;
++    if(!list||!shell||editing||!activeRoomId)return;
++    const resized=()=>{
++      observedHeight.current=list.clientHeight;
++      const space=list.getBoundingClientRect().bottom-shell.getBoundingClientRect().top-16;
++      shell.style.setProperty('--cg-panel-room',Math.max(0,Math.floor(space))+'px');
++      if(follow.current)list.scrollTop=list.scrollHeight;
++    };
++    resized();
++    if(typeof ResizeObserver==='undefined'){observedHeight.current=0;return;}
++    const observer=new ResizeObserver(resized);
++    observer.observe(list);
++    return ()=>observer.disconnect();
++  },[activeRoomId,editing,viewport.height]);
+   useEffect(()=>{
+     if(!activeRoomId||!generating)return;
+     const id=activeRoomId;let alive=true;
+@@ -239,7 +257,7 @@ export default function ChatGroups({ characters, groupId, initialMemberId, viewS
+       </div>:<>
+         <div className="relative flex min-h-0 flex-1 flex-col">
+         {!suspended&&!landlordOpen&&<ChatPetPeek open={petOpen} onClose={closePet} busy={busy} areaRef={scroller}/>}
+-        <div ref={scroller} data-testid="group-message-scroll" onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<90;setAwayFromLatest(!follow.current);}} className="cg-scroll min-h-0 flex-1 overflow-y-auto" style={{WebkitOverflowScrolling:'touch'}}>
++        <div ref={scroller} data-testid="group-message-scroll" onScroll={e=>{const el=e.currentTarget;if(follow.current&&observedHeight.current&&el.clientHeight!==observedHeight.current)return;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<90;setAwayFromLatest(!follow.current);}} className="cg-scroll min-h-0 flex-1 overflow-y-auto" style={{WebkitOverflowScrolling:'touch'}}>
+           {room.before&&<button type="button" disabled={loading} onClick={()=>void earlier()} className="mb-3 min-h-11 w-full text-[12px] text-primary-text underline">{t('groupEarlier')}</button>}
+           {!room.messages.length&&<p className="py-12 text-center text-sm text-ink-soft">{t('groupWelcome')}</p>}
+           <GroupMessages messages={room.messages} userAvatar={personCard.self.avatar||userAvatar()} self={personCard.self} onPerson={personCard.open} onPat={personCard.pat}/>
+diff --git a/src/components/ChatInbox.css b/src/components/ChatInbox.css
+index 1e6ab638..5ba8316f 100644
+--- a/src/components/ChatInbox.css
++++ b/src/components/ChatInbox.css
+@@ -18,6 +18,8 @@
+   display: grid;
+   grid-template-columns: 44px minmax(0, 1fr) 44px;
+ }
++.chat-inbox-header > button,
++.chat-inbox-header .chat-inbox-overflow > summary { width: 44px; height: 44px; }
+ .chat-inbox-header,
+ .chat-inbox-footer,
+ .chat-inbox-shell [data-testid="chat-inbox-tools"] {
+@@ -30,7 +32,8 @@
+   inset-inline-end: 0;
+   top: calc(100% + 4px);
+   z-index: 90;
+-  width: min(260px, calc(100cqw - 24px));
++  width: min(294px, calc(100vw - 24px));
++  max-height: calc(100vh - 100px);
+ }
+ .chat-inbox-menu-action {
+   display: flex;
+@@ -120,10 +123,16 @@
+ 
+ /* Skin-aware surface hierarchy: opaque reading surfaces, tinted chrome and accents. */
+ .chat-inbox-shell {
+-  --inbox-tint: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+-  --inbox-line: color-mix(in srgb, var(--color-border) 65%, transparent);
++  --inbox-tint: var(--color-muted);
++  --inbox-line: var(--color-border);
+   --inbox-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 8px 24px rgb(var(--color-primary-rgb) / .07);
+ }
++@supports (color: color-mix(in srgb, red, white)) {
++  .chat-inbox-shell {
++    --inbox-tint: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
++    --inbox-line: color-mix(in srgb, var(--color-border) 65%, transparent);
++  }
++}
+ .chat-inbox-header {
+   padding-block: 10px;
+   background: linear-gradient(120deg, var(--inbox-tint), var(--color-surface));
+@@ -164,8 +173,20 @@
+ .chat-inbox-search { background: var(--inbox-tint); border-radius: 14px; box-shadow: inset 0 0 0 1px rgb(var(--color-primary-rgb) / .10); }
+ .chat-inbox-search:focus-within { box-shadow: inset 0 0 0 2px var(--color-primary-text); }
+ .chat-inbox-search > svg { color: var(--color-primary-text); }
+-.chat-inbox-list > div > button { padding-inline: 16px; min-height: 68px; }
+-.chat-inbox-list > div:not(:last-child)::after { inset-inline-start: 80px; background: var(--inbox-line); opacity: .6; }
++.chat-inbox-list { --inbox-avatar-size: 48px; --inbox-row-gap: 12px; --inbox-inset: 16px; }
++.chat-inbox-shell[data-section="contacts"] .chat-inbox-list { --inbox-avatar-size: 40px; }
++.chat-inbox-list > div > button { padding-inline: var(--inbox-inset); gap: var(--inbox-row-gap); min-height: 68px; }
++.chat-inbox-list > div:not(:last-child)::after {
++  inset-inline-start: calc(var(--inbox-inset) + var(--inbox-avatar-size) + var(--inbox-row-gap));
++  background: var(--inbox-line); opacity: .6;
++}
++.chat-inbox-shell .chat-inbox-list .chat-inbox-avatar,
++.chat-inbox-shell .chat-inbox-list .cg-contact-avatar {
++  width: var(--inbox-avatar-size); height: var(--inbox-avatar-size); flex-shrink: 0;
++}
++.chat-inbox-list .items-baseline { column-gap: 6px; }
++.chat-inbox-list .items-baseline .tabular-nums { padding-inline-start: 4px; }
++.chat-inbox-list .chat-inbox-unread { --tw-ring-color: var(--color-surface); }
+ .chat-inbox-list .chat-inbox-avatar,
+ .chat-inbox-list .cg-contact-avatar { border-radius: 11px; outline: 1px solid rgb(0 0 0 / .1); outline-offset: -1px; }
+ [data-color-mode="dark"] .chat-inbox-list .chat-inbox-avatar,
+@@ -210,7 +231,8 @@
+   .chat-inbox-overflow-panel, .chat-inbox-search { border: 1px solid CanvasText; }
+   .chat-inbox-nav-button[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -3px; }
+ }
+-/* Keep the selected skin hue in dark mode instead of inheriting the global green accent. */
++/* Older WebViews can still use the shared dark palette. */
++@supports (color: color-mix(in srgb, red, white)) {
+ [data-color-mode="dark"] .chat-inbox-shell {
+   --color-surface: color-mix(in srgb, var(--color-primary) 12%, #14161b);
+   --color-muted: color-mix(in srgb, var(--color-primary) 18%, #1b1d24);
+@@ -220,6 +242,7 @@
+   --color-border: color-mix(in srgb, var(--color-primary-text) 22%, var(--color-surface));
+   --color-ring: var(--color-primary-text);
+ }
++}
+ [data-color-mode="dark"] .chat-inbox-shell .text-primary-text { color: var(--color-primary-text); }
+ [data-color-mode="dark"] .chat-inbox-shell .bg-primary-lighter { background-color: var(--color-primary-lighter); }
+ [data-color-mode="dark"] .chat-inbox-shell [data-testid="chat-inbox-scroll"] { background: var(--color-surface); }
+diff --git a/src/components/ChatMemoryWorkspace.css b/src/components/ChatMemoryWorkspace.css
+index 06b1995a..4360172e 100644
+--- a/src/components/ChatMemoryWorkspace.css
++++ b/src/components/ChatMemoryWorkspace.css
+@@ -75,3 +75,26 @@
+ .chat-earlier-fact > .chat-earlier-confirm { flex:0 0 100%;display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:10px;border-radius:12px;background:#ffffff0c;scroll-margin-block:110px 14px; }
+ .chat-earlier-confirm > p { width:100%;font-size:13px;line-height:1.55; }
+ .chat-earlier-confirm button:last-child { color:#ffcbca;border-color:#ffcbca55; }
++
++/* Keep focused sections below the sticky name and topic tabs. */
++.chat-memory-workspace :is([data-testid=memory-inline-editor],[data-testid=chat-memory-organization],.chat-earlier-confirm) {
++  scroll-margin-block:118px 14px;
++}
++.chat-memory-workspace [data-testid=memory-inline-editor] textarea {
++  min-height:88px;
++  max-height:min(35vh,240px);
++  scroll-margin-block:118px 14px;
++}
++.chat-memory-workspace input[type=search] { min-width:0; text-overflow:ellipsis; }
++.chat-memory-workspace input[type=search]::placeholder { font-size:14px; }
++@media (max-width:359px) {
++  .chat-memory-workspace .story-library-container svg.lucide-search { inset-inline-start:10px; top:50%; transform:translateY(-50%); width:16px; height:16px; }
++  .chat-memory-workspace input[type=search] { padding-inline:34px 5px; }
++  .chat-memory-workspace input[type=search]::placeholder { font-size:13px; }
++  .chat-memory-workspace .memory-group-tabs > button { min-width:0; }
++  .chat-memory-workspace [data-testid=memory-inline-editor] textarea { padding:10px; }
++}
++@media (max-height:460px) {
++  .chat-memory-chrome { position:static; }
++  .chat-memory-workspace :is([data-testid=memory-inline-editor],[data-testid=chat-memory-organization],.chat-earlier-confirm,.chat-recap-quote,[data-testid=memory-inline-editor] textarea) { scroll-margin-block:10px; }
++}
+diff --git a/src/components/ChatPage.tsx b/src/components/ChatPage.tsx
+index c926c7c2..fbd43f8a 100644
+--- a/src/components/ChatPage.tsx
++++ b/src/components/ChatPage.tsx
+@@ -667,6 +667,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+     if (!historyOpen) { setHistorySearch(''); setHistoryActions(null); setRenamingId(null); }
+   }, [historyOpen]);
+   const scrollRef = useRef<HTMLDivElement>(null);
++  const transcriptRef = useRef<HTMLDivElement>(null);
+   // 智能跟随：用户贴近底部时自动滚到最新；上滑阅读时暂停，避免「读上一条被拽走/晃动」
+   const stickToBottomRef = useRef(true);
+   const [atBottom, setAtBottom] = useState(true); // 是否贴近底部（决定「回到最新」按钮是否出现）
+@@ -1647,6 +1648,27 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+     });
+   };
+ 
++  // A keyboard or draft resizes the viewport. Media, links and voice quotes
++  // can reflow any earlier row, so watch the transcript as a whole.
++  useLayoutEffect(() => {
++    const panel = scrollRef.current;
++    const transcript = transcriptRef.current;
++    if (listOpen || !panel || !transcript || typeof ResizeObserver === 'undefined') return;
++    let previousHeight = panel.clientHeight;
++    const observer = new ResizeObserver(() => {
++      const height = panel.clientHeight;
++      const resized = height !== previousHeight;
++      previousHeight = height;
++      if (!height || !stickToBottomRef.current) return;
++      if (userScrollingRef.current && !resized) return;
++      panel.scrollTop = panel.scrollHeight;
++      setAtBottom(true);
++    });
++    observer.observe(panel);
++    observer.observe(transcript);
++    return () => observer.disconnect();
++  }, [listOpen, chatSessionId]);
++
+   // 回到最新：出现「回到最新」按钮时点击，重新吸底
+   const scrollToBottom = () => {
+     stickToBottomRef.current = true;
+@@ -3444,7 +3466,8 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+       {/* 消息区 */}
+       <div className="relative flex-1 overflow-hidden" aria-hidden={listOpen} ref={el => { if (el) el.inert = listOpen; }}>
+         {hasChatPet && <ChatPetPeek open={petOpen} onClose={closePet} busy={sending || streaming} areaRef={scrollRef} />}
+-        <div ref={scrollRef} onScroll={updateScrollState} onWheel={markUserScrolling} onTouchStart={markUserScrolling} onTouchMove={markUserScrolling} onPointerDown={markUserScrolling} onKeyDown={markUserScrolling} className="chat-message-scroll h-full overflow-y-auto px-3 sm:px-4 py-4 space-y-3 bg-brand [overflow-anchor:none]">
++        <div ref={scrollRef} onScroll={updateScrollState} onWheel={markUserScrolling} onTouchStart={markUserScrolling} onTouchMove={markUserScrolling} onPointerDown={markUserScrolling} onKeyDown={markUserScrolling} className="chat-message-scroll h-full overflow-y-auto px-3 sm:px-4 py-4 bg-brand [overflow-anchor:none]">
++        <div ref={transcriptRef} className="space-y-3">
+         <EntryRegionNudge name={charDisplayName} />
+         <p role="status" className="sr-only">{sessionLoading ? (getLang() === 'en' ? 'Restoring your conversation…' : getLang() === 'zh-TW' ? '正在恢復上次對話…' : '正在恢复上次对话…') : ''}</p>
+         {sessionLoading && chatMessages.length === 0 ? (
+@@ -3578,124 +3601,128 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                     <div className="flex-1 h-px bg-gray-200" />
+                   </div>
+                 )}
+-                {m.image && (
+-                  <div className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} mb-1`}>
+-                    <img src={m.image} alt="" className="max-w-[70%] max-h-56 rounded-2xl border border-gray-200 object-cover shadow-sm" />
+-                  </div>
+-                )}
+-                <div style={{display:m.role==='user'&&m.sticker&&!m.content&&!m.replyTo?'none':undefined}} className={`chat-message-row flex items-end gap-2 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
++                <div className={`chat-message-row flex items-end gap-2 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                   <ChatPersonAvatar person={m.role==='user'?personCard.self:{id:activeCharacter?.id||'xiaoyu',name:activeName,avatar:activeAvatar,description:activeCharacter?.identity}} onOpen={personCard.open} onPat={personCard.pat} className={m.role==='user'?'chat-person-avatar--self':''}/>
+-                  <div
+-                    data-petal-bubble={m.role === 'user' ? 'user' : undefined}
+-                    /* 2026-09：气泡不再挂长按/右键处理器，操作已经常显在消息下方（见下），
+-                       长按回到浏览器默认行为（可以正常选中文字），也少掉"长按弹层"这条隐藏路径。 */
+-                    className={`chat-message-bubble max-w-[78%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed whitespace-pre-line break-words shadow-sm ${
+-                    flashMsgId === m.id ? 'msg-flash ' : ''
+-                  }${editTarget?.id === m.id ? 'ring-2 ring-amber-300 ring-offset-1 ' : ''}${
+-                    m.role === 'user'
+-                      ? 'user-message-bubble bg-primary text-white rounded-br-sm'
+-                      : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
+-                  }`}>
+-                    {/* 引用被回复的消息。设计要点（2026-09-17 三轮打磨，依据见 CHANGELOG 里的调研）：
+-                        · **按气泡角色反过来取色**：用户气泡是绿底 → 引用卡用**更深的同族绿**（`bg-primary-strong`）+ 白字，
+-                          读起来是「气泡里凹下去的一块」，和气泡是一体；小愈气泡是白底 → 引用卡用淡薄荷 + 深绿字，
+-                          依旧是「贴上来的浅卡」。即「卡片色始终与容器色反向」，不靠近白/近黑硬撞
+-                          （同一手法：WhatsApp/Signal 用半透明遮盖压/提气泡色；Stream/Slack/iMessage 在浅气泡里用中性次级面色）。
+-                        · 圆角走**同心**（better-ui：内层 = 外层 − 间距）：气泡 16px − 内边距 14px ≈ 2px，
+-                          这里取 4px（近方角、仍留一点软），Stream Chat 的引用气泡也刻意压成 `radius/6` 的近方角；
+-                          8px 圆角会读成「浮在上面的独立卡片」，正是上一版被嫌「白纸条」的同一种观感。
+-                        · 正文收口靠 quoteText() 的**字符级截断**（42 字 ≈ 手机端两行）+ 省略号；发信人名字永远完整
+-                          （ui-ux-pro-max ux-guidelines #84 截断要带省略号、#113 可辨识的名字不得被截）。
+-                          ⚠️ 不用 line-clamp：Chrome 会把下一行字头露出来（见 quoteText 注释）。
+-                        · 对比度实测（引用卡文字 vs 合成底色）：深绿底白字 4.76:1（candy 4.68 / zen 10.2 / star 15.1，五皮肤全 ≥4.5）；
+-                          淡薄荷底深绿字 4.79:1。⚠️ 别再写回裸 `var(--color-*)`，通道变量已就位（见 tailwind.config.js）。 */}
+-                    {m.replyTo && (
+-                      <button
+-                        type="button"
+-                        onClick={() => jumpToQuotedMessage(m)}
+-                        // 不把指针事件冒泡给气泡（同一手法见 src/components/CopyButton.tsx）：
+-                        // 气泡本身现在不再挂任何指针处理器，这一层只是沿用既有约定、避免将来加回来时打架。
+-                        onPointerDown={(e) => e.stopPropagation()}
+-                        onPointerUp={(e) => e.stopPropagation()}
+-                        aria-label={t('chatQuoteJump')}
+-                        title={t('chatQuoteJump')}
+-                        className={`mb-1.5 block w-full rounded border-l-2 px-2.5 py-1.5 text-left text-[12px] leading-snug transition-[filter,opacity] duration-150 hover:brightness-[1.08] active:brightness-95 ${
+-                          m.role === 'user'
+-                            ? 'user-message-quote border-white/70 bg-primary-strong text-white'
+-                            : 'border-primary bg-primary-lighter text-primary-text'
+-                        }`}
+-                      >
+-                        <span className="font-medium">{(m.replyTo.role === 'assistant' ? activeName : t('chatShareMe'))}：</span>
+-                        {quoteText(m.replyTo, 42)}
+-                      </button>
++                  <div className="chat-message-stack">
++                    {m.image && (
++                      <img src={m.image} alt="" className="mb-1 max-w-[90%] max-h-56 rounded-2xl border border-gray-200 object-cover shadow-sm" />
+                     )}
+-                    {m.role === 'assistant' ? (
+-                      <>
+-                        {<ChatMessageText text={m.content} />}
+-                      </>
+-                    ) : (m.audio ? (
+-                      <>{m.content}<div className="user-message-recording mt-1"><VoiceMessage src={m.audio} accent="light" /></div></>
+-                    ) : m.content)}
++                    {!(m.role === 'user' && m.sticker && !m.content && !m.replyTo) && (
++                      <div
++                        data-petal-bubble={m.role === 'user' ? 'user' : undefined}
++                        /* 2026-09：气泡不再挂长按/右键处理器，操作已经常显在消息下方（见下），
++                           长按回到浏览器默认行为（可以正常选中文字），也少掉"长按弹层"这条隐藏路径。 */
++                        className={`chat-message-bubble max-w-full rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed whitespace-pre-line break-words shadow-sm ${
++                        flashMsgId === m.id ? 'msg-flash ' : ''
++                      }${editTarget?.id === m.id ? 'ring-2 ring-amber-300 ring-offset-1 ' : ''}${
++                        m.role === 'user'
++                          ? 'user-message-bubble bg-primary text-white rounded-br-sm'
++                          : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
++                      }`}>
++                        {/* 引用被回复的消息。设计要点（2026-09-17 三轮打磨，依据见 CHANGELOG 里的调研）：
++                            · **按气泡角色反过来取色**：用户气泡是绿底 → 引用卡用**更深的同族绿**（`bg-primary-strong`）+ 白字，
++                              读起来是「气泡里凹下去的一块」，和气泡是一体；小愈气泡是白底 → 引用卡用淡薄荷 + 深绿字，
++                              依旧是「贴上来的浅卡」。即「卡片色始终与容器色反向」，不靠近白/近黑硬撞
++                              （同一手法：WhatsApp/Signal 用半透明遮盖压/提气泡色；Stream/Slack/iMessage 在浅气泡里用中性次级面色）。
++                            · 圆角走**同心**（better-ui：内层 = 外层 − 间距）：气泡 16px − 内边距 14px ≈ 2px，
++                              这里取 4px（近方角、仍留一点软），Stream Chat 的引用气泡也刻意压成 `radius/6` 的近方角；
++                              8px 圆角会读成「浮在上面的独立卡片」，正是上一版被嫌「白纸条」的同一种观感。
++                            · 正文收口靠 quoteText() 的**字符级截断**（42 字 ≈ 手机端两行）+ 省略号；发信人名字永远完整
++                              （ui-ux-pro-max ux-guidelines #84 截断要带省略号、#113 可辨识的名字不得被截）。
++                              ⚠️ 不用 line-clamp：Chrome 会把下一行字头露出来（见 quoteText 注释）。
++                            · 对比度实测（引用卡文字 vs 合成底色）：深绿底白字 4.76:1（candy 4.68 / zen 10.2 / star 15.1，五皮肤全 ≥4.5）；
++                              淡薄荷底深绿字 4.79:1。⚠️ 别再写回裸 `var(--color-*)`，通道变量已就位（见 tailwind.config.js）。 */}
++                        {m.replyTo && (
++                          <button
++                            type="button"
++                            onClick={() => jumpToQuotedMessage(m)}
++                            // 不把指针事件冒泡给气泡（同一手法见 src/components/CopyButton.tsx）：
++                            // 气泡本身现在不再挂任何指针处理器，这一层只是沿用既有约定、避免将来加回来时打架。
++                            onPointerDown={(e) => e.stopPropagation()}
++                            onPointerUp={(e) => e.stopPropagation()}
++                            aria-label={t('chatQuoteJump')}
++                            title={t('chatQuoteJump')}
++                            className={`mb-1.5 block w-full rounded border-l-2 px-2.5 py-1.5 text-left text-[12px] leading-snug transition-[filter,opacity] duration-150 hover:brightness-[1.08] active:brightness-95 ${
++                              m.role === 'user'
++                                ? 'user-message-quote border-white/70 bg-primary-strong text-white'
++                                : 'border-primary bg-primary-lighter text-primary-text'
++                            }`}
++                          >
++                            <span className="font-medium">{(m.replyTo.role === 'assistant' ? activeName : t('chatShareMe'))}：</span>
++                            {quoteText(m.replyTo, 42)}
++                          </button>
++                        )}
++                        {m.role === 'assistant' ? (
++                          <>
++                            {<ChatMessageText text={m.content} />}
++                          </>
++                        ) : (m.audio ? (
++                          <>{m.content}<div className="user-message-recording mt-1"><VoiceMessage src={m.audio} accent="light" /></div></>
++                        ) : m.content)}
++                      </div>
++                    )}
++                    {/* 来源行（2026-09-29）：本轮 web_search 的命中，常显在气泡下方，用户不必先知道「可以要链接」。
++                        只对带 sources 的 assistant 消息有内容（组件自身对空数组返回 null）；位置在气泡与「时间/操作行」之间。 */}
++                    {m.sticker && <CharacterStickerImage key={m.sticker.id} sticker={m.sticker}/>}
++                    {m.role === 'assistant' && <ChatSources sources={m.sources} />}
++                    {/* 时间戳 + 助手回复的反馈小标 + **常显的回复/编辑/复制图标**（2026-09 从 ⋯ 弹层里拿出来：
++                        图标不写字，靠 aria-label + title 说话；编辑只对「最后一条用户消息」出现） */}
++                    <div className={`chat-message-controls mt-0.5 flex flex-wrap items-center gap-1.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
++                      <span className="chat-message-meta">
++                        <span className="text-[11px] text-ink-soft">{fmtTime(date)}</span>
++                        {m.role === 'assistant' && <EnergyCharge value={m.chargedEnergy} />}
++                      </span>
++                      <div className="chat-message-actions">
++                        {m.role === 'assistant' && <AiFeedbackMark context={chatFeedbackContext} />}
++                        <button
++                          type="button"
++                          data-testid="chat-reply-btn"
++                          onClick={() => replyToMessage(m)}
++                          aria-label={t('chatReply')}
++                          title={t('chatReply')}
++                          className={iconBtnCls}
++                        >
++                          <CornerUpLeft className="w-4 h-4" />
++                        </button>
++                        {canEditMessage(m)&&!m.sticker && (
++                          <button
++                            type="button"
++                            data-testid="chat-edit-btn"
++                            onClick={() => editMessage(m)}
++                            aria-label={t('chatEdit')}
++                            title={t('chatEdit')}
++                            className={iconBtnCls + (editTarget?.id === m.id ? ' text-primary-text border-primary-soft bg-primary-lighter' : '')}
++                          >
++                            <Pencil className="w-4 h-4" />
++                          </button>
++                        )}
++                        <button
++                          type="button"
++                          data-testid="chat-copy-btn"
++                          onClick={() => void copyMessage(m)}
++                          aria-label={t('chatCopy')}
++                          title={t('chatCopy')}
++                          className={iconBtnCls}
++                        >
++                          <Copy className="w-4 h-4" />
++                        </button>
++                        {m.role === 'assistant' && m.content.trim() && !(streaming && idx === chatMessages.length - 1) && (
++                          <ChatCharacterVoice client={chatVoiceClient} text={stripMarkdown(m.content)} onNeedLogin={onNeedLogin} />
++                        )}
++                      </div>
++                    </div>
+                   </div>
+                 </div>
+-                {/* 来源行（2026-09-29）：本轮 web_search 的命中，常显在气泡下方，用户不必先知道「可以要链接」。
+-                    只对带 sources 的 assistant 消息有内容（组件自身对空数组返回 null）；位置在气泡与「时间/操作行」之间。 */}
+-                {m.sticker && <div className={m.role==='assistant'?'ms-9':'flex justify-end'}><CharacterStickerImage key={m.sticker.id} sticker={m.sticker}/></div>}
+-                {m.role === 'assistant' && <ChatSources sources={m.sources} />}
+-                {/* 时间戳 + 助手回复的反馈小标 + **常显的回复/编辑/复制图标**（2026-09 从 ⋯ 弹层里拿出来：
+-                    图标不写字，靠 aria-label + title 说话；编辑只对「最后一条用户消息」出现） */}
+-                <div className={`chat-message-controls mt-0.5 flex flex-wrap items-center gap-1.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+-                  <span className="text-[11px] text-ink-soft">{fmtTime(date)}</span>
+-                  {m.role === 'assistant' && <EnergyCharge value={m.chargedEnergy} />}
+-                  {m.role === 'assistant' && <AiFeedbackMark context={chatFeedbackContext} />}
+-                  <button
+-                    type="button"
+-                    data-testid="chat-reply-btn"
+-                    onClick={() => replyToMessage(m)}
+-                    aria-label={t('chatReply')}
+-                    title={t('chatReply')}
+-                    className={iconBtnCls}
+-                  >
+-                    <CornerUpLeft className="w-4 h-4" />
+-                  </button>
+-                  {canEditMessage(m)&&!m.sticker && (
+-                    <button
+-                      type="button"
+-                      data-testid="chat-edit-btn"
+-                      onClick={() => editMessage(m)}
+-                      aria-label={t('chatEdit')}
+-                      title={t('chatEdit')}
+-                      className={iconBtnCls + (editTarget?.id === m.id ? ' text-primary-text border-primary-soft bg-primary-lighter' : '')}
+-                    >
+-                      <Pencil className="w-4 h-4" />
+-                    </button>
+-                  )}
+-                  <button
+-                    type="button"
+-                    data-testid="chat-copy-btn"
+-                    onClick={() => void copyMessage(m)}
+-                    aria-label={t('chatCopy')}
+-                    title={t('chatCopy')}
+-                    className={iconBtnCls}
+-                  >
+-                    <Copy className="w-4 h-4" />
+-                  </button>
+-                  {m.role === 'assistant' && m.content.trim() && !(streaming && idx === chatMessages.length - 1) && (
+-                    <ChatCharacterVoice client={chatVoiceClient} text={stripMarkdown(m.content)} onNeedLogin={onNeedLogin} />
+-                  )}
+-                </div>
+               </div>
+               );
+             })}
+             {(sending && !streaming) || typing || searching ? (
+-              <div className="justify-start">
+-                <div className="flex items-end gap-2">
+-                  <img src={activeAvatar} alt={activeName} className="w-7 h-7 rounded-full object-cover object-top flex-shrink-0 mix-blend-multiply" />
+-                  <div className="bg-white border border-clay-border rounded-2xl rounded-bl-sm px-4 py-3.5 shadow-soft">
+-                    <TypingDots />
+-                  </div>
++              <div className="chat-message-row flex">
++                <img src={activeAvatar} alt={activeName} className="chat-typing-avatar shrink-0 object-cover object-top" />
++                <div className="chat-message-stack">
++                  <div className="rounded-2xl rounded-bl-sm border border-clay-border bg-clay-surface px-4 py-3.5 shadow-soft"><TypingDots /></div>
++                  <div className="mt-1 text-[11px] text-ink-soft">{typingLabel}</div>
+                 </div>
+-                <div className="text-[11px] text-ink-soft mt-1 ml-9">{typingLabel}</div>
+               </div>
+             ) : null}
+           </>
+@@ -3816,13 +3843,14 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+           />
+         )}
+         </div>
++        </div>
+ 
+         {!atBottom && (
+           <button
+             onClick={scrollToBottom}
+             aria-label={t('chatScrollToBottom')}
+             title={t('chatScrollToBottom')}
+-            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-full bg-primary text-white text-xs font-medium pl-2.5 pr-3 py-2 shadow-lg hover:bg-primary-strong transition-all"
++            className="chat-jump-latest absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-full bg-primary text-white text-xs font-medium pl-2.5 pr-3 py-2 shadow-lg hover:bg-primary-strong transition-all"
+           >
+             <ArrowDown className="w-4 h-4" />
+             {t('chatScrollToBottom')}
+@@ -3942,7 +3970,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+             </button>
+           </div>
+         )}
+-        <div className="chat-compose-input flex items-end gap-1.5">
++        <div className="chat-compose-input relative flex items-end gap-1.5">
+           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePickImage} />
+           <input ref={cameraFileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePickImage} />
+           {/* 输入框（语音转文字按钮内嵌于框内右侧） */}
+@@ -4022,7 +4050,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+             )}
+           </div>
+           {/* 附件入口独立保留；草稿不因打开送礼而变化。 */}
+-          <div className="relative flex" ref={imageMenuRef}>
++          <div className="flex" ref={imageMenuRef}>
+             <button type="button" ref={imageBtnRef} onClick={handlePlusOrSend} disabled={recording || voicePending} aria-label={t('chatAttachMenu')} aria-expanded={imageMenuOpen} data-testid="chat-attach-menu" aria-controls={imageMenuOpen ? "chat-attachment-options" : undefined} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-ink-soft hover:bg-primary-lighter hover:text-primary-text disabled:opacity-40"><Plus className="h-5 w-5"/></button>
+             {imageMenuOpen && (
+               <div id="chat-attachment-options" className={`chat-attach-options absolute right-0 z-[70] rounded-xl bg-white border border-gray-200 shadow-lg ${pinComposerTop ? 'top-full mt-2' : 'bottom-full mb-2'}`}>
+diff --git a/src/components/ChatPersonCard.css b/src/components/ChatPersonCard.css
+index c657befa..27264691 100644
+--- a/src/components/ChatPersonCard.css
++++ b/src/components/ChatPersonCard.css
+@@ -65,3 +65,14 @@
+ .chat-person-avatar--pat > :first-child { animation:chat-avatar-pat 450ms ease-in-out; }
+ @keyframes chat-avatar-pat { 20%,60% { rotate:-9deg; } 40%,80% { rotate:9deg; } }
+ @media (prefers-reduced-motion:reduce) { .chat-person-avatar--pat > :first-child { animation:none; } .chat-person-card button { transition:none; } .chat-person-card button:active { scale:1; } }
++
++/* Reserve the dismiss target even with a larger system font. */
++.chat-person-card[role="dialog"] > button,
++.chat-person-viewer[role="dialog"] > button {
++  width:44px; height:44px; padding:0; display:grid; place-items:center;
++}
++.chat-person-card .chat-person-identity { padding-inline-end:44px; }
++@media(max-width:350px) {
++  .chat-person-card .chat-person-identity { gap:10px; }
++  .chat-person-card .chat-person-identity h2 { text-wrap:balance; }
++}
+diff --git a/src/components/ChatRecordSearch.css b/src/components/ChatRecordSearch.css
+index ee088605..8833ea72 100644
+--- a/src/components/ChatRecordSearch.css
++++ b/src/components/ChatRecordSearch.css
+@@ -65,3 +65,29 @@
+   .chat-record-filters { gap:6px; }
+   .chat-record-filters input { font-size:14px; padding-inline:3px; }
+ }
++
++/* The query, filters, and original conversation share one phone gutter. */
++.chat-record-panel { min-width:0; }
++.chat-record-filters select,
++.chat-record-query input { text-overflow:ellipsis; }
++.chat-record-shortcuts button, .chat-record-date-note button { min-height:44px; min-width:44px; }
++.chat-record-panel .chat-record-form summary:focus-visible { outline-offset:-2px; }
++.chat-record-panel .chat-record-list { scroll-padding-bottom:max(16px,env(safe-area-inset-bottom)); }
++.chat-record-form:has(details[open]) { border-bottom:1px solid var(--color-border); }
++.chat-record-date-note { gap:6px; }
++@media (max-width:379px) {
++  .chat-record-panel :is(.chat-record-list,.chat-record-form,.chat-record-status,footer) { padding-inline:12px; }
++  .chat-record-panel .chat-record-header { padding-inline:12px 8px; }
++  .chat-record-panel .chat-record-header:has(button:first-child) { padding-inline-start:4px; gap:4px; }
++  .chat-record-form .chat-record-query input::placeholder { font-size:14px; }
++  .chat-record-query > label { gap:5px; padding-inline:7px; }
++  .chat-record-query .chat-record-submit { padding-inline:12px; }
++  .chat-record-form .chat-record-shortcuts button { padding-inline:5px; }
++  .chat-record-list .chat-record-original { padding:12px; margin-block:10px; }
++}
++@media (max-width:315px) {
++  .chat-record-form .chat-record-filter-chevron { display:none; }
++  .chat-record-panel .chat-record-header h2 { font-size:16px; }
++  .chat-record-form .chat-record-shortcuts { gap:3px; }
++  .chat-record-form .chat-record-shortcuts button { padding-inline:4px; }
++}
+diff --git a/src/components/ChatSources.tsx b/src/components/ChatSources.tsx
+index 038e0c0b..7b0cb9c8 100644
+--- a/src/components/ChatSources.tsx
++++ b/src/components/ChatSources.tsx
+@@ -33,7 +33,7 @@ export default function ChatSources({ sources }: { sources?: ChatSource[] }) {
+   const shown = open ? sources : sources.slice(0, 3);
+   const rest = sources.length - shown.length;
+   return (
+-    <div className="mt-1.5 ml-9 max-w-[78%]" data-testid="chat-sources">
++    <div className="mt-1.5 max-w-full" data-testid="chat-sources">
+       <div className="flex flex-wrap items-center gap-1.5">
+         <span className="text-[11px] text-ink-soft flex-shrink-0">{t('chatSources')}</span>
+         {shown.map((s) => (
+@@ -44,7 +44,7 @@ export default function ChatSources({ sources }: { sources?: ChatSource[] }) {
+             rel="noopener noreferrer"
+             title={s.title}
+             aria-label={s.title}
+-            className="inline-flex items-center gap-1 max-w-full text-[11px] text-ink bg-white/80 border border-clay-border rounded-full px-2 py-0.5 hover:border-primary hover:text-primary-text transition-colors"
++            className="inline-flex items-center gap-1 max-w-full text-[11px] text-ink bg-clay-surface border border-clay-border rounded-full px-2 py-0.5 hover:border-primary hover:text-primary-text transition-colors"
+           >
+             <span className="truncate">{s.host || domainOf(s.url)}</span>
+             <ExternalLink className="w-3 h-3 flex-shrink-0 opacity-70" aria-hidden="true" />
+diff --git a/src/components/EmojiPicker.tsx b/src/components/EmojiPicker.tsx
+index 37e94eae..e77573f1 100644
+--- a/src/components/EmojiPicker.tsx
++++ b/src/components/EmojiPicker.tsx
+@@ -5,8 +5,9 @@
+  * 外壳：贴合当前皮肤主题（背景沿用氛围底），背景透明度可调（滑块，默认取界面外观「卡片透明度」）
+  */
+ 
+-import { useState, useRef, useEffect, type CSSProperties, type FormEvent } from 'react';
+-import EmojiPickerInner, { Theme, EmojiStyle, type EmojiClickData } from 'emoji-picker-react';
++import { useState, useRef, useEffect, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react';
++import EmojiPickerInner, { Categories, Theme, EmojiStyle, type EmojiClickData } from 'emoji-picker-react';
++import { subscribeColorMode } from '../lib/colorMode';
+ import { X, Search, Smile, Images, Globe2, SlidersHorizontal } from 'lucide-react';
+ import { useSkin } from './skinContext';
+ import { useModalBack } from '../lib/modalBack';
+@@ -36,6 +37,20 @@ const SEARCH_PLACEHOLDER: Record<string, string> = {
+   'zh-TW': '搜尋表情…',
+   en: 'Search emoji…',
+ };
++const isDark = () => document.documentElement.dataset.colorMode === 'dark';
++const categoryNames = [
++  [Categories.SUGGESTED, '常用', '常用'],
++  [Categories.SMILEYS_PEOPLE, '表情与人物', '表情與人物'],
++  [Categories.ANIMALS_NATURE, '动物与自然', '動物與自然'],
++  [Categories.FOOD_DRINK, '食物与饮品', '食物與飲品'],
++  [Categories.TRAVEL_PLACES, '旅行与地点', '旅行與地點'],
++  [Categories.ACTIVITIES, '活动', '活動'],
++  [Categories.OBJECTS, '物品', '物品'],
++  [Categories.SYMBOLS, '符号', '符號'],
++  [Categories.FLAGS, '旗帜', '旗幟'],
++] as const;
++const simplified = categoryNames.map(([category, name]) => ({ category, name }));
++const traditional = categoryNames.map(([category, , name]) => ({ category, name }));
+ 
+ /** 背景透明度下限，避免面板全透明看不清 */
+ const MIN_ALPHA = 0.35;
+@@ -47,7 +62,7 @@ export default function EmojiPicker({ onPick, onPickSticker,onPickLocalSticker,
+   const [appearanceOpen,setAppearanceOpen]=useState(false);
+   const bgAlpha = clamp(opacity, MIN_ALPHA, 1);
+   const back = meta.bgPortrait || meta.bg;
+-  const white = (a: number) => `rgba(255,255,255,${clamp(a, 0, 1)})`;
++  const dark = useSyncExternalStore(subscribeColorMode, isDark, () => false);
+   const pickerHeight = height ?? 280;
+   // 移动端停靠：全宽 + 顶部圆角贴底；桌面浮层：固定 340px + 圆角 + 阴影
+   const shellClass = docked
+@@ -108,57 +123,44 @@ export default function EmojiPicker({ onPick, onPickSticker,onPickLocalSticker,
+     return()=>clearTimeout(timer);
+   },[mode,emojiSearchOpen]);
+ 
+-  // 精简分类 Tab 尺寸 / 分类标题字号，并默认隐藏检索行（由搜索 Tab 唤出）
+-  useEffect(() => {
+-    const styleId = 'epr-compact-category-styles';
+-    if (document.getElementById(styleId)) return;
+-    const style = document.createElement('style');
+-    style.id = styleId;
+-    style.textContent = [
+-      '.epr-category-nav{padding:4px 6px!important;gap:2px!important;min-height:0!important;height:auto!important}',
+-      '.epr-category-nav .epr-btn.epr-cat{width:26px!important;height:26px!important;font-size:14px!important}',
+-      '.epr-emoji-category-label{font-size:12px!important}',
+-      '.epr-main .epr-header > div:first-child{display:none!important}',
+-      '.emoji-search-open .epr-main .epr-header > div:first-child{display:flex!important}',
+-    ].join('\n');
+-    document.head.appendChild(style);
+-    return () => { /* 样式保留，全局复用 */ };
+-  }, []);
+-
+-  // 换肤 + 透明度：直接打在 Picker 根（.epr-main）的内联 style 上，覆盖 --epr-* 变量
++  // Keep the artwork behind the emoji grid. Controls have a solid reading surface.
+   const eprStyle: CSSProperties = {
+-    backgroundColor: white(bgAlpha),
+-    '--epr-bg-color': white(bgAlpha),
+-    '--epr-search-input-bg-color': white(bgAlpha + 0.06),
+-    '--epr-category-label-bg-color': white(bgAlpha + 0.14),
+-    '--epr-hover-bg-color': 'rgba(255,255,255,0.72)',
++    '--epr-bg-color': `rgb(var(--color-surface-rgb) / ${bgAlpha})`,
++    '--epr-search-input-bg-color': 'var(--color-muted)',
++    '--epr-search-input-bg-color-active': 'var(--color-muted)',
++    '--epr-category-label-bg-color': 'var(--color-surface)',
++    '--epr-hover-bg-color': 'var(--color-primary-lighter)',
++    '--epr-focus-bg-color': 'var(--color-primary-lighter)',
+     '--epr-picker-border-color': 'transparent',
+-    '--epr-text-color': '#243B2E', // 墨绿字
+-    '--epr-highlight-color': '#1FA46B', // 主绿
+-    '--epr-category-icon-active-color': '#1FA46B',
++    '--epr-text-color': 'var(--color-fg)',
++    '--epr-highlight-color': 'var(--color-primary-text)',
++    '--epr-category-icon-active-color': 'var(--color-primary-text)',
+   } as CSSProperties;
+ 
+   const skinOverride = `
+-    .emj-skin .epr-main,
+-    .emj-skin .epr-main *{
+-      --epr-bg-color: ${white(bgAlpha)} !important;
+-    }
+-    .emj-skin .epr-main{
+-      background-color: ${white(bgAlpha)} !important;
+-      --epr-category-label-bg-color: ${white(bgAlpha + 0.14)} !important;
+-      --epr-search-input-bg-color: ${white(bgAlpha + 0.06)} !important;
+-      --epr-hover-bg-color: rgba(255,255,255,${clamp(bgAlpha + 0.12, 0, 1)}) !important;
+-    }
++    .emj-skin > [role="toolbar"], .emj-skin > label, .emj-skin .epr-header {background:var(--color-surface)}
++    .emj-skin > [role="toolbar"] {height:48px;padding:2px 4px;gap:2px}
++    .emj-skin > [role="toolbar"] button {height:44px;width:44px;flex-shrink:1;min-width:0}
++    .emj-skin > [role="toolbar"] button.emj-online {width:58px}
++    .emj-skin > [role="toolbar"] button[aria-pressed="true"] {color:var(--color-primary-text);background:var(--color-primary-lighter)}
++    .emj-skin > label {height:44px;accent-color:var(--color-primary-text)}
++    .emj-skin .epr-category-nav {padding:3px 4px!important;gap:2px!important;min-height:0!important;height:auto!important}
++    .emj-skin .epr-category-nav .epr-btn.epr-cat {width:30px!important;height:30px!important;flex-shrink:1;min-width:0}
++    .emj-skin .epr-emoji-category-label {font-size:12px!important}
++    .emj-skin .epr-header > div:first-child {display:none!important}
++    .emj-skin .emoji-search-open .epr-header > div:first-child {display:flex!important}
++    .emj-skin .epr-header input {font-size:16px;color:var(--color-fg)}
++    .emj-skin .epr-header input::placeholder {color:var(--color-muted-fg)}
+   `;
+ 
+   return (
+     <div
+       className={shellClass + ' emj-skin'}
+       style={{
+-        backgroundImage: back ? `url(${back})` : undefined,
++        backgroundImage: mode==='emoji' && back ? `url(${back})` : undefined,
+         backgroundSize: 'cover',
+         backgroundPosition: 'center',
+-        backgroundColor: white(bgAlpha),
++        backgroundColor: 'var(--color-surface)',
+       } as CSSProperties}
+     >
+       <style>{skinOverride}</style>
+@@ -166,19 +168,20 @@ export default function EmojiPicker({ onPick, onPickSticker,onPickLocalSticker,
+         {mode!=='online'&&<button type="button" onClick={()=>mode==='emoji'?setEmojiSearchOpen(v=>!v):setStickerFiltersOpen(v=>!v)} aria-label={t('chatEmojiSearch')} aria-pressed={mode==='emoji'?emojiSearchOpen:stickerFiltersOpen} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-soft hover:bg-primary-lighter focus-visible:outline-2 focus-visible:outline-primary"><Search className="h-5 w-5"/></button>}
+         <button type="button" onClick={()=>setMode('emoji')} aria-label={t('chatTabEmoji')} aria-pressed={mode==='emoji'} className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary '+(mode==='emoji'?'bg-primary-lighter text-primary-text':'text-ink-soft')}><Smile className="h-5 w-5"/></button>
+         <button type="button" onClick={()=>setMode('sticker')} aria-label={t('chatTabSticker')} aria-pressed={mode==='sticker'} className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary '+(mode==='sticker'?'bg-primary-lighter text-primary-text':'text-ink-soft')}><Images className="h-5 w-5"/></button>
+-        {onPickSticker&&<button type="button" onClick={()=>setMode('online')} aria-label={lang==='en'?'Online search':lang==='zh-TW'?'線上搜尋':'在线搜索'} aria-pressed={mode==='online'} className={'flex h-11 w-[60px] shrink-0 items-center justify-center gap-1 rounded-lg text-[11px] focus-visible:outline-2 focus-visible:outline-primary '+(mode==='online'?'bg-primary-lighter text-primary-text':'text-ink-soft')}><Globe2 className="h-4 w-4"/><span>{lang==='en'?'Web':lang==='zh-TW'?'連網':'联网'}</span></button>}
++        {onPickSticker&&<button type="button" onClick={()=>setMode('online')} aria-label={lang==='en'?'Online search':lang==='zh-TW'?'線上搜尋':'在线搜索'} aria-pressed={mode==='online'} className={'emj-online flex h-11 w-[60px] shrink-0 items-center justify-center gap-1 rounded-lg text-[11px] focus-visible:outline-2 focus-visible:outline-primary '+(mode==='online'?'bg-primary-lighter text-primary-text':'text-ink-soft')}><Globe2 className="h-4 w-4"/><span>{lang==='en'?'Web':lang==='zh-TW'?'連網':'联网'}</span></button>}
+         {mode==='emoji'&&<button type="button" onClick={()=>setAppearanceOpen(v=>!v)} aria-label={t('chatEmojiBgAlpha')} aria-pressed={appearanceOpen} className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary '+(appearanceOpen?'bg-primary-lighter text-primary-text':'text-ink-soft')}><SlidersHorizontal className="h-5 w-5"/></button>}
+         <div className="min-w-0 flex-1"/>
+         <button type="button" onClick={onClose} aria-label={t('chatEmojiClose')} title={t('chatEmojiClose')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-soft hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-primary"><X className="h-5 w-5"/></button>
+       </div>
+-      {mode==='emoji'&&appearanceOpen&&<label className="flex h-11 shrink-0 items-center gap-3 border-b border-clay-border px-3 text-xs text-ink-soft"><span className="shrink-0">{t('chatEmojiBgAlpha')}</span><input type="range" min={MIN_ALPHA} max={1} step={0.05} value={bgAlpha} onChange={e=>setOpacity(Number(e.target.value))} className="min-w-0 flex-1 accent-[#1FA46B]" aria-label={t('chatEmojiBgAlpha')}/></label>}
++      {mode==='emoji'&&appearanceOpen&&<label className="flex h-11 shrink-0 items-center gap-3 border-b border-clay-border px-3 text-xs text-ink-soft"><span className="shrink-0">{t('chatEmojiBgAlpha')}</span><input type="range" min={MIN_ALPHA} max={1} step={0.05} value={bgAlpha} onChange={e=>setOpacity(Number(e.target.value))} className="min-w-0 flex-1" aria-label={t('chatEmojiBgAlpha')}/></label>}
+       {mode === 'emoji' ? (
+         <div ref={searchWrapRef} className={'relative flex min-h-0 flex-col '+(emojiSearchOpen?'emoji-search-open':'')}>
+           <EmojiPickerInner
+             onEmojiClick={(data: EmojiClickData) => onPick(data.emoji)}
+             width="100%"
+             height={pickerHeight}
+-            theme={Theme.LIGHT}
++            theme={dark ? Theme.DARK : Theme.LIGHT}
++            {...(lang === 'en' ? {} : { categories: lang === 'zh-TW' ? traditional : simplified })}
+             emojiStyle={EmojiStyle.NATIVE}
+             lazyLoadEmojis
+             skinTonesDisabled
+@@ -188,18 +191,19 @@ export default function EmojiPicker({ onPick, onPickSticker,onPickLocalSticker,
+           />
+         </div>
+       ) : mode==='sticker' ? <StickerLibraryPicker height={pickerHeight} filtersOpen={stickerFiltersOpen} onPick={a=>onPickLocalSticker?.(a)}/> : (
+-        <div className="flex-1 flex flex-col overflow-hidden" style={{ height: pickerHeight }}>
++        <div className="flex min-h-0 flex-col overflow-hidden" style={{ height: pickerHeight }}>
+           <form onSubmit={onSubmitSticker} className="flex items-center gap-1.5 px-2.5 py-2 shrink-0">
+             <input
+               value={stickerQ}
++              aria-label={t('chatStickerPh')}
+               onChange={(e) => setStickerQ(e.target.value)}
+               placeholder={t('chatStickerPh')}
+-              className="flex-1 h-8 px-2.5 rounded-full text-[13px] bg-white/70 border border-gray-200 outline-none focus:border-primary focus:bg-white transition-colors"
++              className="min-w-0 flex-1 h-[44px] px-2.5 rounded-xl text-[16px] text-ink bg-clay-muted border border-clay-border outline-none focus:border-primary-text"
+             />
+             <button
+               type="submit"
+-              disabled={stickerLoading}
+-              className="h-8 px-3 rounded-full bg-primary text-white text-[12px] font-medium hover:bg-primary-strong disabled:opacity-50 flex-shrink-0"
++              disabled={stickerLoading || !stickerQ.trim()}
++              className="h-[44px] px-3 rounded-xl bg-primary-text text-clay-surface text-[13px] font-semibold disabled:opacity-60 flex-shrink-0"
+             >
+               {stickerLoading ? '…' : t('chatStickerSearch')}
+             </button>
+diff --git a/src/components/chat-deep.css b/src/components/chat-deep.css
+index a35675ef..54f964b3 100644
+--- a/src/components/chat-deep.css
++++ b/src/components/chat-deep.css
+@@ -84,3 +84,19 @@
+ .chat-observatory-tabs button[aria-pressed=true] { border:1px solid var(--color-primary-text); }
+ [data-testid="chat-daily-life-confirm"] button { padding:8px 10px; font-size:13px; line-height:1.45; }
+ [data-testid="chat-daily-life-confirm"] button:first-child { background:var(--color-primary-strong); }
++
++@media (max-width:359px) {
++  [data-testid="chat-companion-settings-modal"] .chat-tone-settings { padding-inline:10px; }
++  [data-testid="chat-companion-settings-modal"] .chat-tone-settings .grid-cols-3 {
++    display:flex; flex-wrap:wrap; gap:3px;
++  }
++  [data-testid="chat-companion-settings-modal"] .chat-tone-settings .grid-cols-3 > button {
++    flex:1 0 auto; width:auto; min-width:44px; padding-inline:4px; overflow-wrap:anywhere;
++  }
++  [data-testid="chat-companion-settings-modal"] [data-testid="chat-story-in-prefs"] > div:has(button[aria-pressed]) { align-items:stretch; }
++  [data-testid="chat-companion-settings-modal"] [data-testid="chat-story-in-prefs"] button[aria-pressed] { padding-inline:6px; border-radius:14px; }
++  .chat-earlier-panel .chat-past-search input::placeholder { font-size:14px; }
++  .chat-earlier-panel .chat-past-rename { display:grid; grid-template-columns:minmax(0,1fr) 44px 44px; gap:4px; }
++  .chat-earlier-panel .chat-past-rename input { grid-column:1 / -1; width:100%; }
++  .chat-earlier-panel .chat-past-rename button:first-of-type { grid-column:2; }
++}
+diff --git a/src/components/chat-gift-mobile.css b/src/components/chat-gift-mobile.css
+index 056ee907..2daacac8 100644
+--- a/src/components/chat-gift-mobile.css
++++ b/src/components/chat-gift-mobile.css
+@@ -44,6 +44,13 @@
+ .chat-gift-filters button:focus-visible { outline-offset:-3px; }
+ /* Preserve the filter's position when a full catalogue is narrowed. */
+ .chat-gift-picker [data-full-catalog] { height:min(92%, 780px); }
++.chat-gift-picker #chat-gift-title {
++  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
++  overflow:hidden; line-height:1.4;
++}
++.chat-gift-picker header > div:first-child > button { width:44px; height:44px; }
++.chat-gift-picker header > div:first-child > svg { flex:none; width:20px; height:20px; }
++.chat-gift-picker .chat-gift-tabs button { min-height:44px; }
+ .chat-gift-filters { margin:2px 0 8px; }
+ .chat-gift-filters p { padding-inline:4px; }
+ .chat-gift-filters button { position:relative; color:var(--gift-accent); }
+@@ -78,14 +85,22 @@
+ .shop-gift-flow[data-chat-gift] > div:first-child .mt-3 { margin-top:6px; }
+ .shop-gift-flow[data-chat-gift] .overflow-y-auto:last-child { padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
+ .shop-gift-flow[data-chat-gift] #shop-gift-title { font-size:17px; }
+-.shop-gift-flow[data-chat-gift] .overflow-y-auto { padding:10px 14px 14px; }
++.shop-gift-flow[data-chat-gift] .overflow-y-auto { padding:10px 14px 14px; overflow-wrap:anywhere; }
++.shop-gift-flow[data-chat-gift] #shop-gift-note { scroll-margin-block:8px; }
++.shop-gift-flow[data-chat-gift] #shop-gift-title ~ button { width:44px; height:44px; }
++.shop-gift-flow[data-chat-gift] .overflow-y-auto > .flex:first-child { gap:8px; padding:10px; }
++.shop-gift-flow[data-chat-gift] .overflow-y-auto > .flex:first-child .shop-artwork { width:52px; height:52px; }
+ .shop-gift-flow[data-chat-gift] label[for="shop-gift-note"] { margin-top:10px; font-size:13px; }
+ .shop-gift-flow[data-chat-gift] #shop-gift-note ~ p { margin-top:5px; line-height:1.55; }
+ .shop-gift-flow[data-chat-gift] footer { padding:9px 14px calc(10px + env(safe-area-inset-bottom)); }
+ .shop-gift-flow[data-chat-gift] footer button { margin-top:0; padding:10px; overflow-wrap:anywhere; font-size:14px; }
+ .shop-gift-flow[data-chat-gift] footer svg { flex-shrink:0; }
+ @media (max-height:500px) {
++  .chat-gift-picker #chat-gift-title { -webkit-line-clamp:1; }
+   .shop-gift-flow[data-chat-gift] { max-height:97%; }
+   .shop-gift-flow[data-chat-gift] > div:first-child { padding-top:0; }
+   .shop-gift-flow[data-chat-gift] > div:first-child .mx-auto { display:none; }
++  .shop-gift-flow[data-chat-gift] #shop-gift-note { margin-top:3px; padding:6px 10px; }
++  .shop-gift-flow[data-chat-gift] footer { padding-block:5px calc(5px + env(safe-area-inset-bottom)); }
++  .shop-gift-flow[data-chat-gift] footer button { padding-block:6px; min-height:44px; }
+ }
+diff --git a/src/components/chat-memory-organization.css b/src/components/chat-memory-organization.css
+index f252547c..f29491f2 100644
+--- a/src/components/chat-memory-organization.css
++++ b/src/components/chat-memory-organization.css
+@@ -14,3 +14,24 @@
+ .chat-recap-actions { display:grid;grid-template-columns:1fr auto;gap:8px;align-items:stretch; }
+ .chat-recap-actions button { line-height:1.4; }
+ @media (forced-colors:active) { .chat-recap-quote { outline:1px solid CanvasText; } }
++
++/* Allow a complete range and cost action to wrap onto separate lines.
++   Native selects reserve their own space for the disclosure arrow. */
++.chat-memory-workspace .chat-recap-progress select {
++  flex:1.25 1 10em;
++  min-width:min(100%, 10em);
++  max-width:100%;
++  padding-inline:8px 4px;
++  text-overflow:ellipsis;
++}
++.chat-memory-workspace .chat-recap-progress .chat-recap-open {
++  flex:1 1 100px;
++  min-width:0;
++  padding-inline:7px;
++}
++.chat-memory-workspace .chat-recap-actions {
++  grid-template-columns:minmax(0,1fr) auto;
++  gap:6px;
++}
++.chat-memory-workspace .chat-recap-actions button { padding-inline:8px; }
++.chat-memory-workspace .chat-recap-quote { scroll-margin-block:116px 14px; }
+diff --git a/src/components/chat-private-mobile.css b/src/components/chat-private-mobile.css
+index 22631164..c1bccfaa 100644
+--- a/src/components/chat-private-mobile.css
++++ b/src/components/chat-private-mobile.css
+@@ -75,7 +75,7 @@
+   display:block; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:100%; font-size:12px;
+ }
+ .chat-conversation-shell .chat-conversation-header .chat-conversation-actions .rp-model-chip-copy { display:flex; flex-direction:column; min-width:0; max-width:100%; padding-inline-end:10px; gap:1px; }
+-.chat-conversation-header .chat-memory-trigger { background:none; border-color:transparent; }
++.chat-conversation-header .chat-memory-trigger { width:auto; min-width:44px; background:none; border-color:transparent; }
+ /* Keep all five controls visible and leave space for the friend's name. */
+ .chat-conversation-header .chat-pet-launch { min-height:44px; }
+ @media (min-width:340px) {
+@@ -105,22 +105,60 @@
+   background:var(--color-surface); border-radius:18px; max-height:58vh; overflow:auto; padding:6px;
+ }
+ .chat-conversation-header #chat-character-actions button { min-height:46px; border-radius:12px; }
++/* One flexible column beside the avatar keeps all parts of a message on its edge. */
++.chat-message-stack {
++  display:flex; flex-direction:column; align-items:flex-start;
++  flex:1 1 0%; min-width:0; max-width:78%; overflow-wrap:anywhere;
++}
++[data-role="user"] .chat-message-stack { align-items:flex-end; }
++.chat-message-row > img.chat-typing-avatar { margin-inline:4px; }
++.chat-message-stack .message-display { padding:9px; }
++.chat-message-stack .message-display-row { background:var(--color-surface); }
++.chat-message-stack .chat-message-bubble > a { background-color:var(--color-surface); }
++.chat-message-stack .user-message-recording > div > span.flex { min-width:0; }
++.chat-conversation-shell .chat-compose-editor textarea::placeholder { font-size:14px; }
++.chat-conversation-shell .chat-compose-editor textarea:only-child { padding-inline-end:12px; }
++.chat-conversation-shell .chat-compose-editor textarea { min-height:max(46px,calc(1.375em + 24px)); }
++.chat-conversation-shell .chat-jump-latest { width:max-content; max-width:calc(100% - 24px); font-size:12px; line-height:1.35; }
++.chat-conversation-shell .chat-jump-latest svg { flex:none; }
++@media (max-width:360px) {
++  .chat-conversation-shell .chat-conversation-header .sticky > .relative { padding-inline:4px; gap:0; }
++  .chat-conversation-header .chat-person-header > button { gap:2px; }
++  .chat-conversation-header [data-testid="chat-back-to-list"] { width:44px; height:44px; }
++  .chat-conversation-shell .chat-compose-input { gap:4px; }
++  .chat-conversation-shell .chat-compose-input > button,
++  .chat-conversation-shell .chat-compose-input > div:not(.chat-compose-editor) > button { width:44px; height:44px; }
++  .chat-conversation-shell .chat-compose-editor textarea { max-height:104px; }
++}
++@media (max-width:480px) {
++  .chat-message-stack { max-width:100%; }
++  .chat-message-stack .message-display-labelled { grid-template-columns:minmax(0,1fr); gap:2px; }
++}
++.chat-message-meta, .chat-message-actions { display:flex; align-items:center; flex-wrap:wrap; max-width:100%; min-width:0; }
++.chat-message-meta { gap:3px; font-variant-numeric:tabular-nums; padding-block:2px; }
++.chat-message-meta .energy-charge { padding-inline:4px; font-size:11px; gap:2px; }
++.chat-message-actions .voice-message-group { max-width:100%; box-shadow:none; }
++.chat-message-actions .voice-message-button { min-width:0; padding-inline:5px; }
++.chat-message-actions .voice-edit-link { flex-shrink:0; }
+ .chat-conversation-shell .chat-message-controls {
+   flex: none; width:fit-content; max-width:100%; gap:0;
+-  margin-top:3px; padding:0 3px 0 9px; border-radius:15px;
+-  background:rgb(var(--color-surface-rgb) / .92); color:var(--color-muted-fg);
++  margin-top:4px; padding:0 2px 0 6px; border-radius:15px;
++  background:var(--color-surface); color:var(--color-muted-fg);
+   box-shadow:0 1px 3px #0000000a;
+ }
+-.chat-message-controls > span:first-child { margin-inline-end:5px; font-variant-numeric:tabular-nums; }
+-.chat-message-scroll [data-role=user] .chat-message-controls { margin-inline-start:auto; }
+ .chat-message-scroll [data-role] .chat-message-controls button:not(:disabled) {
+   min-width:34px; min-height:32px; border-radius:12px;
+   border:none; background:transparent; box-shadow:none; color:var(--color-primary-text);
+ }
++@media (max-width:382px) {
++  .chat-message-stack .chat-message-controls:has(.energy-charge) { flex-direction:column; align-items:flex-start; padding:2px 4px; }
++  .chat-message-controls .chat-message-meta:has(.energy-charge) { padding-inline:5px; }
++  .chat-message-actions .voice-message-button { padding-inline:3px; }
++}
+ .chat-message-scroll [data-role] .chat-message-controls button:active { background:var(--color-primary-lighter); }
+ .chat-compose-input .chat-attach-options {
+   display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+-  width:min(300px,calc(100vw - 26px)); gap:5px; padding:8px;
++  width:min(300px,100%); gap:5px; padding:8px;
+   background:var(--color-surface); box-shadow:0 8px 34px #0002; border:1px solid var(--color-border);
+   border-radius:18px; max-height:48vh; overflow:auto; overscroll-behavior:contain;
+ }
+diff --git a/src/components/user-message-bubble.css b/src/components/user-message-bubble.css
+index 1bc6f3e3..a98e3b61 100644
+--- a/src/components/user-message-bubble.css
++++ b/src/components/user-message-bubble.css
+@@ -20,7 +20,7 @@
+ :root[data-user-bubble="standard"] :is(.user-message-bubble, .cg-message--me .cg-bubble, .hr-row.is-me .hr-bubble)::before {
+   content: "";
+   position: absolute;
+-  inset: -3px;
++  inset: -3px 0;
+   z-index: -1;
+   pointer-events: none;
+   border: 22px solid transparent;
+diff --git a/src/i18n/index.ts b/src/i18n/index.ts
+index e2a6bcc6..1df3aa83 100644
+--- a/src/i18n/index.ts
++++ b/src/i18n/index.ts
+@@ -8783,7 +8783,7 @@ regionTaiwan: '台灣腔',
+     chatStarter1: 'I could use a little reassurance',
+     chatStarter2: 'Something small happened today',
+     chatStarter3: 'I cannot explain it, but I want to talk',
+-    chatPlaceholder: 'Say something...',
++    chatPlaceholder: 'Message…',
+     chatInputTooLong: 'This message is a bit long ({n} of {max} characters). Trim it a little, then send.',
+     chatNewsHint: "✨ Talk about today’s news",
+     chatNewsPrompt: "What's in the news today?",
