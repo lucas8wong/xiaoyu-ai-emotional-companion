@@ -1,0 +1,397 @@
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index 319ebed9..96db0eb0 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -1394,6 +1394,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+   const rewriteMemoryOrigin = useRef('');
+   const memoryBack = useRef<(() => boolean) | null>(null);
+   const rememberMemoryBack = useCallback((handler: (() => boolean) | null) => { memoryBack.current = handler; }, []);
++  const [storyInputLimits,setStoryInputLimits]=useState<Record<string,number>>();
+   const [organizationBadge,setOrganizationBadge]=useState<OrganizationStatus|null>(null);
+   /** 记忆编辑器开着 = 有没保存的输入：此时点遮罩/返回键不能直接关（会把输入丢掉）。 */
+   const [memoryEditing, setMemoryEditing] = useState(false);
+@@ -3447,6 +3448,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+   // 创作奖励条数（C，2026-10-06）：只取一次。失败就当没有奖励展示（不写死数字，不误导）
+   useEffect(() => {
+     getPayConfig().then(r => {
++      setStoryInputLimits(r.data?.quota?.roleplayInputTokens);
+       const n = r.data?.bonuses?.ugcApprove;
+       if (typeof n === 'number' && n > 0) setUgcReward(n);
+       const asg = r.data?.bonuses?.adultScriptGen;
+@@ -9358,6 +9360,9 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           preview={turnForecast.data?.preview}
+           receipt={lastReference?.scope === referenceScope ? lastReference : null}
+           updating={turnForecast.loading && !!(turnForecast.previousWindow || turnForecast.previousOmission)}
++          organization={organizationBadge} inputLimits={storyInputLimits}
++          onCapacity={() => {setMemoryOmittedIds([]); setMemoryInitialView('memory-limit'); setMemoryFocusId(null); setMemoryOpen(true);}}
++          onUpgrade={onMemoryUpgrade || onOpenMembership ? plan => onMemoryUpgrade ? onMemoryUpgrade(plan,'story-input-limit') : onOpenMembership?.(plan,'features','story-input-limit') : undefined}
+           onOrganize={() => {setMemoryInitialView('settings'); setMemoryFocusId(null); setMemoryOpen(true);}}/>}
+         <Suspense fallback={null}><StoryOrganizationPanel compact statusOnly beforeSend={!turnForecast.data?.preview?.temporaryHistoryOmission&&!turnForecast.previousOmission} onStatus={setOrganizationBadge} scenarioId={s?.id||''} mode={rpMode} version={messages.length} ready={!sending&&!memoryOpen} onManage={()=>{setMemoryInitialView('settings');setMemoryFocusId(null);setMemoryOpen(true);}}/></Suspense>
+         <div className="text-xs leading-relaxed text-ink">
+diff --git a/src/components/StoryHistoryWindowNotice.tsx b/src/components/StoryHistoryWindowNotice.tsx
+index 43256cc6..745d61ef 100644
+--- a/src/components/StoryHistoryWindowNotice.tsx
++++ b/src/components/StoryHistoryWindowNotice.tsx
+@@ -1,4 +1,11 @@
+-import {useState} from 'react';
++import {useRef, useState} from 'react';
++import {createPortal} from 'react-dom';
++import {BookOpen, ChartPie, ChevronRight, EyeOff, Layers} from 'lucide-react';
++import {useDialogFocus} from '../hooks/useDialogFocus';
++import {storyReferenceHelp} from '../i18n/storyReferenceHelp';
++import type {OrganizationStatus} from '../lib/storyOrganization';
++import {isSaleMemberPlan, memberPlanRank, SALE_MEMBER_PLANS, type SaleMemberPlan} from '../lib/memberPlans';
++import Modal from './ui/Modal';
+ import {getLang, t} from '../i18n';
+ import {organizationBillingCopy} from '../i18n/storyOrganization';
+ import {displayStoryHistoryRanges} from '../lib/storyHistoryRanges';
+@@ -45,9 +52,85 @@ export default function StoryHistoryWindowNotice({window: selection, continuatio
+   </details>;
+ }
+ 
+-export function StoryReferencePanel({preview, receipt, updating, onOrganize, onHide}: {
+-  preview?: StoryTurnPreview; receipt: Selection | null; updating: boolean; onOrganize: () => void; onHide: () => void;
++type ReferenceActions = {
++  organization?: OrganizationStatus | null;
++  inputLimits?: Record<string, number>;
++  onOrganize: () => void;
++  onCapacity?: () => void;
++  onUpgrade?: (plan: SaleMemberPlan) => void;
++};
++
++type Gaps = ReturnType<typeof displayStoryHistoryRanges>['uncovered'];
++
++function chapterAction(status: OrganizationStatus | null | undefined, gaps: Gaps) {
++  if (status?.rejected) return 'review';
++  if (status?.busy || status?.phase === 'running' || status?.phase === 'queued') return 'busy';
++  const quote = status?.quote;
++  if (quote && gaps.some(g => g.from <= quote.to && g.to >= quote.from)) return 'once';
++  const through = status?.organizedTurns;
++  if (through !== undefined && gaps.every(g => g.to <= through)) return 'done';
++  return 'settings';
++}
++
++// Compare the live catalogue with the server forecast. Never infer a plan from skipped turns.
++export function referenceUpgrade(preview: StoryTurnPreview | undefined, {organization, inputLimits}: Pick<ReferenceActions, 'organization'|'inputLimits'>) {
++  const capacity = preview?.capacity;
++  if (!capacity) return;
++  if (capacity.entitlement) {
++    const plan = capacity.entitlement.upgradePlan;
++    return isSaleMemberPlan(plan) ? plan : undefined;
++  }
++  const current = organization?.plan;
++  if (!current || !inputLimits || !(capacity.inputLimit > 0) || inputLimits[current] !== capacity.inputLimit) return;
++  return SALE_MEMBER_PLANS.find(plan => memberPlanRank(plan) > memberPlanRank(current) &&
++    Number.isFinite(inputLimits[plan]) && inputLimits[plan] > capacity.inputLimit);
++}
++
++function ReferenceGuide({gaps, preview, onClose, ...actions}: ReferenceActions & {
++  gaps: Gaps; preview?: StoryTurnPreview; onClose: () => void;
++}) {
++  const {organization, onOrganize, onCapacity, onUpgrade} = actions;
++  const copy = storyReferenceHelp();
++  const action = chapterAction(organization, gaps);
++  const quote = organization?.quote;
++  const upgrade = referenceUpgrade(preview, actions);
++  const ref = useRef<HTMLDivElement>(null);
++  useDialogFocus(true, ref, onClose);
++  const ranges = gaps.map(({from,to}) => from === to ? String(from) : from + '–' + to).join(getLang()==='en'?', ':'、');
++  const manual = action === 'once' && quote;
++  const autoHint = organization?.settings.enabled ? copy.autoOn : copy.auto;
++  const chapter = action === 'review' ? [copy.review,copy.reviewHint]
++    : action === 'busy' ? [copy.busy,copy.busyHint]
++    : manual ? [copy.once.replace('{from}', String(manual.from)).replace('{to}', String(manual.to)), copy.onceHint + ' ' + autoHint]
++    : [copy.settings,copy.settingsHint + (organization ? ' ' + autoHint : '')];
++  const open = (go: () => void) => { onClose(); go(); };
++  return createPortal(
++    <Modal title={copy.title} panelRef={ref} onClose={onClose} zClass="z-[130]" padding="p-0"
++      panelClassName="rp-reference-dialog skin-scene" radius="rounded-[22px]">
++      <div data-testid="story-reference-guide">
++        <p>{copy.scope.replace('{ranges}',ranges)}</p>
++        <div className="rp-reference-options">
++          {action !== 'done' && <button type="button" data-testid="reference-chapter" onClick={()=>open(onOrganize)}>
++            <BookOpen size={18} aria-hidden="true"/><span><strong>{chapter[0]}</strong>{chapter[1]}</span><ChevronRight size={16} aria-hidden="true"/>
++          </button>}
++          {onCapacity && <button type="button" data-testid="reference-capacity" onClick={()=>open(onCapacity)}>
++            <ChartPie size={18} aria-hidden="true"/><span><strong>{copy.capacity}</strong>{copy.capacityHint}</span><ChevronRight size={16} aria-hidden="true"/>
++          </button>}
++          {upgrade && onUpgrade && <button type="button" data-testid="reference-upgrade" onClick={()=>open(()=>onUpgrade(upgrade))}>
++            <Layers size={18} aria-hidden="true"/><span><strong>{copy.upgrade}</strong>{copy.upgradeHint}</span><ChevronRight size={16} aria-hidden="true"/>
++          </button>}
++        </div>
++        <p>{copy.continueHint}</p>
++        <button className="rp-reference-back" type="button" onClick={onClose}>{copy.close}</button>
++      </div>
++    </Modal>, document.body
++  );
++}
++
++export function StoryReferencePanel({preview, receipt, updating, onHide, ...actions}: ReferenceActions & {
++  preview?: StoryTurnPreview; receipt: Selection | null; updating: boolean; onHide: () => void;
+ }) {
++  const [guideOpen, setGuideOpen] = useState(false);
+   const [view, setView] = useState<'next' | 'last'>('next');
+   const c = organizationBillingCopy();
+   const hasNext = !!(preview?.historyWindow || preview?.temporaryHistoryOmission || updating);
+@@ -60,6 +143,9 @@ export function StoryReferencePanel({preview, receipt, updating, onOrganize, onH
+   if (!receipt && !omission && selection && !selection.retainedRanges.length && !selection.chapterRanges?.length && !selection.omittedRanges.length) return null;
+   const ranges = selection && displayStoryHistoryRanges(selection);
+   const canOrganize = !showLast && !!ranges?.uncovered.length;
++  const gaps = showLast ? [] : (ranges?.uncovered ?? omission?.ranges ?? []);
++  const help = storyReferenceHelp();
++  const manual = chapterAction(actions.organization, gaps) === 'once';
+   const expanded = !!(hasNext && receipt) || !!omission || !!ranges &&
+     (ranges.uncovered.length > 0 || ranges.full.length + ranges.summaryOnly.length > 2);
+   return <section data-testid="story-reference-panel" aria-label={c.reference} className="rp-reference" data-detailed={expanded}>
+@@ -76,8 +162,14 @@ export function StoryReferencePanel({preview, receipt, updating, onOrganize, onH
+           : <p role="status" data-testid="story-history-estimate-updating">{c.updatingReference}</p>}
+       </div>
+     </div>
+-    {canOrganize && <button type="button" className="rp-reference-organize" title={c.open} aria-label={c.open} onClick={onOrganize}>{c.compactOpen}</button>}
++    {canOrganize && <button type="button" className="rp-reference-organize" title={c.open} aria-label={c.open} onClick={actions.onOrganize}><BookOpen size={14} aria-hidden="true"/>{c.compactOpen}</button>}
+     <button type="button" data-testid="story-reference-hide" aria-label={c.hideReferenceLabel} title={c.hideReferenceLabel}
+-      onClick={event=>{event.currentTarget.closest<HTMLElement>('[data-testid="rp-composer"]')?.focus({preventScroll:true});onHide();}}>{c.hideReference}</button>
++      onClick={event=>{event.currentTarget.closest<HTMLElement>('[data-testid="rp-composer"]')?.focus({preventScroll:true});onHide();}}><EyeOff size={14} aria-hidden="true"/>{c.hideReference}</button>
++    {gaps.length > 0 && <button type="button" className="rp-reference-help" data-testid="story-reference-help"
++      aria-haspopup="dialog" onClick={()=>setGuideOpen(true)}>
++      <span>{manual ? help.pending : help.hint}</span>
++      <strong>{help.help}<ChevronRight size={14} aria-hidden="true"/></strong>
++    </button>}
++    {guideOpen && gaps.length > 0 && <ReferenceGuide gaps={gaps} preview={preview} {...actions} onClose={()=>setGuideOpen(false)}/>}
+   </section>;
+ }
+diff --git a/src/components/story-composer.css b/src/components/story-composer.css
+index 2a807b41..ec798b6f 100644
+--- a/src/components/story-composer.css
++++ b/src/components/story-composer.css
+@@ -83,9 +83,6 @@
+   box-shadow:0 -4px 16px rgb(0 0 0 / .07),inset 0 1px 0 var(--rp-tool-edge);
+ }
+ [data-testid="rp-composer"] .rp-reference { padding-inline:5px; }
+-[data-testid="rp-composer"] .rp-reference [data-testid="story-reference-hide"],
+-[data-testid="rp-composer"] .rp-reference-switch button,
+-[data-testid="rp-composer"] .rp-reference-organize { min-height:36px; }
+ [data-testid="rp-composer"] .rp-composer-tools[data-has-forecast] {
+   grid-template-columns:minmax(48px,auto) 44px minmax(52px,auto) repeat(2,minmax(60px,1fr));
+   flex:none; gap:3px; margin:0; min-height:44px;
+diff --git a/src/components/story-reading-layout.css b/src/components/story-reading-layout.css
+index d3f8f01b..2d717954 100644
+--- a/src/components/story-reading-layout.css
++++ b/src/components/story-reading-layout.css
+@@ -120,12 +120,12 @@
+ .rp-reference[data-detailed="true"] {
+   grid-template-columns: minmax(0, 1fr) auto auto;
+   column-gap: 8px;
+-  padding-bottom: 6px;
++  padding-block: 3px 4px;
+ }
+ .rp-reference[data-detailed="true"] .rp-reference-main { display: contents; }
+ .rp-reference[data-detailed="true"] .rp-reference-body { grid-column: 1 / -1; grid-row: 2; }
+ .rp-reference[data-detailed="true"] [data-testid="story-reference-hide"] { grid-column: 3; grid-row: 1; }
+-.rp-reference-organize { min-height: 40px; color: var(--color-primary-text); font-weight: 600; }
++
+ .rp-reference [data-testid="story-temporary-history"] { line-height: 1.45; }
+ .rp-reference-ranges > div {
+   display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline;
+@@ -138,24 +138,89 @@
+ .rp-reference-ranges [data-reference="uncovered"] {
+   background: rgb(var(--color-primary-rgb) / .09); padding: 2px 6px; border-radius: 6px;
+ }
+-.rp-reference-switch { gap: 0 3px; }
+-.rp-reference-switch button, .rp-reference [data-testid="story-reference-hide"] {
+-  color: var(--color-muted-fg);
+-  min-height: 40px;
+-  padding-inline: 3px;
++.rp-reference .rp-reference-switch {
++  display: inline-grid;
++  grid-template-columns: repeat(2,minmax(0,1fr));
++  gap: 2px;
++  justify-self: start;
++  width: 100%;
++  max-width: 182px;
++  padding: 3px;
++  border-radius: 12px;
++  background: rgb(var(--color-primary-rgb) / .09);
++  box-shadow: inset 0 0 0 1px var(--rp-tool-edge);
++}
++.rp-reference-switch button, .rp-reference-organize, .rp-reference [data-testid="story-reference-hide"] {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  min-height: 38px;
++  gap: 5px;
++  padding: 3px 9px;
+   font-size: inherit;
+-  border-radius: 8px;
++  line-height: 1.3;
++  font-weight: 550;
++  border-radius: 11px;
++  color: var(--color-fg);
++  background: var(--color-surface);
++  box-shadow: inset 0 0 0 1px var(--rp-tool-edge);
++  cursor: pointer;
++}
++.rp-reference-switch button {
++  min-height: 32px; border-radius: 9px;
++  padding-inline: 2px; background: transparent; box-shadow: none;
+ }
+-.rp-reference-switch button[aria-pressed="true"] {
+-  color: var(--color-primary-text);
++.rp-reference-switch button[aria-pressed="true"], .rp-reference-back {
++  background: var(--color-primary-strong); color: #fff;
+   font-weight: 650;
+-  box-shadow: inset 0 -2px var(--color-primary-text);
+-  border-radius: 0;
++  box-shadow: 0 2px 5px rgb(var(--color-primary-rgb) / .17);
++}
++.rp-reference-organize {
++  color: var(--color-primary-text); font-weight: 650;
++  background: rgb(var(--color-primary-rgb) / .075);
++  box-shadow: inset 0 0 0 1px rgb(var(--color-primary-rgb) / .29);
++}
++.rp-reference [data-testid="story-reference-hide"] { justify-self: end; color: var(--color-muted-fg); }
++.rp-reference button:focus-visible, .rp-reference-dialog button:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: -2px; }
++.rp-reference button:active, .rp-reference-dialog button:active { opacity: .72; }
++.rp-reference[data-detailed="true"] .rp-reference-ranges { margin-top: 3px; }
++.rp-reference .rp-reference-help {
++  display:flex; grid-column: 1 / -1; justify-content:space-between;
++  align-items:center; gap:5px; min-height:32px; text-align:start;
++  margin: -2px -3px -4px; padding: 3px;
++  color: var(--color-muted-fg); font-size:12px;
++}
++.rp-reference-help strong {
++  display:flex; align-items:center; color:var(--color-primary-text); font-weight:600; flex:none;
++}
++.rp-reference-dialog[role="dialog"] {
++  background: var(--color-surface); color: var(--color-fg);
++  padding: 18px; font-size:14px; overscroll-behavior:contain;
++}
++.rp-reference-dialog [data-testid="story-reference-guide"] > p { line-height:1.65; overflow-wrap:anywhere; }
++.rp-reference-options { margin:14px 0; background:rgb(var(--color-primary-rgb) / .055); border-radius:16px; padding:0 12px; }
++.rp-reference-options button {
++  display:grid; align-items:center; grid-template-columns:auto minmax(0,1fr) auto;
++  column-gap:10px; padding:13px 0; width:100%; line-height:1.55; text-align:start;
++  color:var(--color-muted-fg); font-size:13px;
++}
++.rp-reference-options button + button { border-top:1px solid var(--color-border); }
++.rp-reference-options strong { display:block; font-size:14px; font-weight:650; margin-bottom:2px; color:var(--color-fg); }
++.rp-reference-options svg:first-child { align-self:start; margin-top:2px; color:var(--color-primary-text); }
++.rp-reference-back { margin-top:14px; width:100%; min-height:44px; border-radius:13px; }
++@media (max-width:389px) {
++  .rp-reference-organize, .rp-reference [data-testid="story-reference-hide"] { padding-inline:6px; gap:4px; }
++  .rp-reference[data-detailed="true"] { column-gap:5px; }
++}
++@media (max-width:359px) {
++  .rp-reference-organize, .rp-reference [data-testid="story-reference-hide"] { padding-inline:6px; }
++  .rp-reference [data-testid="story-reference-hide"] svg { display:none; }
++  .rp-reference:lang(en) .rp-reference-organize svg { display:none; }
++  .rp-reference:lang(en) .rp-reference-switch button { font-size:11.5px; }
++  .rp-reference-dialog[role="dialog"] { padding:14px; }
+ }
+-.rp-reference [data-testid="story-reference-hide"] { justify-self: end; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rp-tool-edge); }
+-.rp-reference button:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: -2px; }
+ @media (max-width: 359px) {
+-  .rp-reference { padding-inline: 0; gap: 3px; }
++  .rp-reference { padding-inline: 0; column-gap: 3px; }
+   .rp-reference-main, .rp-reference-ranges { column-gap: 6px; }
+   .rp-reference-ranges > div { column-gap: 3px; }
+   .rp-reference[data-detailed="true"] { column-gap: 4px; }
+diff --git a/src/i18n/storyReferenceHelp.ts b/src/i18n/storyReferenceHelp.ts
+new file mode 100644
+index 00000000..2680e776
+--- /dev/null
++++ b/src/i18n/storyReferenceHelp.ts
+@@ -0,0 +1,42 @@
++import {getLang} from './index';
++
++const copy = {
++  'zh-CN': {
++    hint:'可能遗漏早期细节，仍可继续聊。', pending:'有章节待整理，摘要通常更省 token。', help:'查看建议',
++    title:'早期细节怎么补？', scope:'本次预计跳过第 {ranges} 轮，原文仍在存档。',
++    once:'手动整理第 {from}–{to} 轮', onceHint:'摘要通常更省 token，确认费用后再整理。',
++    auto:'后续可开启每 10 轮自动整理。', autoOn:'已开启自动整理，之前的章节仍可单独整理。',
++    review:'核对章节摘要', reviewHint:'有章节等待确认，先核对内容再采用。',
++    busy:'查看整理进度', busyHint:'整理完成后再看预计参考范围，也可以先继续聊。',
++    settings:'查看章节整理', settingsHint:'满 10 轮可手动整理成摘要，通常更省 token。整理单独计费。',
++    capacity:'查看记忆用量', capacityHint:'查看设定、对话和记忆各占多少空间。',
++    upgrade:'比较会员容量', upgradeHint:'升级可提高单次输入上限，仍可能遗漏细节。',
++    continueHint:'可以直接继续聊。若有关键细节，在发言里补一句就好。', close:'返回对话',
++  },
++  'zh-TW': {
++    hint:'可能漏掉早期細節，仍可繼續聊。', pending:'有章節可整理，摘要通常更省 token。', help:'查看建議',
++    title:'如何保留早期細節？', scope:'這次預計略過第 {ranges} 輪，原文仍在存檔中。',
++    once:'手動整理第 {from}–{to} 輪', onceHint:'摘要通常更省 token，確認費用後再整理。',
++    auto:'往後也可開啟每 10 輪自動整理。', autoOn:'已開啟自動整理，先前的章節仍可單獨整理。',
++    review:'核對章節摘要', reviewHint:'有章節等待確認，請先核對內容再採用。',
++    busy:'查看整理進度', busyHint:'整理完成後再看預計參考範圍，也可以先繼續聊。',
++    settings:'查看章節整理', settingsHint:'滿 10 輪可手動整理成摘要，通常更省 token。整理另行計費。',
++    capacity:'查看記憶用量', capacityHint:'查看設定、原文與記憶各占多少空間。',
++    upgrade:'比較會員容量', upgradeHint:'升級可提高單次輸入容量，仍可能漏掉部分細節。',
++    continueHint:'可以直接繼續聊。若有關鍵細節，在發言時補充一句即可。', close:'返回對話',
++  },
++  en: {
++    hint:'Some earlier details may be missed.', pending:'A summary can save tokens.', help:'Options',
++    title:'Keep earlier details in mind', scope:'The next reply may skip turns {ranges}. The full text is still saved.',
++    once:'Summarize turns {from}–{to}', onceHint:'Summaries usually save tokens. Check the cost before confirming.',
++    auto:'Auto summaries can run every 10 turns.', autoOn:'Auto summaries are on. Earlier chapters can still be summarized separately.',
++    review:'Review the summary', reviewHint:'Check the pending chapter before accepting it.',
++    busy:'Check progress', busyHint:'Check the estimate again when the summary is ready, or keep playing.',
++    settings:'Chapter summaries', settingsHint:'After 10 turns, you can summarize a chapter to save tokens. Summaries are billed separately.',
++    capacity:'Check memory usage', capacityHint:'See how much space the setup, dialogue and memories use.',
++    upgrade:'Compare plan limits', upgradeHint:'A larger input limit can fit more context. Some details may still be missed.',
++    continueHint:'Keep playing as usual, or mention a key detail in your next message.', close:'Back to story',
++  },
++};
++
++export const storyReferenceHelp = () => copy[getLang()];
+diff --git a/test/unit/storyReferenceVisibility.test.ts b/test/unit/storyReferenceVisibility.test.ts
+index 107217d6..7ebfcd07 100644
+--- a/test/unit/storyReferenceVisibility.test.ts
++++ b/test/unit/storyReferenceVisibility.test.ts
+@@ -4,7 +4,7 @@ import {createElement} from 'react';
+ import {renderToStaticMarkup} from 'react-dom/server';
+ import {getLang, setLang} from '../../src/i18n/index.js';
+ import {organizationBillingCopy} from '../../src/i18n/storyOrganization.js';
+-import StoryHistoryWindowNotice, {StoryReferencePanel} from '../../src/components/StoryHistoryWindowNotice.js';
++import StoryHistoryWindowNotice, {StoryReferencePanel, referenceUpgrade} from '../../src/components/StoryHistoryWindowNotice.js';
+ import type {StoryTurnPreview} from '../../src/lib/storyTurnPreview.js';
+ 
+ const trial: StoryTurnPreview = {
+@@ -69,3 +69,37 @@ test('the automatic reference panel gives the hide duration and scope in each la
+   }
+ });
+ 
++test('the composer offers help only for a forecast gap, not a past receipt or a turn with an admitted summary', () => {
++  const historyWindow = {retainedTurns: 4, retainedRanges: [{from: 61, to: 64}], omittedTurns: 60,
++    omittedRanges: [{from: 1, to: 60}], chapterRanges: [{from: 11, to: 60}]};
++  const render = (preview?: StoryTurnPreview) => renderToStaticMarkup(createElement(StoryReferencePanel, {
++    preview, receipt: {window: historyWindow}, updating: false, onOrganize() {}, onHide() {},
++  }));
++  const hint = /data-testid="story-reference-help"/;
++  const forecast = render({...trial, historyWindow});
++  assert.match(forecast, hint);
++  assert.match(forecast, /aria-haspopup="dialog"/);
++  assert.match(forecast, /data-reference="uncovered".*1–10/);
++  assert.doesNotMatch(render(), hint);
++  assert.doesNotMatch(render({...trial, historyWindow: {...historyWindow, chapterRanges: [{from: 1, to: 60}]}}), hint);
++  assert.match(render({...trial, temporaryHistoryOmission: {
++    reason:'chapter-organization-failed', turns: 1, ranges: [{from: 8, to: 8}],
++  }}), hint);
++});
++
++test('a capacity comparison requires a larger live tier and cannot point to a retired offer', () => {
++  const capacity = {inputLimit: 24000, nonMemoryTokens: 0, availableTokens: 24000, settingMaxTokens: 24000};
++  const preview = {...trial, capacity};
++  const inputLimits = {free: 24000, plus: 24000, pro: 48000, max: 60000, mini: 80000};
++  const organization = {plan:'free'} as import('../../src/lib/storyOrganization').OrganizationStatus;
++  assert.equal(referenceUpgrade(preview, {organization, inputLimits}), 'pro');
++  assert.equal(referenceUpgrade(preview, {organization}), undefined);
++  assert.equal(referenceUpgrade(preview, {inputLimits}), undefined);
++  assert.equal(referenceUpgrade(preview, {organization, inputLimits:{...inputLimits, free: 30000}}), undefined);
++  assert.equal(referenceUpgrade({...trial, capacity:{...capacity, inputLimit:60000}},
++    {organization:{...organization, plan:'max'}, inputLimits}), undefined);
++  for (const upgradePlan of ['mini', 'flagship', undefined] as const) {
++    const entitlement = {plan: 'max', planInputLimit: 60000, upgradePlan};
++    assert.equal(referenceUpgrade({...trial, capacity:{...capacity, entitlement}}, {organization,inputLimits}), undefined);
++  }
++});
