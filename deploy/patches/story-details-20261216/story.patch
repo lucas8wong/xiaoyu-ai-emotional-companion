@@ -1,0 +1,1474 @@
+diff --git a/src/components/CharacterVoice.tsx b/src/components/CharacterVoice.tsx
+index b331ad89..673d6b3b 100644
+--- a/src/components/CharacterVoice.tsx
++++ b/src/components/CharacterVoice.tsx
+@@ -110,7 +110,7 @@ export function CharacterVoicePicker({ value, onChange }: { value?: string; onCh
+   </div>;
+ }
+ 
+-export function VoiceChoices({ value, onChange, allowAuto = false }: { value?: string; onChange: (id: string) => void; allowAuto?: boolean }) {
++export function VoiceChoices({ value, onChange, allowAuto = false, story = false }: { value?: string; onChange: (id: string) => void; allowAuto?: boolean; story?: boolean }) {
+   const [query, setQuery] = useState('');
+   const [gender, setGender] = useState('all');
+   const [style, setStyle] = useState('all');
+@@ -118,6 +118,40 @@ export function VoiceChoices({ value, onChange, allowAuto = false }: { value?: s
+   const localizedMatches = (genderFilter: string, styleFilter = 'all') => filterCharacterVoices(en ? '' : query, genderFilter, styleFilter, getLang()).map(v => voicePresentation(v.id)!).filter(v => !en || !query || `${v.name} ${v.description} ${v.id} ${v.style}`.toLowerCase().includes(query.trim().toLowerCase()));
+   const styles = availableVoiceStyles(en ? '' : query, gender, getLang()).filter(item => localizedMatches(gender, item.id).length);
+   const matches = localizedMatches(gender, style);
++  const grid = useRef<HTMLDivElement>(null);
++  const tw = getLang() === 'zh-TW';
++  useEffect(() => { if (grid.current) grid.current.scrollTop = 0; }, [gender, style, query]);
++  if (story) return <div className="voice-catalog voice-story-library">
++    <label className="voice-search"><Search size={16} aria-hidden="true" />
++      <input type="search" value={query} onChange={e => { setQuery(e.target.value); setStyle('all'); }}
++        aria-label={en ? 'Search voices' : '搜索音色'} placeholder={en ? 'Search voices' : tw ? '搜尋音色或氣質' : '搜索音色或气质'} />
++    </label>
++    <div className="voice-story-filters">
++      <div className="voice-filter-row" role="group" aria-label={en ? 'Voice gender' : tw ? '聲音類型' : '声音类型'}>
++        {[['all', en ? 'All' : '全部'], ['male', en ? 'Male' : tw ? '男聲' : '男声'], ['female', en ? 'Female' : tw ? '女聲' : '女声']].map(([id, label]) =>
++          <button type="button" key={id} className="voice-filter" aria-pressed={gender === id}
++            onClick={() => { setGender(id); setStyle('all'); }}>{label}</button>)}
++      </div>
++      <select className="voice-select" aria-label={en ? 'Voice style' : tw ? '氣質' : '气质'} value={style} onChange={e => setStyle(e.target.value)}>
++        <option value="all">{en ? 'All styles' : tw ? '全部氣質' : '全部气质'}</option>
++        {styles.map(item => <option key={item.id} value={item.id}>{en ? item.en : tw ? ({ gentle:'溫柔陪伴', youth:'清朗少年', mature:'成熟沉穩', cool:'清冷神秘', bright:'活潑明快', powerful:'強勢氣場', distinctive:'特色聲線' })[item.id] : item.zh}</option>)}
++      </select>
++    </div>
++    <div className="voice-story-count">
++      <span role="status">{en ? `${matches.length} ${matches.length === 1 ? 'voice' : 'voices'}` : `${matches.length} ${tw ? '種音色' : '种音色'}`}</span>
++      {(query || gender !== 'all' || style !== 'all') && <button type="button" className="voice-clear-all" onClick={() => { setQuery(''); setGender('all'); setStyle('all'); }}>{en ? 'Clear filters' : tw ? '清除篩選' : '清除筛选'}</button>}
++    </div>
++    <div className="voice-preset-grid" ref={grid}>
++      {matches.map(v => <div key={v.id} className="voice-story-choice" data-selected={value === v.id}>
++        <button type="button" aria-pressed={value === v.id} onClick={() => onChange(v.id)} className="voice-preset">
++          <strong>{v.name}{value === v.id && <Check size={14} aria-hidden="true" />}</strong>
++          <span>{v.description}</span>
++        </button>
++        <VoiceSample src={v.preview} name={v.name} />
++      </div>)}
++      {!matches.length && <p className="voice-empty">{en ? 'No matching voices' : tw ? '沒有符合的音色' : '没有匹配的音色'}</p>}
++    </div>
++  </div>;
+   return <div className="voice-catalog">
+     <label className="voice-search"><Search size={16} aria-hidden="true" /><span className="sr-only">{en ? 'Search voices' : '搜索音色'}</span><input type="search" value={query} onChange={e => { setQuery(e.target.value); setStyle('all'); }} placeholder={en ? 'Search voice or style' : '搜索音色、声线或角色气质'} /></label>
+     <div className="voice-filter-row" role="group" aria-label={en ? 'Voice gender' : '音色性别'}>
+@@ -279,7 +313,7 @@ export default function CharacterVoiceButton({ scenarioId = '', mode = 'solo', r
+       <div className="voice-dialog-footer">
+         <div className="voice-cost" role="status"><span>{getLang() === 'en' ? 'This generation' : '本次生成'}</span><strong>{busy ? copy('busy') : dirty ? (getLang() === 'en' ? 'Update cost after editing' : '台词已修改，请更新费用') : `${total} ${copy('energy')}`}</strong></div>
+         <div className="voice-actions">
+-        <button type="button" className="voice-button voice-button--primary" disabled={busy || !quotes.length || drafts.some(line => !line.text.trim())} onClick={() => void confirmGeneration()}>{dirty ? (getLang() === 'en' ? 'Update cost' : '更新费用') : `${copy('generate')} · ${total} ${copy('energy')}`}</button>
++        <button type="button" className="voice-button voice-button--primary" disabled={busy || !quotes.length || drafts.some(line => !line.text.trim())} onClick={() => void confirmGeneration()}>{dirty ? (getLang() === 'en' ? 'Update cost' : '更新费用') : <>{copy('generate')}<span className={client ? undefined : 'sr-only'}> · {total} {copy('energy')}</span></>}</button>
+         <button type="button" className={button} disabled={busy} onClick={() => { setConfirm(false); setOpen(true); }}>{getLang() === 'en' ? 'Change voices' : '换音色'}</button></div>
+         {error && <p role="alert" className="voice-alert">{error}</p>}
+       </div>
+@@ -325,7 +359,7 @@ export function VoiceDialog({ scenarioId = '', mode = 'solo', cast: names, onClo
+   const update = (id: string, patch: Partial<Settings['cast'][number]>) => { if (settings) { setNotice(''); setSettings({ ...settings, cast: settings.cast.map(c => c.id === id ? { ...c, ...patch } : c) }); } };
+   return createPortal(<Modal onClose={onClose} title={<span className="voice-title"><SlidersHorizontal size={20} aria-hidden="true" />{getLang() === 'en' ? 'Voice studio' : '音色设置'}</span>} ariaLabel={copy('title')} panelRef={panel} width="max-w-lg" radius="rounded-3xl" surface="voice-surface" panelClassName="voice-ui voice-dialog" headerClassName="voice-header" padding="p-0" layout="flex" overflow="overflow-hidden" maxHeight="max-h-[calc(100dvh-2rem)]">
+     <div className="voice-body voice-dialog-scroll">
+-      <p className="text-ink-soft leading-relaxed">{getLang() === 'en' ? 'Save voices here, then use the speaker beside a message to listen.' : '保存音色后，点消息旁的喇叭播放台词。'}</p>
++      <p className="text-ink-soft leading-relaxed">{lang === 'en' ? 'Save, then tap the speaker beside a message.' : lang === 'zh-TW' ? '儲存後，點訊息旁的喇叭播放。' : '保存后，点消息旁的喇叭播放。'}</p>
+       {!settings && !error && <p role="status">{copy('busy')}</p>}
+       {settings && <>
+         {!settings.available && <p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-900">{copy('unavailable')}</p>}
+@@ -341,14 +375,14 @@ export function VoiceDialog({ scenarioId = '', mode = 'solo', cast: names, onClo
+             </div>
+             <details className="voice-presets">
+               <summary className="voice-presets-toggle">{getLang() === 'en' ? 'Choose a voice' : '更换基础音色'}<ChevronDown size={16} aria-hidden="true" /></summary>
+-              <VoiceChoices value={selected.voiceId} onChange={voiceId => update(selected.id, { voiceId })} />
++              <VoiceChoices story={!client} value={selected.voiceId} onChange={voiceId => update(selected.id, { voiceId })} />
+             </details>
+           </div>
+           <div className="voice-card voice-tuning space-y-4">
+             <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold"><SlidersHorizontal size={16} aria-hidden="true" />{getLang() === 'en' ? 'Fine-tune' : '声线微调'}</h3><button type="button" className="voice-reset" onClick={() => update(selected.id,{tuning:voiceTuning(undefined)})}><RotateCcw size={12} aria-hidden="true" />{getLang() === 'en' ? 'Reset' : '还原'}</button></div>
+             <label className="block text-sm"><span className="flex justify-between"><span>{getLang() === 'en' ? 'Speed' : '语速'}</span><output className="tabular-nums">{(1 + selected.tuning.speed / 100).toFixed(2)}×</output></span><input type="range" aria-label={getLang() === 'en' ? 'Speed' : '语速'} min={-20} max={20} step={5} value={selected.tuning.speed} onChange={e => update(selected.id,{tuning:{...selected.tuning,speed:Number(e.target.value)}})} className="mt-2 h-7 w-full accent-primary" /><span className="flex justify-between text-[11px] text-ink-soft"><span>{getLang() === 'en' ? 'Slower' : '舒缓'}</span><span>{getLang() === 'en' ? 'Faster' : '轻快'}</span></span></label>
+             <label className="block text-sm"><span className="flex justify-between"><span>{getLang() === 'en' ? 'Pitch' : '音高'}</span><output className="tabular-nums">{selected.tuning.pitch > 0 ? '+' : ''}{selected.tuning.pitch}</output></span><input type="range" aria-label={getLang() === 'en' ? 'Pitch' : '音高'} min={-4} max={4} step={1} value={selected.tuning.pitch} onChange={e => update(selected.id,{tuning:{...selected.tuning,pitch:Number(e.target.value)}})} className="mt-2 h-7 w-full accent-primary" /><span className="flex justify-between text-[11px] text-ink-soft"><span>{getLang() === 'en' ? 'Lower' : '低沉'}</span><span>{getLang() === 'en' ? 'Higher' : '明亮'}</span></span></label>
+-            <p className="text-xs leading-relaxed text-ink-soft">{getLang() === 'en' ? 'Small adjustments preserve a natural voice. Original samples do not include tuning.' : '轻调更自然。原声试听不含微调，下面可试听实际合成效果。'}</p>
++            <p className="text-xs leading-relaxed text-ink-soft">{lang === 'en' ? 'Free samples use the original voice. Preview your adjustments below.' : lang === 'zh-TW' ? '免費試聽為原聲。下方可試聽微調效果。' : '免费试听为原声。下方可试听微调效果。'}</p>
+             <TuningSample key={`${selected.id}:${selected.voiceId}:${selected.tuning.speed}:${selected.tuning.pitch}`} scope={scope} character={selected} client={client} />
+           </div>
+         </section>}
+@@ -365,10 +399,33 @@ export function VoiceDialog({ scenarioId = '', mode = 'solo', cast: names, onClo
+   </Modal>, document.body);
+ }
+ 
+-export function VoiceSample({src, tuned = false}: {src:string; tuned?:boolean}) {
++export function VoiceSample({src, tuned = false, name}: {src:string; tuned?:boolean; name?:string}) {
+   const audio = useRef<HTMLAudioElement>(null);
+   const [playing,setPlaying] = useState(false);
+-  return <><button type="button" aria-label={tuned ? (getLang() === 'en' ? 'Play tuned preview' : '播放调音试听') : (getLang() === 'en' ? 'Preview original voice free' : '免费试听原声')} aria-pressed={playing} className="voice-sample" onClick={() => { if(playing) audio.current?.pause(); else void audio.current?.play().catch(()=>setPlaying(false)); }}>{playing ? <Pause size={14} /> : <Volume2 size={14} />}{getLang() === 'en' ? (tuned ? 'Tuned preview' : 'Free preview') : tuned ? '调音试听' : '原声试听 · 免费'}</button><audio ref={audio} src={src} preload="none" hidden onPlay={()=>{setPlaying(true);trackLocalFeature(tuned?'voice.play':'voice.sample');}} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} /></>;
++  const [failed, setFailed] = useState(false);
++  const en = getLang() === 'en', tw = getLang() === 'zh-TW';
++  const label = playing ? (en ? 'Pause' : tw ? '暫停' : '暂停')
++    : failed ? (en ? 'Retry' : tw ? '重試' : '重试')
++    : tuned ? (en ? 'Tuned preview' : tw ? '調音試聽' : '调音试听')
++    : en ? 'Free preview' : tw ? '免費試聽' : '免费试听';
++  useEffect(() => { const el = audio.current; return () => el?.pause(); }, [src]);
++  return <>
++    <button type="button" aria-label={name ? label + ' · ' + name : label} aria-pressed={playing} className="voice-sample"
++      onClick={() => {
++        if (playing) { audio.current?.pause(); return; }
++        setFailed(false);
++        void audio.current?.play().catch(() => {setFailed(true); setPlaying(false);});
++      }}>
++      {playing ? <Pause size={14} aria-hidden="true"/> : <Volume2 size={14} aria-hidden="true"/>}
++      <span>{label}</span>
++    </button>
++    <audio ref={audio} src={src} preload="none" hidden onPlay={e=>{
++      const el = e.currentTarget;
++      el.closest('.voice-dialog')?.querySelectorAll<HTMLAudioElement>('audio').forEach(other => { if(other !== el) other.pause(); });
++      setPlaying(true);trackLocalFeature(tuned?'voice.play':'voice.sample');
++    }} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} />
++    {failed && <span className="voice-sample-failure" role="status">{en ? 'Audio unavailable. Tap to retry.' : tw ? '試聽失敗，請點擊重試。' : '试听失败，请点击重试。'}</span>}
++  </>;
+ }
+ function TuningSample({scope,character,client}: {scope:{scenarioId:string;mode:Mode;runId:string};character:Settings['cast'][number];client?:CharacterVoiceClient}) {
+   const voiceRequest = client?.request ?? request;
+diff --git a/src/components/KeepsakeThemePicker.tsx b/src/components/KeepsakeThemePicker.tsx
+index 8cfd8fa2..b05d9503 100644
+--- a/src/components/KeepsakeThemePicker.tsx
++++ b/src/components/KeepsakeThemePicker.tsx
+@@ -19,6 +19,7 @@
+ import { useId } from 'react';
+ import { Check, Lock, Star } from 'lucide-react';
+ import { t } from '../i18n';
++import { collectionCopy } from '../i18n/starMap';
+ import { KEEPSAKE_THEMES, type KeepsakeThemeId } from '../lib/keepsakeThemes';
+ 
+ export function KeepsakeThemeChooser({
+@@ -32,7 +33,7 @@ export function KeepsakeThemeChooser({
+   themeId: KeepsakeThemeId;
+   onSelect: (id: KeepsakeThemeId) => void;
+   premiumThemes: boolean;
+-  variant?: 'grid' | 'chips';
++  variant?: 'grid' | 'chips' | 'swatches';
+   lockedBehavior?: 'preview' | 'disabled';
+   className?: string;
+ }) {
+@@ -90,15 +91,19 @@ export function KeepsakeThemeChooser({
+     );
+   }
+ 
++  const compact = variant === 'swatches';
++  const selected = KEEPSAKE_THEMES.find(item => item.id === themeId);
+   return (
+-    <section className={className} aria-labelledby={titleId}>
+-      {/* pe-14：与 chips 变体同理，右上角那颗 44px 按钮占 12 + 44 = 56px，文字让到它左边 */}
+-      <div className="pe-14">
++    <section className={'rp-theme-picker ' + className} data-compact={compact} aria-labelledby={titleId}>
++      {compact && selected ? <div className="rp-theme-summary">
++        <span id={titleId}>{collectionCopy().appearance}</span>
++        <strong aria-live="polite">{t(selected.labelKey)}</strong>
++      </div> : <div>
+         <p id={titleId} className="text-[12px] font-bold text-white">{t('rpKeepsakeThemePicker')}</p>
+         <p className="mt-0.5 text-[10px] leading-relaxed text-white/55">
+           {premiumThemes ? t('rpKeepsakeThemeOwnedHint') : lockedBehavior === 'disabled' ? t('rpKeepsakeThemeUseHintLocked') : t('rpKeepsakeThemeUseHint')}
+         </p>
+-      </div>
++      </div>}
+       <div className="mt-2 grid grid-cols-2 gap-2.5">
+         {KEEPSAKE_THEMES.map(item => {
+           const locked = item.premium && !premiumThemes;
+@@ -108,6 +113,7 @@ export function KeepsakeThemeChooser({
+             <button
+               key={item.id}
+               type="button"
++              title={t(item.labelKey)}
+               aria-label={locked ? t('rpKeepsakeThemeLockedLabel', { name: t(item.labelKey) }) : t(item.labelKey)}
+               aria-pressed={active}
+               aria-disabled={disabled || undefined}
+@@ -122,7 +128,7 @@ export function KeepsakeThemeChooser({
+               <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0a1017]/95 via-[#0a1017]/35 to-transparent" aria-hidden="true" />
+               {item.id === 'starlight' && <Star className={'absolute end-5 top-4 h-7 w-7 ' + (active ? 'text-[#f7d774] drop-shadow-[0_0_15px_rgba(247,215,116,0.8)]' : 'text-white/45')} fill="currentColor" aria-hidden="true" />}
+               {active && <span className="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-[#f7d774]"><Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" /></span>}
+-              <span className="relative min-w-0 flex-1">
++              <span className={compact ? 'sr-only' : 'relative min-w-0 flex-1'}>
+                 <span className="block truncate text-[12px] font-bold drop-shadow-sm">{t(item.labelKey)}</span>
+                 <span className="mt-0.5 block truncate text-[9px] font-medium text-white/78">
+                   {t('rpKeepsakeThemeMood' + item.id.charAt(0).toUpperCase() + item.id.slice(1))}
+diff --git a/src/components/RoleplayMemoryConstellation.tsx b/src/components/RoleplayMemoryConstellation.tsx
+index 3798903c..bc9a711c 100644
+--- a/src/components/RoleplayMemoryConstellation.tsx
++++ b/src/components/RoleplayMemoryConstellation.tsx
+@@ -12,7 +12,7 @@ import { imageFileToDataUrl } from './imageFileToDataUrl';
+ import MemoryScenePicker from './MemoryScenePicker';
+ import RoleplayJourney from './RoleplayJourney';
+ import { storyEventLabel } from './storyEventLabel';
+-import {starMapCopy} from '../i18n/starMap';
++import {collectionCopy,starMapCopy} from '../i18n/starMap';
+ import {findCollectedMemories,type CollectionFilter} from '../lib/memoryCollection';
+ import RoleplayMemoryEnergyButton from './RoleplayMemoryEnergyButton';
+ import type { MemoryEnergyKind, MemoryEnergyQuote, MemoryEnergyResult } from '../lib/roleplayMemoryEnergy';
+@@ -45,6 +45,9 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+  const savedListRef=useRef<HTMLOListElement>(null);
+  const [selectedId,setSelectedId]=useState<string|null>(initialMemoryId),[sourceId,setSourceId]=useState('');
+  const [adding,setAdding]=useState(false),[title,setTitle]=useState(''),[editTitle,setEditTitle]=useState('');
++ const copy=collectionCopy();
++ const [removing,setRemoving]=useState(false);
++ const removeRef=useRef<HTMLButtonElement>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(false),[discoverBusy,setDiscoverBusy]=useState(false);
+  const [suggestions,setSuggestions]=useState<RoleplayMemorySuggestion[]>([]),[discovered,setDiscovered]=useState(false);
+  const [page,setPage]=useState(()=>Math.floor(Math.max(0,filtered.findIndex(memory=>memory.id===initialMemoryId))/8)),[includeQuote,setIncludeQuote]=useState(false),[posterBusy,setPosterBusy]=useState(false),[communityImage,setCommunityImage]=useState<string|null>(null);
+@@ -62,15 +65,26 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+  useEffect(()=>setPage(p=>Math.min(p,pages-1)),[pages]);
+  const points=memoryMapPoints(visible,storyKey||storyTitle);
+  const initialEditTitle=selected?collectedMemoryName(selected,selectedIndex):'';
+- useEffect(()=>{setEditTitle(initialEditTitle);setError(false)},[selected?.id,initialEditTitle,initialMemoryId]);
++ useEffect(()=>{setEditTitle(initialEditTitle);setRemoving(false);setError(false)},[selected?.id,initialEditTitle,initialMemoryId]);
+  useEffect(()=>{setSuggestions([]);setDiscovered(false)},[sourceRevision]);
+  const save=async(id:string,quote:string|null,choice='',name='',kind:RoleplayMemoryKind='fragment')=>{
+   if(!onCollect||busy||!ready)return;setBusy(true);setError(false);
+-  try{if(await onCollect(id,quote,choice,memoryTitle(name),kind)){setSelectedId(quote===null?null:id);if(quote!==null){setQuery('');setFilter('all');setPage(0)}setAdding(false);if(manageRef.current)manageRef.current.open=false;setView(kind==='event'&&quote!==null?'journey':'memories');requestAnimationFrame(()=>tabsRef.current[kind==='event'&&quote!==null?1:0]?.focus());setDiscovered(false);setTitle('');setSuggestions(s=>s.filter(m=>m.id!==id))}else setError(true)}catch{setError(true)}finally{setBusy(false)};
++  try {
++   if(!await onCollect(id,quote,choice,memoryTitle(name),kind)){setError(true);return}
++   const event = kind==='event' && quote!==null;
++   setSelectedId(quote===null ? null : id);
++   if(quote===null){setSourceOpen(false);setRemoving(false)}
++   else {setQuery('');setFilter('all');setPage(0)}
++   setAdding(false);
++   if(manageRef.current)manageRef.current.open=false;
++   setView(event?'journey':'memories');
++   requestAnimationFrame(()=>tabsRef.current[event?1:0]?.focus());
++   setDiscovered(false);setTitle('');setSuggestions(s=>s.filter(m=>m.id!==id));
++  } catch {setError(true)} finally {setBusy(false)}
+  };
+  const openSaved=(id:string,reset=false)=>{if(reset){setQuery('');setFilter('all');}setSelectedId(id);setPage(Math.floor(Math.max(0,(reset?findCollectedMemories(memories):filtered).findIndex(m=>m.id===id))/8));setSourceOpen(true);setView('memories');requestAnimationFrame(()=>{originalHeading.current?.focus({preventScroll:true});originalHeading.current?.scrollIntoView({block:'start'});});};
+  const returnToCollection=()=>{
+-  setSourceOpen(false);
++  setSourceOpen(false);setRemoving(false);
+   requestAnimationFrame(()=>{
+    const entry=savedListRef.current?.querySelectorAll<HTMLButtonElement>('button')[visible.findIndex(memory=>memory.id===selected?.id)];
+    // Restore the opened item, never an input that would summon a phone keyboard.
+@@ -108,13 +122,34 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+  if(variant==='gate')return <section className={'mb-3 rounded-[20px] bg-[#17163b] p-4 text-white '+className} data-testid="rp-memory-gate"><p className="font-bold">{t('rpMemoryTitle')}</p><p className="mt-2 text-[11px] leading-relaxed">{t('rpMemoryDynamicSub')}</p></section>;
+  const posterMemories=memories.slice(-8);
+  const posterHeight=300/(posterMemories.length>4?(includeQuote?10/21:3/5):3/4);
+- const previewScale=Math.min(Math.max(1,previewWidth-24)/300,posterExpanded?1:200/posterHeight);
++ const previewScale=Math.min(Math.max(1,previewWidth)/300,posterExpanded?1:232/posterHeight);
+  const renderPoster=(capture=false)=>(
+-   <div ref={capture?posterRef:undefined} style={{width:300,aspectRatio:posterMemories.length>4?(includeQuote?'10 / 21':'3 / 5'):'3 / 4'}} className="relative isolate flex flex-col overflow-hidden rounded-[22px] bg-[#151733] p-4 text-white" data-testid={capture?'rp-memory-collection-poster':'rp-memory-preview-poster'}>
+-    {theme.artwork&&<img src={theme.artwork} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover"/>}<span className="pointer-events-none absolute inset-0" style={{background:theme.artwork?theme.skyTint:'linear-gradient(145deg,#111b36,#352150)'}}/>
+-    <div className="relative"><p className="text-[9px] font-bold uppercase tracking-[.18em]">XIAOYU STORY MAP</p><h4 className="mt-2 line-clamp-2 break-words text-base font-extrabold">{storyTitle||t('rpMemoryTitle')}</h4><p className="mt-1 text-[10px] text-white/80">{t('rpMemoryDynamicCount',{n:memories.length})}</p></div>
+-    <div className={"relative mt-3 grid min-h-0 flex-1 gap-2 "+(posterMemories.length===1?"grid-cols-1":"grid-cols-2")} style={{gridTemplateRows:`repeat(${Math.ceil(posterMemories.length/2)},minmax(0,1fr))`}}>{posterMemories.map(m=><div key={m.id} className="flex min-h-0 flex-col justify-center overflow-hidden rounded-xl border border-white/25 bg-black/20 p-2"><Star className="mb-1 h-3.5 w-3.5 shrink-0" fill="currentColor" style={{color:m.kind==='event'?theme.skyAccent:'rgba(255,255,255,0.85)'}}/><p className="line-clamp-2 shrink-0 break-words text-[11px] font-bold leading-snug">{collectedMemoryName(m,memories.indexOf(m))}</p>{includeQuote&&<p className="mt-1 line-clamp-2 shrink-0 break-words text-[9px] leading-snug text-white/80">{stripRoleplayStatus(m.quote)}</p>}</div>)}</div>
+-    <p className="relative mt-3 line-clamp-1 text-[10px] text-white/75">{t('rpMemoryCollectionWith',{name:characterName||'Xiaoyu'})}</p>
++   <div ref={capture?posterRef:undefined} className="rp-collection-print" style={{width:300,height:posterHeight}} data-testid={capture?'rp-memory-collection-poster':'rp-memory-preview-poster'}>
++    {theme.artwork && <img src={theme.artwork} alt=""/>}
++    {theme.artwork && <span className="absolute inset-0" style={{background:theme.skyTint}}/>}
++    <header>
++     <p>XIAOYU　 /　 STORY MAP</p>
++     <h4>{storyTitle||t('rpMemoryTitle')}</h4>
++     <small>{t('rpMemoryDynamicCount',{n:memories.length})}</small>
++    </header>
++    <div className="rp-print-moments" data-single={posterMemories.length===1}
++      style={{gridTemplateRows:'repeat('+Math.ceil(posterMemories.length/2)+',minmax(0,1fr))'}}>
++     {posterMemories.map((m,index)=><div key={m.id}>
++       {posterMemories.length===1 ?
++        <svg viewBox="0 0 256 92" aria-hidden="true" className="rp-print-trail">
++         <path d="M0,69 Q60,-8 128,44 T256,14" stroke="currentColor" fill="none" strokeOpacity=".6"/>
++         <path d="M0,19 Q54,102 128,44 T256,72" stroke="currentColor" fill="none" strokeDasharray="1 6"/>
++         <circle cx="128" cy="44" r="30" stroke="currentColor" fill="none" opacity=".24"/>
++         <circle cx="128" cy="44" r="22" fill="#ffe4a0" opacity=".13"/>
++         <path fill="currentColor" d="M128 25 Q131 42 144 44 Q131 46 128 63 Q125 46 112 44 Q125 42 128 25"/>
++         <circle cx="36" cy="37" r="3" fill="currentColor"/><circle cx="202" cy="59" r="2" fill="currentColor"/>
++        </svg> :
++        <div className="rp-print-number"><Star size={12} fill="currentColor" aria-hidden="true"/>{String(index+1).padStart(2,'0')}</div>}
++       <strong>{collectedMemoryName(m,memories.indexOf(m))}</strong>
++       {includeQuote&&<p>{stripRoleplayStatus(m.quote)}</p>}
++      </div>)}
++    </div>
++    <footer>{t('rpMemoryCollectionWith',{name:characterName||'Xiaoyu'})}</footer>
+    </div>
+  );
+  return <section className={'rp-star-map relative isolate overflow-hidden text-white '+(embedded?'':'rounded-[28px] shadow-[0_20px_50px_rgba(20,16,55,0.24)] ')+className} data-testid="rp-memory-constellation" aria-labelledby={uid+'-title'}>
+@@ -152,7 +187,7 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+    <div className="mb-2 flex items-center justify-between gap-2">
+     <button type="button" aria-label={c.back} title={c.back} onClick={returnToCollection} className={action+' h-11 w-11 !p-0 bg-white/[.06]'}><ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true"/></button>
+     <span className="min-w-0 flex-1 text-xs text-white/65">{selected.kind==='event'?storyEventLabel(selected.event?.type):c.fragment}<span className="ms-2 tabular-nums">{formatMemoryDate(selected.at)}</span></span>
+-    {onOpenKeepsake&&<button type="button" aria-label={t(selected.kind==='event'?'rpEventKeepsake':'rpMemorySingleCard')} title={t(selected.kind==='event'?'rpEventKeepsake':'rpMemorySingleCard')} className={action+' h-11 w-11 !p-0 bg-white/[.06]'} onClick={()=>onOpenKeepsake({id:selected.id,name:collectedMemoryName(selected,selectedIndex),date:formatMemoryDate(selected.at),quote:stripRoleplayStatus(selected.quote)})}><Palette className="h-4 w-4" aria-hidden="true"/></button>}
++    {onOpenKeepsake&&<button type="button" aria-label={t(selected.kind==='event'?'rpEventKeepsake':'rpMemorySingleCard')} title={t(selected.kind==='event'?'rpEventKeepsake':'rpMemorySingleCard')} className={action+' rp-make-card'} onClick={()=>onOpenKeepsake({id:selected.id,name:collectedMemoryName(selected,selectedIndex),date:formatMemoryDate(selected.at),quote:stripRoleplayStatus(selected.quote)})}><Palette className="h-4 w-4" aria-hidden="true"/><span>{t('rpMemorySingleCard')}</span></button>}
+    </div>
+    <h4 ref={originalHeading} tabIndex={-1} className="scroll-mt-16 break-words text-base font-semibold leading-snug focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{collectedMemoryName(selected,selectedIndex)}</h4>
+    {selected.kind==='event'&&selected.event&&<details className="mt-2 border-b border-white/10 text-xs leading-relaxed" data-testid="rp-event-evidence"><summary className="min-h-11 cursor-pointer py-3 text-[var(--rp-memory-accent)]">{storyEventLabel(selected.event.type)}</summary><p className="whitespace-pre-wrap break-words">{selected.event.evidence}</p><p className="my-2 text-white/75">{selected.event.reason}</p></details>}
+@@ -161,9 +196,22 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+     {selected.choice&&<div className="rounded-xl bg-white/[.06] px-3 py-2.5"><p className="text-xs text-white/65">{t('rpMemoryYourChoice')}</p><p className="mt-1 whitespace-pre-wrap break-words">{selected.choice}</p></div>}
+     <div className="px-1"><p className="text-xs text-white/65">{characterName||t('rpMemoryResponse')}</p><p className="mt-1 whitespace-pre-wrap break-words">{stripRoleplayStatus(selected.quote)}</p></div>
+    </div>}
+-   <details ref={manageRef} key={selected.id} className="mt-2" data-testid="rp-memory-manage"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-[11px] text-white/65"><Pencil className="h-3 w-3" aria-hidden="true"/>{t('rpMemoryManage')}</summary>
++   <details ref={manageRef} key={selected.id} className="mt-2" data-testid="rp-memory-manage" onToggle={e=>{if(!e.currentTarget.open)setRemoving(false)}}><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-[11px] text-white/65"><Pencil className="h-3 w-3" aria-hidden="true"/>{t('rpMemoryManage')}</summary>
+    <label htmlFor={uid+'-rename'} className="mt-3 block text-[11px] font-semibold">{t('rpMemoryNameLabel')}</label><input id={uid+'-rename'} value={editTitle} onChange={e=>setEditTitle(e.target.value)} maxLength={48} className="mt-2 min-h-11 w-full rounded-xl border border-white/25 bg-black/20 px-3 text-sm"/>
+-   <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={busy||!ready||!editTitle.trim()} onClick={()=>void save(selected.id,selected.quote,selected.choice,editTitle,selected.kind)} className={action+' bg-white/15'}><Pencil className="mr-1 inline h-3 w-3"/>{t('rpMemoryRename')}</button><button type="button" disabled={busy||!ready} onClick={()=>void save(selected.id,null)} className={action+' border border-white/25'}><Trash2 className="mr-1 inline h-3 w-3"/>{t('rpMemoryRemove')}</button></div>
++   {removing && <p role="status" className="rp-remove-question">{copy.confirm}</p>}
++   <div className="rp-save-actions">
++    {removing ? <>
++     <button type="button" disabled={busy||!ready} className="rp-remove" onClick={()=>void save(selected.id,null)}>{copy.remove}</button>
++     <button type="button" disabled={busy} onClick={()=>{setRemoving(false);requestAnimationFrame(()=>removeRef.current?.focus())}}>{copy.cancel}</button>
++    </> : <>
++     <button type="button" disabled={busy||!ready||!editTitle.trim()} onClick={()=>void save(selected.id,selected.quote,selected.choice,editTitle,selected.kind)}>
++      <Pencil size={14} aria-hidden="true"/>{t('rpMemoryRename')}
++     </button>
++     <button type="button" ref={removeRef} className="rp-remove" disabled={busy||!ready} onClick={()=>setRemoving(true)}>
++      <Trash2 size={14} aria-hidden="true"/>{copy.remove}
++     </button>
++    </>}
++   </div>
+    </details>
+ 
+   </div>}
+@@ -189,14 +237,21 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+   </div>
+   <div id={uid+'-panel-share'} role="tabpanel" aria-labelledby={uid+'-tab-share'} hidden={view!=='share'}>
+    {memories.length>0&&<div className="relative mx-3" data-testid="rp-memory-collection">
+-    <p className="mb-2 text-[11px] leading-snug text-white/75">{t('rpMemoryShareSteps')}</p>
+     {themeSlot&&<details className="rounded-[14px] border border-white/20 bg-white/[0.06] p-3" data-testid="rp-memory-appearance"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-[11px] font-bold"><Palette className="h-4 w-4" aria-hidden="true"/><span className="flex-1">{t('rpMemoryAppearance')}</span><span className="text-[11px] font-normal text-white/75">{t(theme.labelKey)}</span></summary>{themeSlot}</details>}
+-    <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-[11px] leading-relaxed"><input type="checkbox" checked={includeQuote} onChange={event=>setIncludeQuote(event.target.checked)}/>{t('rpMemoryShareQuote')}</label>
+-    <figure ref={previewRef} className="mt-2 rounded-[18px] bg-black/20 p-3" data-testid="rp-memory-preview">
+-     <div className="relative mx-auto overflow-hidden" style={{width:300*previewScale,height:posterHeight*previewScale}} aria-hidden="true"><div className="absolute left-0 top-0 origin-top-left" style={{width:300,transform:`scale(${previewScale})`}}>{renderPoster()}</div></div>
+-     <figcaption className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] leading-relaxed text-white/65">{t('rpMemoryPreviewRecent')}</span><button type="button" onClick={()=>setPosterExpanded(expanded=>!expanded)} aria-expanded={posterExpanded} className={action+' shrink-0 px-2 text-[10px] text-white/80'}><ZoomIn className="mr-1 inline h-3 w-3" aria-hidden="true"/>{t(posterExpanded?'rpMemoryPreviewCollapse':'rpMemoryPreviewExpand')}</button></figcaption>
++    <figure ref={previewRef} className="rp-print-preview" data-testid="rp-memory-preview">
++     <div className="relative mx-auto overflow-hidden" style={{width:300*previewScale,height:posterHeight*previewScale}} aria-hidden="true">
++      <div className="absolute left-0 top-0 origin-top-left" style={{width:300,transform:'scale('+previewScale+')'}}>{renderPoster()}</div>
++     </div>
++     <figcaption><span>{copy.poster} · {copy.latest.replace('{n}',String(posterMemories.length))}</span>
++      <button type="button" onClick={()=>setPosterExpanded(expanded=>!expanded)} aria-expanded={posterExpanded}>
++       <ZoomIn size={16} aria-hidden="true"/>{posterExpanded?copy.showLess:copy.showMore}
++     </button></figcaption>
+     </figure>
+-    <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={posterBusy} onClick={()=>void exportPoster('save')} className={action+' bg-white/15'}><Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true"/>{t('rpMemoryCollectionSave')}</button><button type="button" disabled={posterBusy} onClick={()=>void exportPoster('share')} className={action+' bg-white/15'}><Share2 className="mr-1 inline h-3.5 w-3.5" aria-hidden="true"/>{t('rpMemoryCollectionShare')}</button></div>
++    <label className="rp-quote-check"><input type="checkbox" checked={includeQuote} disabled={posterBusy} onChange={event=>setIncludeQuote(event.target.checked)}/>{t('rpMemoryShareQuote')}</label>
++    <div className="rp-save-actions">
++      <button type="button" disabled={posterBusy} onClick={()=>void exportPoster('save')}><Download size={15} aria-hidden="true"/>{copy.save}</button>
++      <button type="button" disabled={posterBusy} onClick={()=>void exportPoster('share')}><Share2 size={15} aria-hidden="true"/>{copy.share}</button>
++    </div>
+     <button type="button" disabled={posterBusy} onClick={()=>void exportPoster('community')} className={action+' mt-2 w-full border border-white/20 text-white/80'}>{t('communityPostShare')}</button>
+    </div>}
+   </div>
+diff --git a/src/components/RoleplayMemoryKeepsakeModal.tsx b/src/components/RoleplayMemoryKeepsakeModal.tsx
+index c70f666a..783c9775 100644
+--- a/src/components/RoleplayMemoryKeepsakeModal.tsx
++++ b/src/components/RoleplayMemoryKeepsakeModal.tsx
+@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { ArrowLeft, Check, Download, Share2, Star } from 'lucide-react';
+ import { toPng } from 'html-to-image';
+ import { t } from '../i18n';
++import { collectionCopy } from '../i18n/starMap';
+ import { companionShortName } from '../lib/companionName';
+ import { type RoleplayMemoryId } from '../lib/roleplayMemories';
+ import { keepsakeTheme, type KeepsakeThemeId } from '../lib/keepsakeThemes';
+@@ -202,7 +203,7 @@ export default function RoleplayMemoryKeepsakeModal({
+         {/* 主题选择器：与星图层共用同一份实现（见 KeepsakeThemePicker.tsx） */}
+         <KeepsakeThemeChooser
+           className="mb-3"
+-          variant="grid"
++          variant="swatches"
+           themeId={themeId}
+           premiumThemes={premiumThemes}
+           onSelect={(id) => {
+@@ -213,6 +214,7 @@ export default function RoleplayMemoryKeepsakeModal({
+           }}
+         />
+ 
++        {selectedThemeLocked && <p className="rp-theme-preview-note" role="status">{collectionCopy().previewOnly}</p>}
+         <div className="rp-keepsake-frame">
+         <div
+           ref={cardRef}
+@@ -279,7 +281,7 @@ export default function RoleplayMemoryKeepsakeModal({
+         </div>
+         </div>
+ 
+-        <label className="mt-3 flex min-h-11 items-center gap-2 text-xs text-white/80"><input type="checkbox" checked={showQuote} onChange={e => setShowQuote(e.target.checked)} />{t('rpMemoryShareQuote')}</label>
++        {quote && <label className="rp-quote-check"><input type="checkbox" disabled={busy} checked={showQuote} onChange={e => { setShowQuote(e.target.checked); setSaved(false); }} />{t('rpMemoryShareQuote')}</label>}
+         <ActionGroup className="mt-3">
+           <button
+             type="button"
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index 43dd1603..319ebed9 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -223,6 +223,7 @@ const ImageUploadCrop = lazyPanel(() => import('./ImageUploadCrop'));
+ import { wwT } from '../werewolf/i18n';
+ import './story-shelf-finish.css';
+ import './story-detail-finish.css';
++import './story-private-editor.css';
+ import './story-reader-finish.css';
+ import './story-dialogs-finish.css';
+ import './story-reading-layout.css';
+@@ -3235,14 +3236,19 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+   useModalBack(!!customConfirm, () => { if (!customConfirmBusy) setCustomConfirm(null); });
+   useModalBack(stage === 'chat' && prefOpen, requestClosePref);
+   useModalBack(!!guestEnergyWarn, () => setGuestEnergyWarn(null));
+-  const exitCustom = () => {
++  const [discardPersonalization, setDiscardPersonalization] = useState(false);
++  const discardPersonalizationPanel = useRef<HTMLDivElement>(null);
++  useDialogFocus(discardPersonalization && stage === 'custom', discardPersonalizationPanel, () => setDiscardPersonalization(false));
++  const exitCustom = (discardConfirmed = false) => {
+     if (creating) return;
+     const entry = customEntry.current;
+-    if (entry && (drafting || entry.idea !== draftIdea || JSON.stringify(entry.form) !== JSON.stringify(customForm))) {
++    if (!discardConfirmed && entry && (drafting || entry.idea !== draftIdea || JSON.stringify(entry.form) !== JSON.stringify(customForm))) {
++      if (editingPersonalization) { setDiscardPersonalization(true); return; }
+       const prompt = getLang() === 'en' ? 'Discard unsaved changes to this story and go back?'
+         : getLang() === 'zh-TW' ? '劇本還沒儲存，要放棄這次修改並返回嗎？' : '剧本还没保存，要放弃这次修改并返回吗？';
+       if (!window.confirm(prompt)) return;
+     }
++    setDiscardPersonalization(false);
+     setPersonalizationJumpOpen(false);
+     setEditingCustom(null);
+     setEditingPersonalization(null);
+@@ -6898,6 +6904,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       const target = document.getElementById(targetId);
+       if (!target) return;
+       setPersonalizationJumpOpen(false);
++      if (target instanceof HTMLDetailsElement) target.open = true;
+       target.tabIndex = -1;
+       target.focus({ preventScroll: true });
+       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+@@ -6928,7 +6935,16 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     };
+     const setF = (k: PersonaSlotKey | 'title' | 'aiName' | 'background' | 'opening') => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setCustomForm(s => ({ ...s, [k]: e.target.value }));
+     // 同场配角（多角色）编辑：增删改各一位；上限 5 与后端 customRoleplay.CUSTOM_CAST_MAX 保持一致
+-    const addCastMember = () => setCustomForm(s => s.cast.length >= 5 ? s : ({ ...s, cast: [...s.cast, { id: 'cast_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '', role: '', desc: '', avatar: '' }] }));
++    const addCastMember = () => {
++      if (customForm.cast.length >= 5) return;
++      const id = 'cast_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
++      setCustomForm(s => s.cast.length >= 5 ? s : ({ ...s, cast: [...s.cast, { id, name: '', role: '', desc: '', avatar: '' }] }));
++      if (isPersonalizing) window.requestAnimationFrame(() => {
++        const field = document.getElementById('rp-cast-name-' + id);
++        field?.focus({ preventScroll: true });
++        field?.scrollIntoView({ block: 'start' });
++      });
++    };
+     const setCastMember = (id: string, k: 'name' | 'role' | 'desc' | 'avatar', v: string) => setCustomForm(s => ({ ...s, cast: s.cast.map(m => (m.id === id ? { ...m, [k]: v } : m)) }));
+     const removeCastMember = (id: string) => setCustomForm(s => ({ ...s, cast: s.cast.filter(m => m.id !== id) }));
+     const editCopy = getLang() === 'en'
+@@ -6952,6 +6968,16 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         {/* 公共浮层（游客提示 / 瞬时提示）必须挂所有 stage，缺一层就会让点击像没反应。 */}
+         {adultOverlays}
+         {restorePersonalizationDialog}
++        {isPersonalizing && discardPersonalization && (
++          <Modal panelRef={discardPersonalizationPanel} title={storyPersonalizationCopy().discardTitle}
++            onClose={() => setDiscardPersonalization(false)} width="max-w-sm" padding="p-5" panelClassName="rp-private-discard skin-scene">
++            <p>{storyPersonalizationCopy().discardHint}</p>
++            <div className="rp-private-discard-actions">
++              <button type="button" data-testid="rp-private-keep" onClick={() => setDiscardPersonalization(false)}>{storyPersonalizationCopy().keepEditing}</button>
++              <button type="button" data-testid="rp-private-discard" onClick={() => exitCustom(true)}>{storyPersonalizationCopy().discard}</button>
++            </div>
++          </Modal>
++        )}
+       <div className={'rp-creator-page skin-scene min-h-[100dvh] bg-brand' + (isPersonalizing ? ' rp-personalization-page' : '')}>
+         <div className="sticky top-0 z-10 bg-white/85 backdrop-blur border-b border-gray-100">
+           <div className="max-w-2xl mx-auto px-3 py-2 flex items-center justify-between">
+@@ -7028,7 +7054,6 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         )}
+         <div className={'rp-creator-form max-w-2xl mx-auto ' + (isPersonalizing ? 'px-3 py-3 space-y-3' : 'px-4 py-3 space-y-3')}>
+ 
+-          {isPersonalizing && <StoryPersonalizationAllowance usage={personalizationUsage} onMembership={() => onOpenMembership?.(undefined, 'features','story-personalization')} />}
+           <div className={isPersonalizing ? 'rp-personalization-intro' : ''}>
+             <div className={isPersonalizing ? 'flex items-center justify-between gap-2' : 'flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between'}>
+               <div className="min-w-0 flex-1">
+@@ -7052,13 +7077,14 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                 </button>
+               )}
+             </div>
+-            <div className="mt-2"><StoryToolAllowance actions={['draft']} version={String(drafting)} onMembership={openToolMembership} /></div>
++            {!isPersonalizing && <div className="mt-2"><StoryToolAllowance actions={['draft']} version={String(drafting)} onMembership={openToolMembership} /></div>}
+           </div>
+           {/* 隐私口径（2026-10-09 用户要求）：在「AI 创剧本」页明确写出「不点投稿就不会公开」 */}
+           <p data-testid="rp-custom-private" className="flex items-start gap-1.5 rounded-xl border border-clay-border bg-white/70 px-3 py-2 text-[11px] leading-snug text-ink-soft">
+             <Lock className="w-3.5 h-3.5 mt-px shrink-0 text-primary-text" aria-hidden="true" />
+             <span>{isPersonalizing ? t('rpPersonalizePrivate') : t('rpCustomPrivate')}</span>
+           </p>
++          {isPersonalizing && <StoryPersonalizationAllowance usage={personalizationUsage} onMembership={() => onOpenMembership?.(undefined, 'features','story-personalization')} />}
+           {isEdit && editingCustom?.published && (
+             <p className="text-[11px] text-amber-600">
+               {editingCustom.status === 'rejected' ? (
+@@ -7197,8 +7223,8 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           </div>}
+ 
+           {isPersonalizing && (
+-            <div id="rp-personalize-section-ai" className="scroll-mt-32 rounded-2xl border border-dashed border-primary/35 bg-white/75 p-4" data-testid="rp-personalize-ai-assistant">
+-              <div className="flex items-start gap-2.5">
++            <details id="rp-personalize-section-ai" className="scroll-mt-32 rounded-2xl border border-primary/35 bg-white/75" data-testid="rp-personalize-ai-assistant">
++              <summary>
+                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-lighter text-primary-text">
+                   <Sparkles className="h-4 w-4" aria-hidden="true" />
+                 </span>
+@@ -7206,7 +7232,9 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                   <p className="text-[13px] font-bold text-gray-800">{t('rpPersonalizeAssistantTitle')}</p>
+                   <p className="mt-0.5 text-[11px] leading-snug text-ink-soft">{t('rpPersonalizeAssistantHint')}</p>
+                 </div>
+-              </div>
++                <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
++              </summary>
++              <StoryToolAllowance actions={['draft']} version={String(drafting)} onMembership={openToolMembership} />
+               {editExamples}
+               <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end">
+                 <AutoGrowTextarea
+@@ -7236,7 +7264,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                 </p>
+               )}
+               <p className="mt-1.5 text-[10px] text-ink-soft">{t('rpCustomAiQuota')}</p>
+-            </div>
++            </details>
+           )}
+ 
+           {isPersonalizing && personalizationChangedCount > 0 && (
+@@ -7357,7 +7385,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                 {customForm.cast.map((m) => (
+                   <div key={m.id} className="rounded-xl border border-clay-border bg-white/80 p-2.5 space-y-2">
+                     <div className="flex items-center gap-2">
+-                      <input value={m.name} onChange={(e) => setCastMember(m.id, 'name', e.target.value)} placeholder={t('rpCustomCastNamePh')} maxLength={20} className="w-24 shrink-0 border border-clay-border rounded-lg px-2 py-1.5 text-[13px] bg-white focus:ring-2 focus:ring-primary focus:border-transparent" />
++                      <input id={isPersonalizing ? 'rp-cast-name-' + m.id : undefined} aria-label={t('rpCustomCastNamePh')} value={m.name} onChange={(e) => setCastMember(m.id, 'name', e.target.value)} placeholder={t('rpCustomCastNamePh')} maxLength={20} className="w-24 shrink-0 border border-clay-border rounded-lg px-2 py-1.5 text-[13px] bg-white focus:ring-2 focus:ring-primary focus:border-transparent" />
+                       <input value={m.role} onChange={(e) => setCastMember(m.id, 'role', e.target.value)} placeholder={t('rpCustomCastRolePh')} maxLength={40} className="flex-1 min-w-0 border border-clay-border rounded-lg px-2 py-1.5 text-[13px] bg-white focus:ring-2 focus:ring-primary focus:border-transparent" />
+                       <button type="button" onClick={() => removeCastMember(m.id)} aria-label={t('rpCustomCastRemove')} title={t('rpCustomCastRemove')} className="min-h-11 min-w-11 shrink-0 p-1.5 text-ink-soft hover:text-red-500 transition-colors">
+                         <Trash2 className="w-4 h-4" />
+diff --git a/src/components/StoryBgmPanel.tsx b/src/components/StoryBgmPanel.tsx
+index 5aad63b1..d59dbd5b 100644
+--- a/src/components/StoryBgmPanel.tsx
++++ b/src/components/StoryBgmPanel.tsx
+@@ -4,7 +4,7 @@
+  * - 视觉：柔和高斯头部 + 推荐卡/列表行 + 柔和音量区，全部使用项目语义色（primary/soft/clay），随皮肤主题自适应
+  */
+ import { useRef } from 'react';
+-import { Check, Music, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
++import { Check, ChevronDown, Music, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
+ import { getLang, t } from '../i18n';
+ import { setForScenario, tracksOfSet, type BgmTrack } from '../lib/storyBgm';
+ import { bgmTrackLabel } from '../lib/storyBgmLabels';
+@@ -46,7 +46,7 @@ export default function StoryBgmPanel({ open, onClose, scenario, bgm, ambience }
+     </p>
+   );
+ 
+-  const rowBase = 'min-h-[44px] w-full flex items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-colors';
++  const rowBase = 'min-h-[44px] w-full flex items-center gap-2 rounded-xl px-2 py-2 text-start transition-colors';
+   const trackRow = (track: BgmTrack) => {
+     const active = bgm.userChoice === track.id;
+     const label = bgmTrackLabel(track, lang);
+@@ -74,29 +74,41 @@ export default function StoryBgmPanel({ open, onClose, scenario, bgm, ambience }
+           icon={<Music className="h-5 w-5" strokeWidth={2} aria-hidden="true" />}
+           eyebrow={bgm.current ? (bgm.playing ? t('rpBgmPlaying') : t('rpBgmPaused')) : t('rpBgmAria')}
+           title={t('rpBgmTitle')}
+-          subtitle={t('rpBgmAutoHint')}
+           onClose={onClose}
+           closeLabel={t('profileCancel')}
+           tone="music"
+           compact
+-          dragHandle
+         />
+ 
+         <div className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1">
+-          <p className="story-bgm-compact-hint mb-3 text-[12px] leading-relaxed text-ink-soft">{t('rpBgmAutoHint')}</p>
+-          <section className="mb-4 rounded-2xl bg-primary-soft p-3">
+-            <div role="status" className="mb-2 text-[12px] leading-relaxed text-primary-text">
+-              {bgm.error ? t('rpBgmError') : bgm.userChoice === 'off' ? t('rpBgmOffHint') : bgm.userChoice ? t('rpBgmFixed') : t(bgm.mood ? `rpBgmMood${bgm.mood}` : 'rpBgmMoodBase')}
+-              {bgm.muted && <span className="ms-2">{t('rpBgmMuted')}</span>}
++          <section className="story-bgm-now">
++            <div className="story-bgm-playing">
++              <div role="status">
++                {currentLabel && <strong>{currentLabel.name}</strong>}
++                <p>{bgm.error ? t('rpBgmError') : bgm.userChoice === 'off' ? t('rpBgmOffHint') : bgm.userChoice ? t('rpBgmFixed') : t(bgm.mood ? `rpBgmMood${bgm.mood}` : 'rpBgmMoodBase')}
++                  {bgm.muted && <span className="ms-2">{t('rpBgmMuted')}</span>}
++                </p>
++              </div>
++              {bgm.current && <button type="button" onClick={bgm.togglePlay} className="story-bgm-play">
++                {bgm.playing ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
++                {t(bgm.playing ? 'rpBgmPause' : bgm.error ? 'rpBgmRetry' : 'rpBgmPlay')}
++              </button>}
+             </div>
+-            <div className="flex items-center justify-between gap-3">            {currentLabel && <p className="mb-2 break-words text-[14px] font-semibold text-gray-800">{currentLabel.name}</p>}            {bgm.current && <button onClick={bgm.togglePlay} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-[13px] font-semibold text-primary-text ring-1 ring-primary/20">
+-              {bgm.playing ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
+-              {t(bgm.playing ? 'rpBgmPause' : bgm.error ? 'rpBgmRetry' : 'rpBgmPlay')}
+-            </button>}</div>
+-            {bgm.current?.credit && <div className="mb-2 break-words text-[11px] leading-relaxed text-ink-soft">
+-              <p>{bgm.current.credit.title} · {bgm.current.credit.artist} · {bgm.current.credit.license}</p>
+-              <details className="mt-1">
+-                <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 font-medium text-primary-text"><span aria-hidden="true">▸</span>{t('rpBgmCredits')}</summary>
++            <label className="story-bgm-volume">
++              <Volume2 size={16} aria-hidden="true" />
++              <span>{t('rpBgmVolume')}</span>
++              <input type="range" min={0} max={100} step={2} value={Math.round(bgm.volume * 200)}
++                onChange={e=>bgm.setVolume(Number(e.target.value) / 200)} aria-label={t('rpBgmVolume')} />
++              <output>{Math.round(bgm.volume * 200)}%</output>
++            </label>
++            {bgm.current?.credit && <div className="story-bgm-credits">
++              <details>
++                <summary>
++                  <span>{bgm.current.credit.title} · {bgm.current.credit.artist} · {bgm.current.credit.license}
++                    <span className="sr-only"> · {t('rpBgmCredits')}</span>
++                  </span>
++                  <ChevronDown size={15} aria-hidden="true" />
++                </summary>
+                 <p>{t('rpBgmEdits')}</p>
+                 <div className="flex flex-wrap gap-x-3">
+                   <a className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={bgm.current.credit.sourceUrl} target="_blank" rel="noopener noreferrer">{t('rpBgmSource')}</a>
+@@ -107,9 +119,8 @@ export default function StoryBgmPanel({ open, onClose, scenario, bgm, ambience }
+             </div>}
+ 
+           </section>
+-          <section className="mb-4 space-y-2">
++          <section className="story-bgm-modes">
+             <button onClick={() => bgm.select('')} aria-pressed={!bgm.userChoice} className={rowBase + ' border ' + (!bgm.userChoice ? 'border-primary/30 bg-primary-lighter/60' : 'border-gray-100 bg-white')}>
+-              <TrackGlyph active={!bgm.userChoice} />
+               <span className="min-w-0 flex-1 text-[14px] font-semibold text-gray-800">{t('rpBgmAuto')}</span>
+               {!bgm.userChoice && <PlayingDot />}
+             </button>
+@@ -120,13 +131,13 @@ export default function StoryBgmPanel({ open, onClose, scenario, bgm, ambience }
+             </button>
+           </section>
+           <section className="mb-4">
+-            {sectionTitle(t('rpBgmLibrary'))}
++            <p className="mb-2 px-1 text-xs leading-relaxed text-ink-soft">{t('rpBgmAutoHint')}</p>
+             <div className="space-y-2">
+               {(['S1', 'S2', 'S3', 'S4', 'S5'] as const).map(group => <details key={group} open={group === (bgm.current?.set || set)} className="rounded-2xl bg-clay-bg/70 px-1">
+                 <summary className="min-h-[44px] cursor-pointer px-3 py-3 text-[13px] font-semibold text-gray-700">{t(`rpBgmSet${group}`)}</summary>
+                 <div className="space-y-1 pb-2">
+                   {tracksOfSet(group).filter(track => track.refreshed).map(trackRow)}
+-                  <details open={!!bgm.current && !bgm.current.refreshed && bgm.current.set === group} className="mx-2 rounded-xl border border-primary/10">
++                  <details open={!!bgm.current && !bgm.current.refreshed && bgm.current.set === group} className="mx-1 rounded-xl border border-primary/10">
+                     <summary className="min-h-[44px] cursor-pointer px-3 py-3 text-[12px] text-ink-soft">{t('rpBgmEarlier')}</summary>
+                     {tracksOfSet(group).filter(track => !track.refreshed).map(trackRow)}
+                   </details>
+@@ -180,34 +191,13 @@ export default function StoryBgmPanel({ open, onClose, scenario, bgm, ambience }
+                     value={Math.round((ambience.volume / AMBIENCE_MAX_VOLUME) * 100)}
+                     onChange={(e) => ambience.setVolume((Number(e.target.value) / 100) * AMBIENCE_MAX_VOLUME)}
+                     aria-label={t('rpAmbVolume')}
+-                    className="w-full accent-[var(--css-primary,#1FA46B)]"
++                    className="h-11 w-full accent-[var(--css-primary,#1FA46B)]"
+                   />
+                 </div>
+               )}
+             </section>
+           )}
+ 
+-          {/* 音量 */}
+-          <section className="rounded-2xl bg-gradient-to-br from-clay-bg to-white p-4 ring-1 ring-gray-100">
+-            <div className="mb-2.5 flex items-center justify-between">
+-              <span className="flex items-center gap-2 text-[13px] font-semibold text-gray-700">
+-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-soft text-primary-text"><Volume2 style={{ width: 15, height: 15 }} /></span>
+-                {t('rpBgmVolume')}
+-              </span>
+-              <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold tabular-nums text-primary-text shadow-sm ring-1 ring-primary/15">{Math.round(bgm.volume * 200)}%</span>
+-            </div>
+-            <input
+-              type="range"
+-              min={0}
+-              max={100}
+-              step={2}
+-              value={Math.round(bgm.volume * 200)}
+-              onChange={(e) => bgm.setVolume(Number(e.target.value) / 200)}
+-              aria-label={t('rpBgmVolume')}
+-              className="w-full accent-[var(--css-primary,#1FA46B)]"
+-            />
+-            <p className="mt-2 text-[10.5px] leading-relaxed text-ink-soft">{t('rpBgmHint')}</p>
+-          </section>
+         </div>
+       </div>
+     </div>
+diff --git a/src/components/StoryMemoryManager.tsx b/src/components/StoryMemoryManager.tsx
+index 9460f6d2..ce2e3728 100644
+--- a/src/components/StoryMemoryManager.tsx
++++ b/src/components/StoryMemoryManager.tsx
+@@ -24,6 +24,8 @@ import './story-library.css';
+ import './story-memory-settings.css';
+ import './story-memory-hierarchy.css';
+ import './story-memory-modern.css';
++import './story-collection.css';
++import {collectionCopy} from '../i18n/starMap';
+ import {storyLibraryCopy} from '../i18n/storyLibrary';
+ import MemoryEntryBrowser, {type MemoryListPosition} from './MemoryEntryBrowser';
+ import {storyMemoryJournalActions} from '../i18n/storyMemoryJournalActions';
+@@ -593,7 +595,8 @@ export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClos
+         const isChapter = memoryGroup === 'recaps';
+         const active = view==='memory' || view==='reference' ? section===(isChapter?'recaps':'memory') : view===section;
+         const label = {memory:worldCopy.memory,recaps:library.chapters,world:worldCopy.title,collection:presentation.collection}[section];
+-        return <button key={section} id={section==='recaps'?uid+'-group-recaps':undefined} type="button"
++        const shortLabel = getLang()==='en' ? {memory:'Memory',recaps:'Chapters',world:'World',collection:'Saved'}[section] : label;
++        return <button key={section} id={section==='recaps'?uid+'-group-recaps':undefined} type="button" aria-label={label}
+           data-testid={'story-section-'+section} aria-pressed={active} disabled={locked||settingsDirty}
+           className={'min-h-11 min-w-0 flex-1 break-words rounded-xl px-2 py-2 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 disabled:opacity-50 '+(active?'bg-white/[0.12] text-white':'text-white/65 hover:bg-white/[0.04]')}
+           onClick={()=>{
+@@ -603,11 +606,14 @@ export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClos
+             if(section==='memory'||section==='recaps'){setRevealEntry(undefined);setMemoryGroup(section==='recaps'?'recaps':'facts');setView('memory');}
+             else setView(section);
+             returnToTop();
+-          }}>{label}</button>;
++          }}><span className="journal-full-name">{label}</span><span className="journal-short-name">{shortLabel}</span></button>;
+       })}
+     </nav>}
+     </div>}
+-    {themeSlot && <section ref={themePanel} id={uid + '-themes'} hidden={openTool!=='theme'} tabIndex={-1} aria-label={c.appearance} className="mx-4 my-4 rounded-[22px] border border-white/15 bg-[#11162e]/90 p-4"><p className="mb-3 text-sm font-medium text-[var(--rp-memory-accent)]">{c.currentTheme}: {t(keepsakeTheme(themeId).labelKey)}</p>{themeSlot}</section>}
++    {themeSlot && <section ref={themePanel} id={uid + '-themes'} hidden={openTool!=='theme'} tabIndex={-1} aria-label={c.appearance} className="journal-themes">
++      <header><p>{c.currentTheme} · {t(keepsakeTheme(themeId).labelKey)}</p><button type="button" onClick={closeTools}>{collectionCopy().done}</button></header>
++      {themeSlot}
++    </section>}
+     <div role="status" className="px-4 text-sm font-medium text-[var(--rp-memory-accent)]">{message.text}</div>
+     {!sessionId && message.action && noticeEntry && <div className="flex flex-wrap gap-2 px-4 pb-2" data-testid="journal-notice-actions">
+       {message.action==='saved' && <button type="button" disabled={locked} className={button} onClick={()=>{openReferencedItem(noticeEntry.id,false);setNotice('');}}>{journal.view}</button>}
+diff --git a/src/components/StoryPersonalizationAllowance.tsx b/src/components/StoryPersonalizationAllowance.tsx
+index 226ebd56..ab67ba1e 100644
+--- a/src/components/StoryPersonalizationAllowance.tsx
++++ b/src/components/StoryPersonalizationAllowance.tsx
+@@ -2,5 +2,5 @@ import { getLang } from '../i18n';
+ import type { StoryPersonalizationUsage } from '../lib/storyPersonalizationUsage';
+ export default function StoryPersonalizationAllowance(_props: { usage: StoryPersonalizationUsage | null; onMembership?: () => void }) {
+   const lang = getLang();
+-  return <p className="story-allowance text-xs text-ink-soft" data-testid="story-personalization-allowance">{lang === 'en' ? 'Manual edits are free with no monthly count limit. Safety and request frequency checks still apply. AI writing is charged separately in energy.' : lang === 'zh-TW' ? '手動修改免費，不設每月次數上限；仍需通過內容審核與操作頻率檢查。AI代寫另計元氣。' : '手动修改免费，不设每月次数上限；仍需通过内容审核与操作频率检查。AI代写另计元气。'}</p>;
++  return <p className="story-allowance text-xs text-ink-soft" data-testid="story-personalization-allowance">{lang === 'en' ? 'Manual edits are free with no monthly cap. Safety and rate limits apply. AI writing costs energy.' : lang === 'zh-TW' ? '手動修改免費，每月不限次，仍有內容審核與頻率限制。AI 代寫另計元氣。' : '手动修改免费，每月不限次，仍有内容审核与频率限制。AI 代写另计元气。'}</p>;
+ }
+diff --git a/src/components/StoryShareModal.tsx b/src/components/StoryShareModal.tsx
+index cd0e136d..d4b0fa5f 100644
+--- a/src/components/StoryShareModal.tsx
++++ b/src/components/StoryShareModal.tsx
+@@ -23,6 +23,25 @@ import ActionGroup from './ui/ActionGroup';
+ import CommunityPostComposer from './CommunityPostComposer';
+ import { imageFileToDataUrl } from './imageFileToDataUrl';
+ import { ROLEPLAY_OVERLAY, ROLEPLAY_PANEL_SHADOW, ROLEPLAY_PANEL_SURFACE, RoleplayOverlayGlow, RoleplayOverlayHeader } from './RoleplayOverlayChrome';
++import './story-share-panel.css';
++
++const storyShareLabels = {
++  'zh-CN': {
++    choose:'选择对话', preview:'预览', back:'返回预览', image:'分享图片', hide:'隐藏标题人名', links:'链接和二维码',
++    privacy:'正文和复制的文字仍可能包含原名。', copy:'复制文字', copied:'已复制', save:'保存图片', send:'系统分享', post:'发到社区',
++    all:'全选', none:'清空', previous:'上一页', next:'下一页', pages:'分页', scope:'图片仅含本页，复制包含全部所选文字。', fallback:'请保存图片后到其他应用分享。'
++  },
++  'zh-TW': {
++    choose:'選擇對話', preview:'預覽', back:'返回預覽', image:'分享圖片', hide:'隱藏標題人名', links:'連結和 QR 碼',
++    privacy:'內文和複製的文字仍可能含有原名。', copy:'複製文字', copied:'已複製', save:'儲存圖片', send:'系統分享', post:'發到社區',
++    all:'全選', none:'清空', previous:'上一頁', next:'下一頁', pages:'分頁', scope:'圖片只含本頁，複製包含所有選取的文字。', fallback:'請先儲存圖片，再到其他 App 分享。'
++  },
++  en: {
++    choose:'Choose lines', preview:'Preview', back:'Back to preview', image:'Share image', hide:'Hide name in title', links:'Links & QR codes',
++    privacy:'Names can still appear in messages and copied text.', copy:'Copy text', copied:'Copied', save:'Save image', send:'Share via…', post:'Community',
++    all:'Select all', none:'Clear', previous:'Previous', next:'Next', pages:'Pages', scope:'Images use this page. Copy includes all selected text.', fallback:'Save the image and share it from another app.'
++  },
++};
+ 
+ export interface StoryBubble {
+   side: 'me' | 'them';
+@@ -230,6 +249,7 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+    * "引号里的词被框起来"这种错位标记（2026-10-11 用户反馈）。
+    */
+   const roleplayText = communityKind === 'roleplay';
++  const labels = roleplayText ? storyShareLabels[getLang()] : undefined;
+   const cardRef = useRef<HTMLDivElement>(null);
+   const previewRef = useRef<HTMLDivElement>(null);
+   const [previewScale, setPreviewScale] = useState(1);
+@@ -241,7 +261,6 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+   const [sharing, setSharing] = useState(false);
+   const [communityImage, setCommunityImage] = useState<string | null>(null);
+   const shareDialogRef = useRef<HTMLDivElement>(null);
+-  useDialogFocus(open && !communityImage, shareDialogRef, onClose);
+   const [communityBusy, setCommunityBusy] = useState(false);
+   const [hideName, setHideName] = useState(false);
+   // 底部「找到小愈」关注卡（链接 + 二维码）：默认不带，勾选才附上（2026-10-11 用户口径）
+@@ -255,6 +274,28 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+   const [selected, setSelected] = useState<number[]>([]);
+   const [sharePage, setSharePage] = useState(0);
+   const [selectionPage, setSelectionPage] = useState(0);
++  const priorSelection = useRef<number[]>([]);
++  const chooseButton = useRef<HTMLButtonElement>(null);
++  const saveButton = useRef<HTMLButtonElement>(null);
++  const imageView = roleplayText && !!imgUrl && !selecting;
++  const finishChoosing = () => {
++    setSelecting(false);
++    if (roleplayText) requestAnimationFrame(() => chooseButton.current?.focus({preventScroll:true}));
++  };
++  const back = roleplayText && selecting ? () => {
++    setSelected(priorSelection.current);
++    finishChoosing();
++  } : imageView ? () => {
++    setImgUrl('');
++    saveButton.current?.focus({preventScroll:true});
++  } : undefined;
++  useDialogFocus(open && !communityImage, shareDialogRef, back ?? onClose);
++  useEffect(() => {
++    if (roleplayText && previewRef.current) previewRef.current.scrollTop = 0;
++  }, [roleplayText, selecting, selectionPage, sharePage, imageView]);
++  useEffect(() => {
++    if (roleplayText) { setImgUrl(''); setShareFallback(false); setCopied(false); }
++  }, [roleplayText, hideName, withContact, selecting, sharePage]);
+   useEffect(() => { setSharePage(0); }, [open, selected]);
+   useEffect(() => { setSelectionPage(0); }, [open]);
+   useEffect(() => { setImgUrl(''); }, [sharePage]);
+@@ -565,6 +606,7 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+       open={open}
+       suspended={!!communityImage}
+       onClose={onClose}
++      onBack={back}
+       showClose={false}
+       ariaLabel={t('chatShare')}
+       overlayClassName={ROLEPLAY_OVERLAY}
+@@ -575,24 +617,26 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+       layout="flex"
+       shadow={ROLEPLAY_PANEL_SHADOW}
+       surface={ROLEPLAY_PANEL_SURFACE}
+-      panelClassName="isolate"
++      panelClassName={roleplayText ? 'isolate rp-share-panel' : 'isolate'}
+     >
+         <RoleplayOverlayGlow tone="creative" />
+         <RoleplayOverlayHeader
+           icon={<Share2 className="h-5 w-5" strokeWidth={2} aria-hidden="true" />}
+-          eyebrow={t('chatShare')}
+-          title={displayTitle}
++          eyebrow={roleplayText ? undefined : t('chatShare')}
++          title={labels ? selecting ? labels.choose : imageView ? labels.image : t('chatShare') : displayTitle}
++          onBack={back}
++          backLabel={labels?.back}
+           onClose={onClose}
+           closeLabel={t('authClose')}
+           tone="creative"
+           compact
+         />
+-        <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4">
++        <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4" data-story-share={roleplayText ? 'body' : undefined}>
+ 
+         {/* 分享开关同一行排布（2026-10-11 用户口径：两个开关竖排太浪费空间）：
+             隐藏角色名（仅具名角色时出现，隐私用）+ 底部「找到小愈」关注卡（链接 + 二维码，默认不带）。
+             窄屏或英文长标签时 flex-wrap 自然折行，不会横向溢出。 */}
+-        <div className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
++        {(!roleplayText || !selecting) && <div className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5" data-story-share={roleplayText ? 'options' : undefined}>
+           {partnerName && titleNameKey && (
+             <label className="flex items-center gap-1.5 text-[12px] text-ink-soft select-none cursor-pointer">
+               <input
+@@ -601,7 +645,7 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+                 onChange={e => setHideName(e.target.checked)}
+                 className="w-3.5 h-3.5 accent-primary-strong"
+               />
+-              {t('shareHideName')}
++              {labels?.hide ?? t('shareHideName')}
+             </label>
+           )}
+           <label className="flex items-center gap-1.5 text-[12px] text-ink-soft select-none cursor-pointer">
+@@ -611,13 +655,14 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+               onChange={e => setWithContact(e.target.checked)}
+               className="w-3.5 h-3.5 accent-primary-strong"
+             />
+-            {t('shareAttachContact')}
++            {labels?.links ?? t('shareAttachContact')}
+           </label>
+-        </div>
++        </div>}
++        {labels && hideName && !selecting && <p className="rp-share-note">{labels.privacy}</p>}
+ 
+         {/* 选择控制条（>1 条才显示） */}
+         {multiBubble && (
+-          <div className="flex items-center justify-between gap-2 mb-2">
++          <div className="flex items-center justify-between gap-2 mb-2" data-story-share={roleplayText ? 'selection' : undefined}>
+             {selecting ? (
+               <>
+                 <div className="flex items-center gap-1.5">
+@@ -625,43 +670,44 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+                     onClick={() => setSelected(bubbles.map((_, i) => i))}
+                     className="text-[12px] font-medium text-primary-text px-2 py-1 rounded-md hover:bg-primary-lighter"
+                   >
+-                    {t('shareSelectAll')}
++                    {labels?.all ?? t('shareSelectAll')}
+                   </button>
+                   <button
+                     onClick={() => setSelected([])}
+                     className="text-[12px] font-medium text-ink-soft px-2 py-1 rounded-md hover:bg-gray-100"
+                   >
+-                    {t('shareSelectNone')}
++                    {labels?.none ?? t('shareSelectNone')}
+                   </button>
+                 </div>
+                 <button
+-                  onClick={() => setSelecting(false)}
++                  onClick={finishChoosing}
+                   disabled={empty}
+                   className="flex items-center gap-1 text-[12px] font-semibold px-2.5 py-1 rounded-full bg-primary-strong text-white hover:bg-primary transition-colors disabled:opacity-40"
+                 >
+-                  <Check className="w-3.5 h-3.5" /> {t('shareShareSelected', { n: selected.length })}
++                  <Check className="w-3.5 h-3.5" /> {labels ? labels.preview + ' (' + selected.length + ')' : t('shareShareSelected', { n: selected.length })}
+                 </button>
+               </>
+             ) : (
+               <button
+-                onClick={() => setSelecting(true)}
++                ref={chooseButton}
++                onClick={() => { if (roleplayText) priorSelection.current = selected; setSelecting(true); }}
+                 className="flex items-center gap-1 text-[12px] font-medium text-primary-text px-2.5 py-1 rounded-full border border-primary/30 hover:bg-primary-lighter transition-colors"
+               >
+-                <ListChecks className="w-3.5 h-3.5" /> {t('shareChooseMessages')}
++                <ListChecks className="w-3.5 h-3.5" /> {labels ? <>{labels.choose}<span>{selected.length} / {bubbles.length}</span></> : t('shareChooseMessages')}
+               </button>
+             )}
+           </div>
+         )}
+ 
+         {(selecting ? bubbles.length > 40 : pages.length > 1) && (
+-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs" role="group" aria-label={getLang() === 'en' ? 'Pages' : '分页'}>
+-            <button type="button" className="min-h-[44px] px-2 underline" disabled={(selecting ? selectionPage : sharePage) === 0} onClick={() => selecting ? setSelectionPage(n => n - 1) : setSharePage(n => n - 1)}>{getLang() === 'en' ? 'Previous' : '上一页'}</button>
+-            <span title={getLang() === 'en' ? 'Save/share one page at a time; copy keeps all selected text.' : '分页保存或分享；复制保留全部所选文字。'}>{selecting ? selectionPage + 1 : sharePage + 1} / {selecting ? Math.ceil(bubbles.length / 40) : pages.length}</span>
+-            <button type="button" className="min-h-[44px] px-2 underline" disabled={(selecting ? selectionPage + 1 >= Math.ceil(bubbles.length / 40) : sharePage + 1 >= pages.length)} onClick={() => selecting ? setSelectionPage(n => n + 1) : setSharePage(n => n + 1)}>{getLang() === 'en' ? 'Next' : '下一页'}</button>
++          <div className="flex flex-wrap items-center justify-between gap-2 text-xs" role="group" aria-label={labels?.pages ?? (getLang() === 'en' ? 'Pages' : '分页')} data-story-share={roleplayText ? 'pages' : undefined}>
++            <button type="button" className="min-h-[44px] px-2 underline" disabled={(selecting ? selectionPage : sharePage) === 0} onClick={() => selecting ? setSelectionPage(n => n - 1) : setSharePage(n => n - 1)}>{labels?.previous ?? (getLang() === 'en' ? 'Previous' : '上一页')}</button>
++            <span title={labels?.scope ?? (getLang() === 'en' ? 'Save/share one page at a time; copy keeps all selected text.' : '分页保存或分享；复制保留全部所选文字。')}>{selecting ? selectionPage + 1 : sharePage + 1} / {selecting ? Math.ceil(bubbles.length / 40) : pages.length}</span>
++            <button type="button" className="min-h-[44px] px-2 underline" disabled={(selecting ? selectionPage + 1 >= Math.ceil(bubbles.length / 40) : sharePage + 1 >= pages.length)} onClick={() => selecting ? setSelectionPage(n => n + 1) : setSharePage(n => n + 1)}>{labels?.next ?? (getLang() === 'en' ? 'Next' : '下一页')}</button>
+           </div>
+         )}
+         {/* 内容区：预览长图 或 选择列表 */}
+-        <div ref={previewRef} className="flex-1 overflow-y-auto rounded-2xl border border-clay-border bg-clay-bg">
++        <div ref={previewRef} data-story-share={roleplayText ? 'view' : undefined} className="flex-1 overflow-y-auto rounded-2xl border border-clay-border bg-clay-bg">
+           {selecting ? (
+             <div className="p-2 space-y-2">
+               {bubbles.slice(selectionPage * 40, (selectionPage + 1) * 40).map((b, offset) => {
+@@ -670,6 +716,7 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+                 return (
+                   <button
+                     key={i}
++                    aria-pressed={roleplayText ? on : undefined}
+                     onClick={() => toggle(i)}
+                     className={"w-full flex items-start gap-2 text-left rounded-lg border px-2.5 py-2 transition-colors " + (on ? 'border-primary bg-primary-lighter/60' : 'border-clay-border bg-white')}
+                   >
+@@ -695,17 +742,19 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+             empty ? (
+               <div className="py-16 text-center text-sm text-ink-soft">{t('chatShareEmpty')}</div>
+             ) : (
+-              <div style={{ width: SHARE_CARD_WIDTH * previewScale, height: (cardH || 1) * previewScale }} className="relative">
++              <div style={{ width: SHARE_CARD_WIDTH * previewScale, height: (cardH || 1) * previewScale }} className="relative" aria-hidden={imageView || undefined}>
+                 <div style={{ width: SHARE_CARD_WIDTH, transform: `scale(${previewScale})`, transformOrigin: 'top left' }}>
+                   <div ref={cardRef}>{renderShareCard(SHARE_CARD_WIDTH + 'px', pageBubbles)}</div>
+                 </div>
+               </div>
+             )
+           )}
++          {imageView && <img className="rp-share-export" src={imgUrl} alt={displayTitle} />}
+         </div>
++        {imageView && <p role="status" className="rp-share-note">{t('chatShareHint')}</p>}
+ 
+         {/* 生成结果图（长按保存） */}
+-        {imgUrl && (
++        {imgUrl && !roleplayText && (
+           <div className="mt-3">
+             <img src={imgUrl} alt={title} className="w-full max-h-[50vh] object-contain rounded-xl border border-gray-200" />
+             <p className="text-[11px] text-ink-soft text-center mt-1.5">{t('chatShareHint')}</p>
+@@ -714,7 +763,8 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+ 
+         {/* 操作按钮（仅预览态显示；选择态用顶部的「分享选中的」确认） */}
+         {!selecting && (
+-          <div className="mt-3">
++          <div className="mt-3" data-story-share={roleplayText ? 'actions' : undefined}>
++            {labels && pages.length > 1 && <p className="rp-share-note">{labels.scope}</p>}
+             <ActionGroup>
+               <button
+                 onClick={handleCopyText}
+@@ -722,15 +772,15 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+                 className="flex items-center justify-center gap-1.5 py-2.5 rounded-lg border border-clay-border text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-40"
+               >
+                 {copied ? <Check className="w-4 h-4 text-primary" /> : <Copy className="w-4 h-4" />}
+-                {copied ? t('shareCopied') : t('chatShareCopy')}
++                {copied ? labels?.copied ?? t('shareCopied') : labels?.copy ?? t('chatShareCopy')}
+               </button>
+               <button
+-                onClick={handleSave}
++                ref={saveButton} onClick={handleSave}
+                 disabled={empty || generating}
+                 className="flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-primary-strong text-white text-sm font-semibold hover:bg-primary transition-colors disabled:opacity-40"
+               >
+                 {generating ? <ImageIcon className="w-4 h-4 animate-pulse" /> : <Download className="w-4 h-4" />}
+-                {generating ? t('chatShareGenerating') : t('chatShareSave')}
++                {generating ? t('chatShareGenerating') : labels?.save ?? t('chatShareSave')}
+               </button>
+             </ActionGroup>
+ 
+@@ -741,7 +791,7 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+               className="mt-2 w-full flex items-center justify-center gap-1.5 py-3 rounded-xl bg-primary-strong text-white text-sm font-semibold hover:bg-primary transition-colors disabled:opacity-40"
+             >
+               {sharing ? <ImageIcon className="w-4 h-4 animate-pulse" /> : <Share2 className="w-4 h-4" />}
+-              {t('shareSystemShare')}
++              {labels?.send ?? t('shareSystemShare')}
+             </button>
+             <button
+               type="button"
+@@ -749,11 +799,11 @@ export default function StoryShareModal({ open, onClose, title, subtitle, bubble
+               disabled={empty || communityBusy}
+               className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-primary/40 bg-primary-lighter text-sm font-semibold text-primary-text disabled:opacity-40"
+             >
+-              <Share2 className="h-4 w-4" />{communityBusy ? t('chatShareGenerating') : t('communityPostShare')}
++              <Share2 className="h-4 w-4" />{communityBusy ? t('chatShareGenerating') : labels?.post ?? t('communityPostShare')}
+             </button>
+             {/* 兜底：设备不支持系统分享时提示 */}
+             {shareFallback && (
+-              <p className="mt-2 text-[12px] text-ink-soft">{t('shareGuideFallback')}</p>
++              <p className="mt-2 text-[12px] text-ink-soft">{labels?.fallback ?? t('shareGuideFallback')}</p>
+             )}
+           </div>
+         )}
+diff --git a/src/components/character-voice.css b/src/components/character-voice.css
+index 1eae5c4e..d34d588b 100644
+--- a/src/components/character-voice.css
++++ b/src/components/character-voice.css
+@@ -145,3 +145,41 @@
+ @media (forced-colors: active) {
+   .voice-character[aria-pressed="true"], .voice-preset[aria-pressed="true"], .voice-filter[aria-pressed="true"], .voice-message-button[aria-pressed="true"] { outline: 2px solid Highlight; }
+ }
++
++/* Story voice library. Selecting a row changes the binding. Its speaker only previews. */
++.voice-dialog .voice-body { grid-template-columns: minmax(0, 1fr); }
++.voice-dialog .voice-body > *, .voice-dialog .voice-card { min-width: 0; overflow-wrap: anywhere; }
++.voice-dialog .voice-character { max-width: 100%; min-height: 44px; }
++.voice-dialog .voice-tuning input[type="range"] { height: 34px; }
++.voice-story-library { grid-template-columns: minmax(0, 1fr); gap: 6px; }
++.voice-story-library .voice-search { min-height: 44px; }
++.voice-story-library .voice-search svg { flex: none; }
++.voice-story-filters { display: flex; flex-wrap: wrap; gap: 5px; }
++.voice-story-filters .voice-filter-row {
++  flex: 1 1 140px; flex-wrap: nowrap; border-radius: 12px; gap: 0;
++  background: var(--color-primary-lighter);
++}
++.voice-story-filters .voice-filter { flex: 1 0 auto; min-width: 42px; font-size: 12px; padding: 4px 6px; border: 0; border-radius: 11px; background: transparent; }
++.voice-story-filters .voice-filter[aria-pressed="true"] { color: var(--color-primary-text); background: var(--color-surface); box-shadow: inset 0 0 0 1px currentColor; }
++.voice-story-filters select { flex: 1 1 98px; width: 98px; padding-inline: 6px; font-size: 13px; }
++.voice-story-filters:lang(en) select { flex-basis: 124px; }
++.voice-story-count { display: flex; justify-content: space-between; align-items: center; min-height: 32px; font-size: 12px; color: var(--color-muted-fg); }
++.voice-clear-all { color: var(--color-primary-text); font-weight: 600; padding-inline: 8px; min-height: 40px; }
++.voice-story-library .voice-preset-grid {
++  margin-top: 0; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 2px;
++  max-height: 310px; max-height: clamp(192px, 36dvh, 310px);
++}
++.voice-story-choice {
++  display: grid; grid-template-columns: minmax(0, 1fr) auto;
++  align-items: center; border: 1px solid var(--color-border); border-radius: 13px;
++  background: var(--color-surface); padding-right: 6px;
++}
++.voice-story-choice[data-selected=true] { border-color: var(--color-primary-text); background: var(--color-primary-lighter); }
++.voice-story-choice .voice-preset { display: grid; align-items: center; gap: 2px; min-height: 60px; min-block-size: 60px; padding: 7px 9px; font-size: 13px; border: 0; background: transparent; box-shadow: none; }
++.voice-story-choice .voice-preset strong { display: flex; align-items: center; gap: 5px; }
++.voice-story-choice .voice-preset span { font-size: 11.5px; line-height: 1.4; color: var(--color-muted-fg); }
++.voice-story-choice .voice-sample { flex-direction: column; gap: 1px; border-radius: 10px; font-size: 11px; padding: 4px 6px; }
++.voice-ui .voice-sample svg { flex-shrink: 0; }
++.voice-ui .voice-sample[aria-pressed="true"] { background: var(--voice-action); color: #fff; }
++.voice-sample-failure { grid-column: 1 / -1; padding-inline: 8px; color: var(--color-muted-fg); font-size: 12px; }
++.voice-dialog .voice-story-library :is(button, select):focus-visible { outline-offset: -2px; }
+diff --git a/src/components/story-bgm-panel.css b/src/components/story-bgm-panel.css
+index 8b98da93..4cd5fc0b 100644
+--- a/src/components/story-bgm-panel.css
++++ b/src/components/story-bgm-panel.css
+@@ -1,8 +1,32 @@
+-.story-bgm-panel { container: story-bgm / inline-size; }
+-.story-bgm-compact-hint { display: none; }
+-@container story-bgm (max-width: 18rem) {
+-  .story-bgm-panel .rp-overlay-gem,
+-  .story-bgm-panel header h2 + p { display: none; }
+-  .story-bgm-panel header h2 { overflow-wrap: anywhere; }
+-  .story-bgm-compact-hint { display: block; }
++.story-bgm-panel { overflow-wrap: anywhere; }
++.story-bgm-panel .story-bgm-now {
++  padding: 10px 12px 3px; border-radius: 18px;
++  color: var(--color-fg); background: linear-gradient(128deg,var(--color-primary-lighter),var(--color-surface));
++  border: 1px solid var(--color-border);
++}
++.story-bgm-playing { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
++.story-bgm-playing strong { font-size: 16px; line-height: 1.4; }
++.story-bgm-playing p { font-size: 12px; line-height: 1.5; color: var(--color-primary-text); }
++.story-bgm-panel .story-bgm-play {
++  flex: none; display: inline-flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px;
++  max-width: 46%; padding: 6px 11px; border-radius: 12px; color: #fff; background: var(--color-primary-strong);
++  font-size: 13px; line-height: 1.4; font-weight: 600;
++}
++.story-bgm-panel .story-bgm-play svg, .story-bgm-credits svg { flex: none; }
++.story-bgm-volume { display: flex; align-items: center; gap: 7px; color: var(--color-muted-fg); font-size: 12px; }
++.story-bgm-volume input { flex: 1 1 100px; min-width: 60px; height: 44px; accent-color: var(--color-primary-text); }
++.story-bgm-volume output { min-width: 4ch; text-align: end; font-weight: 600; color: var(--color-primary-text); font-variant-numeric: tabular-nums; }
++.story-bgm-credits { border-top: 1px solid var(--color-border); font-size: 12px; line-height: 1.5; color: var(--color-muted-fg); }
++.story-bgm-credits summary { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 44px; cursor: pointer; }
++.story-bgm-credits summary::-webkit-details-marker { display: none; }
++.story-bgm-credits details[open] svg { transform: rotate(180deg); }
++.story-bgm-credits a { color: var(--color-primary-text); }
++.story-bgm-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 8px 0; }
++.story-bgm-panel .story-bgm-modes button { text-align: center; min-height: 44px; font-size: 13px; }
++.story-bgm-panel .story-bgm-modes button[aria-pressed=true] { color: var(--color-primary-text); border-color: currentColor; background: var(--color-primary-lighter); }
++.story-bgm-panel :is(summary,button,input,a):focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: -2px; }
++@media (max-width: 365px) {
++  .story-bgm-panel .story-bgm-modes button { padding-inline: 5px; gap: 4px; }
++  .story-bgm-panel .story-bgm-modes button span { font-size: 12px; }
++  .story-bgm-volume > svg { display: none; }
+ }
+diff --git a/src/components/story-collection.css b/src/components/story-collection.css
+new file mode 100644
+index 00000000..59b342fd
+--- /dev/null
++++ b/src/components/story-collection.css
+@@ -0,0 +1,90 @@
++/* The journal and the saved-scene tabs share the same small screen. */
++.journal-short-name { display:none; }
++@media(max-width:520px) {
++  [data-testid=rp-memory-modal] .story-library-container .story-library-nav {
++    grid-template-columns:repeat(4,minmax(0,1fr)); padding:2px; gap:2px; margin:0 8px 6px;
++  }
++  [data-testid=rp-memory-modal] .story-library-container .story-library-nav:lang(en) {
++    grid-template-columns:1.13fr 1.15fr .85fr .87fr;
++  }
++  [data-testid=rp-memory-modal] .story-library-container .story-library-nav > button { font-size:12px; padding:3px 1px; }
++  .journal-short-name { display:inline; }
++  .journal-full-name { display:none; }
++}
++@media(max-width:359px) {
++  [data-testid=rp-memory-modal] .story-library-container .story-library-nav:lang(en) > button { font-size:11.5px; }
++}
++@media(max-width:305px) {
++  [data-testid=rp-memory-modal] .story-library-container .story-library-nav:lang(en),
++  [data-testid=rp-memory-modal] .story-library-container .story-library-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
++}
++.journal-themes { margin:10px; padding:0 12px 12px; border-radius:18px; border:1px solid #ffffff21; background:#0e1227bb; }
++.journal-themes > header { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:13px; font-weight:600; }
++.journal-themes > header button { min-height:44px; min-width:44px; color:var(--rp-memory-accent); }
++.journal-themes > [data-testid=rp-memory-theme] { margin-top:0; }
++.journal-themes .rp-theme-picker > div:first-child > p:first-child { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
++.journal-themes .rp-theme-picker > div:first-child > p:last-child { font-size:12px; color:#ffffffc9; margin:0 0 10px; }
++.journal-themes .rp-theme-picker button { min-height:70px; border-radius:14px; padding:8px 10px; }
++.journal-themes .rp-theme-picker button:first-child { min-height:58px; }
++.journal-themes .rp-theme-picker button>span.relative>span { white-space:normal; line-height:1.3; }
++.journal-themes .rp-theme-picker button>span.relative>span:last-child { display:none; }
++.journal-themes .rp-theme-picker button>span.absolute:last-child { top:5px; inset-inline-end:5px; }
++.rp-theme-picker[data-compact=true] .rp-theme-summary {
++  min-height:44px; display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px;
++  padding-inline-end:48px; color:#ffffffbd; font-size:13px;
++}
++.rp-theme-summary strong { color:white; font-size:16px; }
++.rp-theme-picker[data-compact=true] > .grid { grid-template-columns:repeat(5,minmax(44px,1fr)); gap:7px; padding:2px; overflow-x:auto; }
++.rp-theme-picker[data-compact=true] > .grid button { grid-column:auto; min-height:48px; border-radius:13px; box-shadow:inset 0 0 0 1px #ffffff45; }
++.rp-theme-picker[data-compact=true] button[aria-pressed=true] { outline:2px solid #ffe198; outline-offset:0; }
++.rp-theme-picker[data-compact=true] button:focus-visible { outline:2px solid #84e9fe; outline-offset:0; }
++.rp-theme-picker[data-compact=true] button > svg { width:21px; height:21px; top:50%; left:50%; transform:translate(-50%,-50%); }
++.rp-theme-picker[data-compact=true] button > span.flex { top:auto; bottom:3px; right:3px; width:17px; height:17px; }
++.rp-theme-picker[data-compact=true] button > span.flex svg { width:11px; height:11px; }
++.rp-theme-preview-note { color:#ffdfa1; font-size:12px; margin:-2px 2px 10px; }
++.rp-quote-check { display:flex; align-items:center; min-height:44px; gap:9px; padding:5px 2px; font-size:12px; line-height:1.5; color:#ffffffd9; cursor:pointer; }
++.rp-quote-check input { flex:none; width:17px; height:17px; accent-color:var(--rp-memory-accent,#bca9ff); }
++.rp-star-map .rp-make-card { gap:5px; color:var(--rp-memory-accent); background:#ffffff0e; font-size:12px; padding:6px 9px; }
++.rp-star-map .rp-make-card svg { flex:none; }
++.rp-star-map [data-testid=rp-memory-manage] > summary { font-size:13px; }
++.rp-remove-question { margin:10px 0 2px; color:#ffd2d7; font-size:13px; }
++.rp-save-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:6px; }
++.rp-save-actions button, .rp-print-preview button {
++  display:flex; align-items:center; gap:6px; justify-content:center; min-height:44px; padding:6px;
++  font-size:13px; line-height:1.35; font-weight:600; overflow-wrap:anywhere;
++  border-radius:13px; color:white; background:#ffffff14; box-shadow:inset 0 0 0 1px #ffffff24;
++}
++.rp-save-actions svg { flex:none; }
++.rp-save-actions button:not(.rp-remove) { background:var(--rp-memory-accent); color:var(--rp-memory-accent-fg); }
++.rp-print-preview ~ .rp-save-actions button:last-child { background:#ffffff14; color:white; }
++.rp-save-actions button.rp-remove { color:#ffc2cc; }
++.rp-save-actions button:disabled { opacity:.52; }
++.rp-print-preview { display:flex; flex-direction:column; position:relative; background:#0709195c; padding:0 0 10px; border-radius:18px; }
++.rp-print-preview figcaption { order:-1; display:flex; align-items:center; justify-content:space-between; padding-inline-start:10px; font-size:12px; gap:2px; }
++.rp-print-preview figcaption > span { flex:1; min-width:0; }
++.rp-print-preview button { padding:4px 9px; font-size:12px; background:transparent; box-shadow:none; color:var(--rp-memory-accent); }
++.rp-star-map [data-testid=rp-memory-curator] > button[aria-expanded] { padding-inline-end:4px!important; gap:8px; }
++.rp-print-preview > div { border-radius:15px; box-shadow:0 6px 13px #07061247; }
++.rp-collection-print {
++  isolation:isolate; position:relative; overflow:hidden; display:flex; flex-direction:column;
++  background:radial-gradient(ellipse at 72% 18%,#4b4979 0%,transparent 48%),linear-gradient(155deg,#111634,#31254e);
++  border-radius:22px; padding:18px; color:white; text-align:start;
++}
++.rp-collection-print > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
++.rp-collection-print > header,.rp-collection-print > footer,.rp-print-moments { position:relative; }
++.rp-collection-print > header p { font-size:9px; letter-spacing:.18em; font-weight:700; color:#ffe8b6; }
++.rp-collection-print > header h4 { font-size:16px; font-weight:650; line-height:1.35; margin:7px 0 2px; }
++.rp-collection-print > header small, .rp-collection-print > footer { font-size:11px; color:#ffffffcf; }
++.rp-print-moments { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); min-height:0; flex:1; gap:7px; margin:12px 0; }
++.rp-print-moments > div { min-height:0; display:flex; flex-direction:column; justify-content:center; padding:8px; border:1px solid #fff3; background:#0b112854; border-radius:14px; }
++.rp-print-moments > div:last-child:nth-child(odd) { grid-column:1/-1; }
++.rp-print-number { display:flex; align-items:center; gap:5px; margin-bottom:4px; color:#ffdf97; font-size:10px; }
++.rp-print-moments strong, .rp-print-moments p, .rp-collection-print h4, .rp-collection-print > footer {
++  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; line-height:1.4;
++}
++.rp-print-moments strong { font-size:12px; }
++.rp-print-moments p { margin-top:4px; font-size:10px; color:#ffffffd4; }
++.rp-print-moments[data-single=true] > div { text-align:center; padding:14px; }
++.rp-print-moments[data-single=true] strong { font-size:20px; font-weight:650; }
++.rp-print-moments[data-single=true] p { margin-top:9px; font-size:13px; -webkit-line-clamp:3; }
++.rp-print-trail { width:100%; max-height:86px; margin-bottom:12px; color:#ffe4a0; }
+diff --git a/src/components/story-private-editor.css b/src/components/story-private-editor.css
+new file mode 100644
+index 00000000..68f1d65d
+--- /dev/null
++++ b/src/components/story-private-editor.css
+@@ -0,0 +1,66 @@
++.rp-personalization-page > .sticky:first-child button {
++  min-width: 44px;
++  min-height: 44px;
++}
++.rp-personalization-page .rp-creator-form > .rp-personalization-intro { padding: 0; }
++.rp-personalization-intro [data-testid=rp-personalize-restore-top] { max-width: 45%; white-space: normal; }
++.rp-personalization-page .rp-creator-form [data-testid=rp-custom-private],
++.rp-personalization-page .rp-creator-form [data-testid=story-personalization-allowance] {
++  background: none;
++  box-shadow: none;
++  border: 0;
++  margin-top: 5px;
++  padding: 0;
++  color: var(--color-muted-fg);
++  line-height: 1.55;
++  font-size: 12px;
++}
++.rp-personalization-page #rp-personalize-section-ai { padding: 0 12px; }
++.rp-personalization-page #rp-personalize-section-ai[open] { padding-bottom: 12px; }
++#rp-personalize-section-ai > summary {
++  list-style: none;
++  display: flex;
++  gap: 9px;
++  align-items: center;
++  min-height: 54px;
++  cursor: pointer;
++  padding-block: 10px;
++}
++#rp-personalize-section-ai > summary::-webkit-details-marker { display: none; }
++#rp-personalize-section-ai > summary > svg { margin-inline-start: auto; color: var(--color-primary-text); }
++#rp-personalize-section-ai[open] > summary > svg { transform: rotate(180deg); }
++#rp-personalize-section-ai > p { font-size: 12px; }
++.rp-personalization-page .rp-creator-form :is(input,textarea,button,summary) { scroll-margin-top: 128px; }
++.rp-personalization-page .voice-picker .voice-search { min-height: 46px; }
++.rp-personalization-page .voice-picker .voice-filter { min-width: 44px; }
++.rp-personalization-page #rp-personalize-section-cast :is(input:not([type]),button) {
++  min-height: 44px;
++}
++.rp-personalization-page #rp-personalize-section-cast button { min-width: 44px; }
++#rp-personalize-section-cast > div:first-child > div { flex: 1 1 0; }
++#rp-personalize-section-cast > div:first-child > button { max-width: 45%; }
++.rp-personalization-page #rp-personalize-section-save { border-top: 1px solid var(--color-border); }
++.rp-personalization-page #rp-personalize-section-save > button { min-height: 46px; border-radius: 13px; }
++.rp-private-discard > p { font-size: 14px; line-height: 1.6; color: var(--color-muted-fg); }
++.rp-private-discard-actions { display: flex; flex-wrap: wrap; margin-top: 18px; gap: 8px; }
++.rp-private-discard-actions > button {
++  min-height: 46px;
++  flex: 1 0 auto;
++  border: 1px solid var(--color-border);
++  border-radius: 13px;
++  padding: 8px 12px;
++  font-size: 14px;
++  font-weight: 600;
++}
++.rp-private-discard-actions > button:first-child { background: var(--color-primary-strong); color: white; }
++.rp-private-discard-actions > button:last-child { background: var(--color-surface); color: var(--color-fg); }
++@media (max-width: 420px) {
++  #rp-personalize-section-cast [id^="rp-cast-name-"] { width: auto; min-width: 0; }
++  #rp-personalize-section-cast > div:nth-child(2) > div > div:first-child {
++    display: grid;
++    grid-template-columns: minmax(0,1fr) 44px;
++    gap: 6px;
++  }
++  #rp-personalize-section-cast [id^="rp-cast-name-"] + input { grid-column: 1 / -1; }
++  #rp-personalize-section-cast [id^="rp-cast-name-"] ~ button { grid-column: 2; grid-row: 1; }
++}
+diff --git a/src/components/story-share-panel.css b/src/components/story-share-panel.css
+new file mode 100644
+index 00000000..4363daf2
+--- /dev/null
++++ b/src/components/story-share-panel.css
+@@ -0,0 +1,130 @@
++/* Limit share controls to the story reader. The captured card keeps its own style. */
++.rp-share-panel .rp-overlay-heading { padding: 10px 15px 5px; }
++.rp-share-panel .rp-overlay-heading > div { align-items: center; }
++.rp-share-panel .rp-overlay-heading h2 { font-size: 18px; line-height: 1.35; }
++[data-story-share="body"] {
++  overflow-y: auto;
++  overscroll-behavior: contain;
++  padding: 0 14px max(14px, env(safe-area-inset-bottom));
++}
++[data-story-share="body"] > :not([data-story-share="view"]) { flex-shrink: 0; }
++[data-story-share="options"] {
++  display: grid;
++  grid-auto-columns: minmax(0, 1fr);
++  grid-auto-flow: column;
++  gap: 6px;
++  margin-bottom: 4px;
++}
++[data-story-share="options"] label {
++  justify-content: center;
++  min-height: 44px;
++  line-height: 1.35;
++  color: var(--color-fg);
++  font-size: 12px;
++}
++[data-story-share="options"] input {
++  flex: none;
++  width: 17px;
++  height: 17px;
++  accent-color: var(--color-primary-text);
++}
++.rp-share-panel .rp-share-note {
++  margin: 0;
++  padding: 3px 1px 6px;
++  font-size: 12px;
++  line-height: 1.4;
++  color: var(--color-muted-fg);
++  overflow-wrap: anywhere;
++}
++[data-story-share="selection"] { margin-bottom: 6px; gap: 4px; }
++[data-story-share="selection"] > div { gap: 4px; }
++[data-story-share="selection"] button {
++  min-height: 44px;
++  border-radius: 12px;
++  padding: 5px 9px;
++  line-height: 1.35;
++  overflow-wrap: anywhere;
++}
++[data-story-share="selection"] > button:only-child {
++  width: 100%;
++  gap: 7px;
++  padding-inline: 12px;
++  background: rgb(var(--color-primary-rgb) / .08);
++  border-color: rgb(var(--color-primary-rgb) / .22);
++  font-size: 13px;
++  font-weight: 600;
++}
++[data-story-share="selection"] > button > span {
++  margin-inline-start: auto;
++  font-variant-numeric: tabular-nums;
++}
++[data-story-share="selection"] > div button {
++  color: var(--color-primary-text);
++  background-color: rgb(var(--color-primary-rgb) / .08);
++}
++[data-story-share="pages"] { margin-block: -4px 0; font-variant-numeric: tabular-nums; }
++[data-story-share="pages"] button { color: var(--color-primary-text); text-decoration: none; }
++[data-story-share="pages"] button:disabled { opacity: .55; }
++[data-story-share="view"] {
++  flex: 1 1 auto;
++  min-height: 128px;
++  position: relative;
++  overflow-x: hidden;
++  overscroll-behavior: contain;
++  scrollbar-width: thin;
++}
++/* Clip the unscaled preview box, leaving the export source measurable. */
++[data-story-share="view"] > .relative { overflow: hidden; margin-inline: auto; }
++[data-story-share="view"] > .relative[aria-hidden="true"] {
++  position: absolute;
++  height: 0 !important;
++  pointer-events: none;
++}
++.rp-share-panel .rp-share-export { display: block; width: 100%; height: auto; }
++[data-story-share="view"] button[aria-pressed] { min-height: 44px; border-radius: 12px; }
++[data-story-share="view"] button[aria-pressed="false"] { background: var(--color-surface); }
++[data-story-share="view"] button[aria-pressed="true"] {
++  background: rgb(var(--color-primary-rgb) / .08);
++  border-color: rgb(var(--color-primary-rgb) / .36);
++}
++[data-story-share="view"] button[aria-pressed] > span:last-child > span:last-child {
++  display: -webkit-box;
++  -webkit-line-clamp: 3;
++  -webkit-box-orient: vertical;
++  max-height: none;
++}
++[data-story-share="actions"] {
++  display: grid;
++  grid-template-columns: repeat(2,minmax(0,1fr));
++  gap: 7px;
++  margin-top: 10px;
++}
++[data-story-share="actions"] > .equal-actions, [data-story-share="actions"] > p { grid-column: 1 / -1; }
++[data-story-share="actions"] > p.rp-share-note { padding: 0; }
++[data-story-share="actions"] button {
++  margin: 0;
++  min-width: 0;
++  min-height: 44px;
++  border-radius: 12px;
++  padding: 7px 5px;
++  gap: 5px;
++  font-size: 13px;
++  line-height: 1.3;
++  overflow-wrap: anywhere;
++}
++[data-story-share="actions"] button svg { flex: none; }
++[data-story-share="actions"] > button {
++  border: 1px solid rgb(var(--color-primary-rgb) / .25);
++  background: rgb(var(--color-primary-rgb) / .075);
++  color: var(--color-primary-text);
++}
++.rp-share-panel :focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: -2px; }
++@media (max-width: 359px) {
++  [data-story-share="body"] { padding-inline: 11px; }
++  [data-story-share="selection"] button { padding-inline: 6px; }
++  [data-story-share="actions"] button { font-size: 12px; }
++}
++@media (max-height: 540px) {
++  [data-story-share="view"] { flex: 1 0 42vh; overscroll-behavior: auto; }
++  .rp-share-panel .rp-overlay-heading { padding-block: 6px; }
++}
+diff --git a/src/i18n/starMap.ts b/src/i18n/starMap.ts
+index b8e3e0c7..2a031530 100644
+--- a/src/i18n/starMap.ts
++++ b/src/i18n/starMap.ts
+@@ -2,4 +2,22 @@ import {getLang} from './index';
+ const zh={purpose:'留下喜欢的片段，回看故事里真正发生的事。',browse:'收藏',back:'返回收藏',add:'添加',search:'搜索已收藏的内容',placeholder:'搜索收藏…',all:'全部',fragment:'片段',event:'事件',count:'找到 {n} 个收藏 · 按剧情消息时间倒序',none:'没有找到匹配的收藏。',clear:'清除搜索与筛选',map:'星图视图',read:'回看原文',freeBadge:'免费',free:'手动收藏与回看原文不扣元气。',manual:'收藏原文',manualHint:'选一幕，留在星图。',ai:'让 AI 寻找故事事件（需元气）',aiHint:'从最近几幕提议有原文依据的变化。确认费用后才生成，由你决定是否保存。',newer:'较新的收藏',older:'较早的收藏',page:'第 {page} / {total} 页',journeyOrder:'按剧情消息时间排列，较新的事件在前。',journeyOlder:'较早的事件',journeyNewer:'较新的事件',journeyRead:'查看原文，不扣元气',savedEvent:'已收入星图和旅程，可回看原文或制作事件纪念卡。'};
+ const tw:typeof zh={purpose:'留下喜歡的片段，回看故事裡真正發生的事。',browse:'收藏',back:'返回收藏',add:'新增',search:'搜尋已收藏的內容',placeholder:'搜尋收藏…',all:'全部',fragment:'片段',event:'事件',count:'找到 {n} 個收藏 · 按劇情訊息時間倒序',none:'沒有找到符合的收藏。',clear:'清除搜尋與篩選',map:'星圖檢視',read:'回看原文',freeBadge:'免費',free:'手動收藏與回看原文不扣元氣。',manual:'收藏原文',manualHint:'選一幕，留在星圖。',ai:'讓 AI 尋找故事事件（需元氣）',aiHint:'從最近幾幕提議有原文依據的變化。確認費用後才生成，由你決定是否儲存。',newer:'較新的收藏',older:'較早的收藏',page:'第 {page} / {total} 頁',journeyOrder:'按劇情訊息時間排列，較新的事件在前。',journeyOlder:'較早的事件',journeyNewer:'較新的事件',journeyRead:'查看原文，不扣元氣',savedEvent:'已收入星圖和旅程，可回看原文或製作事件紀念卡。'};
+ const en:typeof zh={purpose:'Keep favourite scenes and revisit what happened in your story.',browse:'Saved',back:'Back to saved',add:'Add',search:'Search saved content',placeholder:'Search saved…',all:'All',fragment:'Scenes',event:'Events',count:'Results: {n} · Newest source first',none:'No saved items match.',clear:'Clear search and filters',map:'Star map view',read:'Read original',freeBadge:'Free',free:'Saving scenes by hand and rereading originals use no energy.',manual:'Save a scene',manualHint:'Keep a moment in your map.',ai:'Find story events with AI (uses energy)',aiHint:'Find source-supported changes in recent scenes. Confirm the cost before generating, then choose what to save.',newer:'Newer saves',older:'Older saves',page:'Page {page} of {total}',journeyOrder:'Events are ordered by their source-message time, newest first.',journeyOlder:'Older events',journeyNewer:'Newer events',journeyRead:'Read the original for free',savedEvent:'Saved in your star map and journey. Reread the original or make an event keepsake.'};
++const collection = {
++  'zh-CN': {
++    remove: '移除收藏', confirm: '从收藏中移除这一幕？剧情原文仍会保留。', cancel: '取消',
++    appearance: '装帧', previewOnly: '仅预览，解锁后可保存和分享', latest: '最近 {n} 幕', poster: '收藏海报',
++    save: '保存图片', share: '分享图片', showLess: '缩小', showMore: '放大', done: '完成',
++  },
++  'zh-TW': {
++    remove: '移除收藏', confirm: '要從收藏中移除這一幕嗎？劇情原文仍會保留。', cancel: '取消',
++    appearance: '裝幀', previewOnly: '僅供預覽，解鎖後可儲存和分享', latest: '最近 {n} 幕', poster: '收藏海報',
++    save: '儲存圖片', share: '分享圖片', showLess: '縮小', showMore: '放大', done: '完成',
++  },
++  en: {
++    remove: 'Remove', confirm: 'Remove this saved moment? The original stays in the story.', cancel: 'Cancel',
++    appearance: 'Theme', previewOnly: 'Preview only. Unlock to save or share.', latest: 'Latest {n}', poster: 'Story poster',
++    save: 'Save image', share: 'Share image', showLess: 'Reduce', showMore: 'Enlarge', done: 'Done',
++  },
++};
++export const collectionCopy = () => collection[getLang()];
+ export const starMapCopy=()=>getLang()==='en'?en:getLang()==='zh-TW'?tw:zh;
+diff --git a/src/i18n/storyBgmCopy.ts b/src/i18n/storyBgmCopy.ts
+index 9f88e95f..730de445 100644
+--- a/src/i18n/storyBgmCopy.ts
++++ b/src/i18n/storyBgmCopy.ts
+@@ -2,7 +2,7 @@ export const storyBgmCopy = {
+   'zh-CN': {
+     rpBgmNew: '新选', rpBgmEarlier: '往期曲目', rpBgmCredits: '音乐来源与授权',
+     rpBgmEdits: '已调整响度、控制单次循环长度并处理循环接缝。', rpBgmSource: '作曲家原作', rpBgmAllCredits: '本批音乐署名',
+-    rpBgmAuto: '随剧情调整', rpBgmAutoHint: '按剧情情绪轻缓换曲；手选后固定播放。',
++    rpBgmAuto: '随剧情换曲', rpBgmAutoHint: '选一首固定播放',
+     rpBgmLibrary: '挑选固定曲目', rpBgmPlay: '播放', rpBgmPause: '暂停',
+     rpBgmRetry: '重试播放', rpBgmError: '音频暂时无法播放，请重试。', rpBgmMuted: '已静音',
+     rpBgmSetS1: '温柔陪伴', rpBgmSetS2: '古风月色', rpBgmSetS3: '都市日常', rpBgmSetS4: '悬念与独处', rpBgmSetS5: '青春心动',
+@@ -13,7 +13,7 @@ export const storyBgmCopy = {
+   'zh-TW': {
+     rpBgmNew: '新選', rpBgmEarlier: '往期曲目', rpBgmCredits: '音樂來源與授權',
+     rpBgmEdits: '已調整響度、控制單次循環長度並處理循環接縫。', rpBgmSource: '作曲家原作', rpBgmAllCredits: '本批音樂署名',
+-    rpBgmAuto: '隨劇情調整', rpBgmAutoHint: '按劇情情緒輕緩換曲；手選後固定播放。',
++    rpBgmAuto: '隨劇情換曲', rpBgmAutoHint: '選一首固定播放',
+     rpBgmLibrary: '挑選固定曲目', rpBgmPlay: '播放', rpBgmPause: '暫停',
+     rpBgmRetry: '重試播放', rpBgmError: '音訊暫時無法播放，請重試。', rpBgmMuted: '已靜音',
+     rpBgmSetS1: '溫柔陪伴', rpBgmSetS2: '古風月色', rpBgmSetS3: '都市日常', rpBgmSetS4: '懸念與獨處', rpBgmSetS5: '青春心動',
+@@ -24,7 +24,7 @@ export const storyBgmCopy = {
+   en: {
+     rpBgmNew: 'New pick', rpBgmEarlier: 'Earlier tracks', rpBgmCredits: 'Music credits & license',
+     rpBgmEdits: 'Volume adjusted, loop length limited and loop joins blended.', rpBgmSource: 'Composer’s original', rpBgmAllCredits: 'New collection credits',
+-    rpBgmAuto: 'Follow the story', rpBgmAutoHint: 'Music shifts gently with the mood. Pick a track to keep it playing.',
++    rpBgmAuto: 'Follow story', rpBgmAutoHint: 'Choose a track to keep playing',
+     rpBgmLibrary: 'Pick a fixed track', rpBgmPlay: 'Play', rpBgmPause: 'Pause',
+     rpBgmRetry: 'Retry playback', rpBgmError: 'Audio could not play. Please retry.', rpBgmMuted: 'Muted',
+     rpBgmSetS1: 'Gentle company', rpBgmSetS2: 'Historical moonlight', rpBgmSetS3: 'City life', rpBgmSetS4: 'Suspense & solitude', rpBgmSetS5: 'Youthful warmth',
+diff --git a/src/i18n/storyPersonalization.ts b/src/i18n/storyPersonalization.ts
+index eaf70953..8329eaf7 100644
+--- a/src/i18n/storyPersonalization.ts
++++ b/src/i18n/storyPersonalization.ts
+@@ -1,5 +1,6 @@
+ import { getLang } from './index';
+ const zh = {
++  discardTitle: '放弃这次修改？', discardHint: '未保存的设定和修改要求都会丢失。', keepEditing: '继续编辑', discard: '放弃修改',
+   settings: '剧情设置', edit: '编辑设定', reply: '回复偏好', replyHint: '文风、节奏与内心独白',
+   hint: '角色、关系、背景与开场，仅自己可见',
+   effect: '新设定用于后续对话，聊天记录保留；新开场需重开。',
+@@ -13,6 +14,7 @@ const zh = {
+   benefit: '每月可修改剧情设定{n}次', benefitUnlimited: '剧情设定修改不限次',
+ };
+ const tw: typeof zh = {
++  discardTitle: '放棄這次修改？', discardHint: '尚未儲存的設定和修改要求都會遺失。', keepEditing: '繼續編輯', discard: '放棄修改',
+   settings: '劇情設定', edit: '編輯設定', reply: '回覆偏好', replyHint: '文風、節奏與內心獨白',
+   hint: '角色、關係、背景與開場，僅自己可見',
+   effect: '新設定用於後續對話，聊天記錄保留；新開場需重開。',
+@@ -26,6 +28,7 @@ const tw: typeof zh = {
+   benefit: '每月可修改劇情設定{n}次', benefitUnlimited: '劇情設定修改不限次',
+ };
+ const en: typeof zh = {
++  discardTitle: 'Discard your changes?', discardHint: 'You’ll lose any unsaved settings and revision requests.', keepEditing: 'Keep editing', discard: 'Discard changes',
+   settings: 'Story settings', edit: 'Edit story', reply: 'Reply preferences', replyHint: 'Style, pace and inner thoughts',
+   hint: 'Private edits to roles, relationships, setting and opening',
+   effect: 'Future replies use your saved settings. Existing messages stay as they are. Restart to experience a changed opening.',
