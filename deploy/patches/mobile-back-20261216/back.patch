@@ -1,0 +1,2798 @@
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index 623201c3..79798ee7 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -11,8 +11,8 @@ android {
+         applicationId 'com.myxiaoyu.app'
+         minSdk 24
+         targetSdk 34
+-        versionCode 36
+-        versionName '1.1.22'
++        versionCode 37
++        versionName '1.1.23'
+     }
+ 
+     buildTypes {
+diff --git a/src/components/ActiveStoryPlaces.tsx b/src/components/ActiveStoryPlaces.tsx
+index d0a11ca7..df2e773d 100644
+--- a/src/components/ActiveStoryPlaces.tsx
++++ b/src/components/ActiveStoryPlaces.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ import { useEffect, useState } from 'react';
+ import { BookOpen, ChevronDown, Trash2 } from 'lucide-react';
+ import { getLang } from '../i18n';
+@@ -17,6 +18,7 @@ export default function ActiveStoryPlaces({ onMembership, onDeleted, onCapacityA
+   onMembership?: (plan?: PaidMemberPlan, used?: number) => void; onDeleted?: (id: string) => void; onCapacityAvailable?: () => void; expanded?: boolean; compact?: boolean;
+ }) {
+   const [usage,setUsage]=useState<Usage>(),[selected,setSelected]=useState<Story>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[version,setVersion]=useState(0);
++  useModalBack(!!selected, () => { if (!busy) setSelected(undefined); });
+   const owner=getResolvedUserId(),copy=activeStoryCopy(getLang());
+   const {config}=usePayConfig();
+   const needed=usage?activeStoryDeletionsNeeded(usage):0;
+@@ -50,7 +52,7 @@ export default function ActiveStoryPlaces({ onMembership, onDeleted, onCapacityA
+       onDeleted?.(story.scenarioId);setSelected(undefined);setVersion(v=>v+1);
+     }finally{if(owner===getResolvedUserId())setBusy(false);}
+   };
+-  return <details open={expanded||undefined} className={'group/story-places text-xs text-ink-soft '+(compact?'rp-library-capacity':'rounded-xl border border-clay-border bg-clay-surface px-3')} data-testid="active-story-places">
++  return <details onToggle={e => { if (!e.currentTarget.open && !busy) setSelected(undefined); }} open={expanded||undefined} className={'group/story-places text-xs text-ink-soft '+(compact?'rp-library-capacity':'rounded-xl border border-clay-border bg-clay-surface px-3')} data-testid="active-story-places">
+     <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+       <BookOpen className="h-4 w-4 shrink-0 text-primary-text" aria-hidden="true" />
+       <span className={'min-w-0 flex-1 text-ink '+(compact?'text-[15px] font-semibold':'font-medium')}>{copy.title}</span>
+diff --git a/src/components/ActivityCenter.tsx b/src/components/ActivityCenter.tsx
+index 6f5f6656..653d974b 100644
+--- a/src/components/ActivityCenter.tsx
++++ b/src/components/ActivityCenter.tsx
+@@ -5,7 +5,6 @@ import CompatibleDialog from './ui/CompatibleDialog';
+ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+ import { ArrowLeftRight, ArrowRight, ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, Heart, Mail, MessageCircle, Server, Sparkles, X } from 'lucide-react';
+ import { getLang, t } from '../i18n';
+-import { useModalBack } from '../lib/modalBack';
+ import { stripEmDash } from '../lib/dashText';
+ import { PREMIUM_APPEARANCE_THEMES, type PremiumAppearanceThemeId } from '../lib/appearanceCatalog';
+ import { skinById } from '../lib/skin';
+@@ -141,7 +140,6 @@ export default function ActivityCenter({ userId, autoOpenEnabled = true, onActio
+     section?.focus({ preventScroll: true });
+     section?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+   };
+-  useModalBack(open, close);
+   const publishUnread = useCallback((count: number) => {
+     window.dispatchEvent(new CustomEvent<number>(ACTIVITY_CENTER_UNREAD_EVENT, { detail: count }));
+   }, []);
+diff --git a/src/components/AppearanceModal.tsx b/src/components/AppearanceModal.tsx
+index ceb27bc3..0329ef16 100644
+--- a/src/components/AppearanceModal.tsx
++++ b/src/components/AppearanceModal.tsx
+@@ -22,6 +22,7 @@ const displayCopy = {
+ };
+ interface AppearanceModalProps {
+   open: boolean;
++  suspended?: boolean;
+   initialTab?: AppearanceTab;
+   initialThemeId?: PremiumAppearanceThemeId | null;
+   focusPremium?: boolean;
+@@ -29,7 +30,7 @@ interface AppearanceModalProps {
+   onNeedLogin?: () => void;
+   onBuyCredits?: () => void;
+ }
+-export default function AppearanceModal({ open, initialTab = 'skin', initialThemeId, focusPremium = false, onClose, onNeedLogin, onBuyCredits }: AppearanceModalProps) {
++export default function AppearanceModal({ open, suspended, initialTab = 'skin', initialThemeId, focusPremium = false, onClose, onNeedLogin, onBuyCredits }: AppearanceModalProps) {
+   const { colorMode, setColorMode, cardBgAlpha, setCardBgAlpha, skin, bgWash, setBgWash, meta, skinCampaignActive } = useSkin();
+   const [tab, setTab] = useState<AppearanceTab>(initialTab);
+   const bodyRef = useRef<HTMLDivElement>(null);
+@@ -70,7 +71,12 @@ export default function AppearanceModal({ open, initialTab = 'skin', initialThem
+   return (
+     <SettingsModalShell
+       open={open}
++      suspended={suspended}
+       onClose={onClose}
++      onBack={tab === initialTab ? onClose : () => {
++        selectTab(initialTab);
++        tablistRef.current?.querySelector<HTMLButtonElement>('[data-tab="' + initialTab + '"]')?.focus({ preventScroll: true });
++      }}
+       icon={<Palette className="h-6 w-6" strokeWidth={2} aria-hidden="true" />}
+       title={skinCampaignCopy().appearance}
+       contentClassName="appearance-settings"
+diff --git a/src/components/AuthModal.tsx b/src/components/AuthModal.tsx
+index 06ef2115..a0d3b957 100644
+--- a/src/components/AuthModal.tsx
++++ b/src/components/AuthModal.tsx
+@@ -616,6 +616,11 @@ export default function AuthModal({ open, onClose, onLoginSuccess, onRegistered,
+     <Modal
+       open={open}
+       onClose={onClose}
++      onBack={() => {
++        if (tab === 'register' && inviteOpen && !linkInviteCode) setInviteOpen(false);
++        else if (tab !== initialTab) { setTab(initialTab); setMessage(null); }
++        else onClose();
++      }}
+       panelRef={authPanel}
+       ariaLabel={t(tab === 'login' ? 'authLogin' : tab === 'register' ? 'authRegister' : 'authReset')}
+       overlayClassName={fullScreen
+diff --git a/src/components/CharacterVoice.tsx b/src/components/CharacterVoice.tsx
+index bf2aa31e..e6202330 100644
+--- a/src/components/CharacterVoice.tsx
++++ b/src/components/CharacterVoice.tsx
+@@ -356,7 +356,12 @@ export function VoiceDialog({ scenarioId = '', mode = 'solo', cast: names, onClo
+   const lang = getLang();
+   const voiceRequest = client?.request ?? request;
+   const panel = useRef<HTMLDivElement>(null);
+-  useDialogFocus(true, panel, onClose);
++  const stepBack = () => {
++    const presets = panel.current?.querySelector<HTMLDetailsElement>('.voice-presets[open]');
++    if (presets) { presets.open = false; presets.querySelector('summary')?.focus(); }
++    else if (!busy) onClose();
++  };
++  useDialogFocus(true, panel, stepBack);
+   const scope = { scenarioId, mode, runId, lang:getLang() };
+   useEffect(() => {
+     let active = true;
+@@ -381,7 +386,7 @@ export function VoiceDialog({ scenarioId = '', mode = 'solo', cast: names, onClo
+   };
+   const selected = settings?.cast.find(c => c.id === activeId) || settings?.cast[0];
+   const update = (id: string, patch: Partial<Settings['cast'][number]>) => { if (settings) { setNotice(''); setSettings({ ...settings, cast: settings.cast.map(c => c.id === id ? { ...c, ...patch } : c) }); } };
+-  return createPortal(<Modal onClose={onClose} title={<span className="voice-title"><SlidersHorizontal size={20} aria-hidden="true" />{lang === 'en' ? 'Voice studio' : lang==='zh-TW' ? '音色設定' : '音色设置'}</span>} ariaLabel={copy('title')} panelRef={panel} width="max-w-lg" radius="rounded-3xl" surface="voice-surface" panelClassName="voice-ui voice-dialog" headerClassName="voice-header" padding="p-0" layout="flex" overflow="overflow-hidden" maxHeight="max-h-[calc(100dvh-2rem)]">
++  return createPortal(<Modal onClose={onClose} onBack={stepBack} title={<span className="voice-title"><SlidersHorizontal size={20} aria-hidden="true" />{lang === 'en' ? 'Voice studio' : lang==='zh-TW' ? '音色設定' : '音色设置'}</span>} ariaLabel={copy('title')} panelRef={panel} width="max-w-lg" radius="rounded-3xl" surface="voice-surface" panelClassName="voice-ui voice-dialog" headerClassName="voice-header" padding="p-0" layout="flex" overflow="overflow-hidden" maxHeight="max-h-[calc(100dvh-2rem)]">
+     <div className="voice-body voice-dialog-scroll">
+       <p className="text-ink-soft leading-relaxed">{lang === 'en' ? 'Save, then tap the speaker beside a message.' : lang === 'zh-TW' ? '儲存後，點訊息旁的喇叭播放。' : '保存后，点消息旁的喇叭播放。'}</p>
+       {!settings && !error && <p role="status">{copy('busy')}</p>}
+diff --git a/src/components/ChatEarlierMemories.tsx b/src/components/ChatEarlierMemories.tsx
+index 7249ae23..6c85d801 100644
+--- a/src/components/ChatEarlierMemories.tsx
++++ b/src/components/ChatEarlierMemories.tsx
+@@ -4,6 +4,7 @@ import { getChatCharacterGrowth, deleteMemory, type ChatCharacterGrowth } from '
+ import { chatMemoryWorkspaceCopy } from '../i18n/chatMemoryWorkspace';
+ import { memoryWhenText } from '../lib/memoryTime';
+ import { t } from '../i18n';
++import { useModalBack } from '../lib/modalBack';
+ 
+ /** Preserve existing facts in their existing store; viewing never migrates them. */
+ export default function ChatEarlierMemories({characterId,sessionId,disabled=false,onChanged}:{characterId:string;sessionId:string;disabled?:boolean;onChanged:()=>void}) {
+@@ -22,6 +23,13 @@ export default function ChatEarlierMemories({characterId,sessionId,disabled=fals
+    setPending(null);
+    requestAnimationFrame(()=>fact.current?.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true}));
+  };
++ useModalBack(open&&!disabled,()=>{
++   if(pending){if(!busy)dismiss();return;}
++   const details=summary.current?.closest('details');
++   if(details)details.open=false;
++   setOpen(false);
++   summary.current?.focus({preventScroll:true});
++ });
+  const remove=async(index:number,scope:number)=>{
+    if(busy||disabled)return;
+    setFailed(false);setBusy(true);
+diff --git a/src/components/ChatGiftPicker.tsx b/src/components/ChatGiftPicker.tsx
+index 217b6e76..33ad23d9 100644
+--- a/src/components/ChatGiftPicker.tsx
++++ b/src/components/ChatGiftPicker.tsx
+@@ -46,8 +46,13 @@ export default function ChatGiftPicker({
+   close.current = onClose;
+   const panel = useRef<HTMLDivElement>(null);
+   const trigger = useRef<HTMLButtonElement | null>(null);
+-  useDialogFocus(!detail && !gift, panel, onClose);
+-  useModalBack(!detail && !gift, onClose);
++  const stepBack = () => {
++    if (mode === "store" && category !== "all") setCategory("all");
++    else if (mode === "store") setMode("mine");
++    else onClose();
++  };
++  useDialogFocus(!detail && !gift, panel, stepBack);
++  useModalBack(!detail && !gift, stepBack);
+   useEffect(() => {
+     if (!gift && !detail && trigger.current?.isConnected) {
+       trigger.current.focus({ preventScroll: true });
+diff --git a/src/components/ChatGroupComposer.tsx b/src/components/ChatGroupComposer.tsx
+index 6717a502..ebb53295 100644
+--- a/src/components/ChatGroupComposer.tsx
++++ b/src/components/ChatGroupComposer.tsx
+@@ -39,7 +39,11 @@ export default function ChatGroupComposer({ draft, onDraft, target, onTarget, me
+   const draftRef = useRef(draft); draftRef.current = draft;
+   const onDraftRef = useRef(onDraft); onDraftRef.current = onDraft;
+   const compact = panel === 'emoji' || (focused && window.innerHeight - height > 120);
+-  dismissRef.current = () => { if (panel) { setPanel(null); return true; } return false; };
++  dismissRef.current = () => {
++    if (!panel) return false;
++    setPanel(panel === 'gift' ? 'tools' : null);
++    return true;
++  };
+   useEffect(() => () => { dismissRef.current = null; }, [dismissRef]);
+   useEffect(() => { onDialogChange(!!gift||balanceOpen); }, [gift,balanceOpen,onDialogChange]);
+   useEffect(() => { onCompactChange(compact); }, [compact, onCompactChange]);
+@@ -100,6 +104,10 @@ export default function ChatGroupComposer({ draft, onDraft, target, onTarget, me
+     const character = characters.find(item => item.id === member.id);
+     if (character && (panel === 'exchange' || panel === 'gift')) { setGift({ character, action: panel }); setPanel(null); }
+   };
++  const returnToMembers = () => {
++    if (gift && !busy) setPanel(gift.action);
++    setGift(null);
++  };
+   return <>
+     <footer className="cg-composer cg-composer--chat chat-composer shrink-0" data-testid="group-composer">
+       {(panel === 'exchange' || panel === 'gift' || panel === 'tools') && <div className="cg-composer-popover"
+@@ -141,7 +149,7 @@ export default function ChatGroupComposer({ draft, onDraft, target, onTarget, me
+       </div>
+     </footer>
+     {panel === 'emoji' && <div className="shrink-0" data-testid="group-emoji-panel"><Suspense fallback={<div className="h-24 bg-clay-surface"/>}><EmojiPicker docked height={Math.max(100, Math.min(280, height * .36))} onPick={insertEmoji} onPickLocalSticker={sticker => send(sticker)} onClose={() => setPanel(null)} lang={getLang()}/></Suspense></div>}
+-    {gift?.action === 'exchange' && <GiftExchangeDialog characterId={gift.character.id} onClose={() => setGift(null)}/>}
+-    {gift?.action === 'gift' && <ChatGiftPicker aboveGroup character={gift.character} onClose={() => setGift(null)} onNeedEnergy={onNeedEnergy}/>}
++    {gift?.action === 'exchange' && <GiftExchangeDialog characterId={gift.character.id} onClose={returnToMembers}/>}
++    {gift?.action === 'gift' && <ChatGiftPicker aboveGroup character={gift.character} onClose={returnToMembers} onNeedEnergy={onNeedEnergy}/>}
+   </>;
+ }
+diff --git a/src/components/ChatGrowthDialog.tsx b/src/components/ChatGrowthDialog.tsx
+index c2e232ac..f7a867f6 100644
+--- a/src/components/ChatGrowthDialog.tsx
++++ b/src/components/ChatGrowthDialog.tsx
+@@ -16,11 +16,16 @@ const copy = {
+ interface Props { characterId:string; name:string; sessionId?:string; onClose:()=>void }
+ export default function ChatGrowthDialog({ characterId, name, sessionId, onClose }:Props) {
+   const panel = useRef<HTMLDivElement>(null);
+-  useDialogFocus(true, panel, onClose);
+   const [earlier, setEarlier] = useState(false);
+   const [attempt, setAttempt] = useState(0);
+   const [view, setView] = useState<ChatCharacterGrowth | 'error' | null>(null);
+   const [expanded, setExpanded] = useState<string[]>([]);
++  const stepBack = () => {
++    if (expanded.length) setExpanded(keys => keys.slice(0, -1));
++    else if (earlier) { setView(null); setEarlier(false); }
++    else onClose();
++  };
++  useDialogFocus(true, panel, stepBack);
+   const c = copy[getLang()], memory = chatMemoryWorkspaceCopy();
+   useEffect(() => {
+     let active = true;
+@@ -38,7 +43,7 @@ export default function ChatGrowthDialog({ characterId, name, sessionId, onClose
+     { key:'relationship', title:t('chatGrowthRelation'), icon:Heart, entries:view.relationship },
+   ] as const : [];
+   const visible = sections.filter(section => section.entries.length);
+-  return <Modal onClose={onClose} showClose={false} padding="p-0" layout="flex" overflow="overflow-hidden"
++  return <Modal onClose={onClose} onBack={stepBack} showClose={false} padding="p-0" layout="flex" overflow="overflow-hidden"
+     overlayClassName="z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/40"
+     width="max-w-lg" radius="rounded-t-3xl sm:rounded-3xl" maxHeight="max-h-[88%]"
+     panelRef={panel} panelClassName="chat-observatory" ariaLabel={name+' · '+t('chatGrowth')}>
+diff --git a/src/components/ChatMemoryWorkspace.tsx b/src/components/ChatMemoryWorkspace.tsx
+index 5818a94b..ba66f47d 100644
+--- a/src/components/ChatMemoryWorkspace.tsx
++++ b/src/components/ChatMemoryWorkspace.tsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useId, useRef, useState } from 'react';
++import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+ import { BookOpen, FileDown, MessagesSquare, X } from 'lucide-react';
+ import StoryMemoryManager from './StoryMemoryManager';
+ import MemorySky from './RoleplayMemorySky';
+@@ -17,13 +17,26 @@ import './ChatMemoryWorkspace.css';
+ export default function ChatMemoryWorkspace({sessionId,title,character,initialTab='chat',onClose,onEditingChange,onUpgrade,onExport,onModeChange,onGoStory,onSourceOpenChange,onBackChange}:{sessionId:string;title:string;character?:ChatCharacterMeta;onSourceOpenChange?:(open:boolean)=>void;initialTab?:'chat'|'story';onClose:()=>void;onEditingChange:(editing:boolean)=>void;onUpgrade:(plan?:MemoryUpgradePlan,benefit?:MembershipBenefit)=>void;onExport:(group?:TransferMemoryGroup)=>void;onModeChange:(mode:'in'|'out')=>Promise<void>;onGoStory?:()=>void;onBackChange?:(handler:(()=>boolean)|null)=>void}) {
+  const c=chatMemoryWorkspaceCopy(),hasStory=character?.origin==='story'&&!character.story?.card,[tab,setTab]=useState<'chat'|'story'>(hasStory?initialTab:'chat'),[dirty,setDirty]=useState(false),[revision,setRevision]=useState(0),id=useId(),tabs=useRef<HTMLDivElement>(null);
+  const setEditing=useCallback((editing:boolean)=>{setDirty(editing);onEditingChange(editing);},[onEditingChange]);
+- const selectTab=(next:'chat'|'story')=>{setTab(next);requestAnimationFrame(()=>tabs.current?.closest<HTMLElement>('[role=dialog]')?.scrollTo({top:0}));};
++ const selectTab=useCallback((next:'chat'|'story')=>{setTab(next);requestAnimationFrame(()=>tabs.current?.closest<HTMLElement>('[role=dialog]')?.scrollTo({top:0}));},[]);
++ const memoryBack=useRef<(()=>boolean)|null>(null);
++ const registerMemoryBack=useCallback((handler:(()=>boolean)|null)=>{memoryBack.current=handler;},[]);
++ useLayoutEffect(()=>{
++   onBackChange?.(()=>{
++     if(tab==='chat'&&memoryBack.current?.())return true;
++     // If the editor did not handle a dirty draft, the parent asks before discarding.
++     if(dirty||!hasStory||tab===initialTab)return false;
++     selectTab(initialTab);
++     tabs.current?.querySelector<HTMLButtonElement>('[data-tab="'+initialTab+'"]')?.focus({preventScroll:true});
++     return true;
++   });
++   return()=>onBackChange?.(null);
++ },[dirty,hasStory,initialTab,onBackChange,selectTab,tab]);
+  return <MemorySky allowSticky><div className="chat-memory-workspace" data-testid="chat-memory-workspace">
+   <div className="chat-memory-chrome"><header><div><h2>{c.title}</h2><p title={title}>{title}</p></div><div>{tab==='chat'&&CONVERSATION_TRANSFER_AVAILABLE&&<button type="button" disabled={dirty} onClick={()=>onExport()} aria-label={conversationExportCopy().exportMemory}><FileDown aria-hidden="true"/></button>}<button type="button" onClick={onClose} aria-label={t('authClose')}><X aria-hidden="true"/></button></div></header>
+   {hasStory&&<div role="tablist" aria-label={c.title} ref={tabs} onKeyDown={event=>{if(dirty)return;const keys=['ArrowLeft','ArrowRight','Home','End'];if(!keys.includes(event.key))return;event.preventDefault();const next=event.key==='Home'?'chat':event.key==='End'?'story':tab==='chat'?'story':'chat';selectTab(next);tabs.current?.querySelector<HTMLButtonElement>('[data-tab="'+next+'"]')?.focus();}}>{(['chat','story']as const).map(key=><button type="button" role="tab" key={key} id={id+'-'+key} data-tab={key} aria-selected={tab===key} tabIndex={tab===key?0:-1} aria-controls={id+'-panel-'+key} disabled={dirty&&tab!==key} onClick={()=>selectTab(key)}>{key==='chat'?<MessagesSquare size={15} aria-hidden="true"/>:<BookOpen size={15} aria-hidden="true"/>}{c[key]}</button>)}</div>}</div>
+   <section role={hasStory?'tabpanel':undefined} id={id+'-panel-chat'} aria-labelledby={hasStory?id+'-chat':undefined} hidden={tab!=='chat'}>
+-   <StoryMemoryManager onBackChange={tab==='chat'?onBackChange:undefined} onSourceOpenChange={onSourceOpenChange} refreshVersion={revision} embeddedHeader scenarioId="" mode="chat" sessionId={sessionId} onEditingChange={setEditing} onUpgrade={onUpgrade} onExport={onExport} storyTitle={title}/>
+-   {character&&<ChatEarlierMemories characterId={character.id} sessionId={sessionId} disabled={dirty} onChanged={()=>setRevision(value=>value+1)}/>}
++   <StoryMemoryManager onBackChange={registerMemoryBack} onSourceOpenChange={onSourceOpenChange} refreshVersion={revision} embeddedHeader scenarioId="" mode="chat" sessionId={sessionId} onEditingChange={setEditing} onUpgrade={onUpgrade} onExport={onExport} storyTitle={title}/>
++   {character&&<ChatEarlierMemories characterId={character.id} sessionId={sessionId} disabled={dirty||tab!=='chat'} onChanged={()=>setRevision(value=>value+1)}/>}
+   </section>
+   {hasStory&&character&&<section role="tabpanel" id={id+'-panel-story'} aria-labelledby={id+'-story'} hidden={tab!=='story'}>{tab==='story'&&<ChatStoryBackground character={character} sessionId={sessionId} onModeChange={onModeChange} onGoStory={onGoStory}/>}</section>}
+  </div></MemorySky>;
+diff --git a/src/components/ChatPage.tsx b/src/components/ChatPage.tsx
+index 8f03f899..9163f6ec 100644
+--- a/src/components/ChatPage.tsx
++++ b/src/components/ChatPage.tsx
+@@ -473,8 +473,20 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   const [charError, setCharError] = useState<string | null>(null);
+   const [charAvatar, setCharAvatar] = useState('');
+   const charEditorPanel = useRef<HTMLDivElement>(null);
+-  const closeCharEditor = () => { if (!charSaving) setCharEditorOpen(false); };
+-  useDialogFocus(charEditorOpen, charEditorPanel, closeCharEditor);
++  const originalCharacter = useRef({ form: charForm, avatar: charAvatar });
++  const closeCharEditor = () => {
++    if (charSaving) return;
++    const original = originalCharacter.current;
++    const dirty = charAvatar !== original.avatar || (Object.keys(charForm) as (keyof typeof charForm)[])
++      .some(key => charForm[key] !== original.form[key]);
++    if (!dirty || window.confirm(t('groupDiscardPrompt'))) setCharEditorOpen(false);
++  };
++  const stepBackCharEditor = () => {
++    const voices = charEditorPanel.current?.querySelector<HTMLDetailsElement>('.voice-presets[open]');
++    if (voices) { voices.open = false; voices.querySelector('summary')?.focus(); }
++    else closeCharEditor();
++  };
++  useDialogFocus(charEditorOpen, charEditorPanel, stepBackCharEditor);
+   const charAvatarRef = useRef<HTMLInputElement>(null);
+   // 【观景窗：只读查看角色的成长档案（关系/反思/日记/自画像）】
+   const [growthOpen, setGrowthOpen] = useState(false);
+@@ -637,6 +649,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   const closeHistoryLayer = () => {
+     if (renamingId) setRenamingId(null);
+     else if (historyActions) setHistoryActions(null);
++    else if (historySearch) setHistorySearch('');
+     else setHistoryOpen(false);
+   };
+   useDialogFocus(historyOpen, historyPanelRef, closeHistoryLayer);
+@@ -923,6 +936,11 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   const dailyLifeConfirmRef = useRef<HTMLDivElement>(null);
+   const [dailyLifeBusy, setDailyLifeBusy] = useState(false);
+   const [dailyLifeError, setDailyLifeError] = useState(false);
++  const stepBackCompanion = () => {
++    if (dailyLifeBusy) return;
++    if (dailyLifeConfirm) { setDailyLifeConfirm(false); setDailyLifeError(false); }
++    else setCompanionStyleOpen(false);
++  };
+   useEffect(() => {
+     if (!companionStyleOpen) { setDailyLifeConfirm(false); setDailyLifeError(false); }
+   }, [companionStyleOpen]);
+@@ -1261,7 +1279,9 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   // 【角色编辑（新建/编辑/删除）】
+   const openNewChar = (seed = '') => {
+     setEditingChar(null);
+-    setCharForm({ name: '', identity: seed.trim(), boundaries: '', voice: '', ttsVoice: '', opening: '' });
++    const form = { name: '', identity: seed.trim(), boundaries: '', voice: '', ttsVoice: '', opening: '' };
++    originalCharacter.current = { form, avatar: '' };
++    setCharForm(form);
+     setCharDraftSeeded(!!seed.trim());
+     setCharAvatar('');
+     setCharError(null);
+@@ -1270,7 +1290,9 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   const openEditChar = (c: ChatCharacterMeta) => {
+     setEditingChar(c);
+     setCharDraftSeeded(false);
+-    setCharForm({ name: c.name, identity: c.identity, boundaries: c.boundaries, voice: c.voice, ttsVoice: c.ttsVoice || '', opening: c.opening || '' });
++    const form = { name: c.name, identity: c.identity, boundaries: c.boundaries, voice: c.voice, ttsVoice: c.ttsVoice || '', opening: c.opening || '' };
++    originalCharacter.current = { form, avatar: c.avatar || '' };
++    setCharForm(form);
+     setCharAvatar(c.avatar || '');
+     setCharError(null);
+     setCharEditorOpen(true);
+@@ -2653,11 +2675,14 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+       const action = chatBackAction({
+         companion: companionStyleOpen && !chatMemoryTarget, memory: !!chatMemoryTarget, growth: growthOpen,
+         history: historyOpen, renaming: !!renamingId, list: listOpen, inboxMenu: !!inboxMenuRef.current?.open, messages: inboxSection === 'messages',
++        inboxSearch: inboxSection !== 'moments' && !!contactQuery,
++        groupsOnly: inboxSection !== 'moments' && groupsOnly && !pendingGame,
++        choosingFriend: !!pendingGame,
+         attachments: imageMenuOpen, emoji: emojiOpen, character: charMenuOpen,
+         editing: !!editTarget, quoting: !!replyTo,
+       });
+       switch (action) {
+-        case 'companion': setCompanionStyleOpen(false); break;
++        case 'companion': stepBackCompanion(); break;
+         case 'memory': stepBackChatMemory(); break;
+         case 'growth': setGrowthOpen(false); break;
+         case 'rename': setRenamingId(null); break;
+@@ -2669,6 +2694,9 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+             inboxMenuRef.current.querySelector('summary')?.focus({ preventScroll: true });
+           }
+           break;
++        case 'inbox-search': setContactQuery(''); break;
++        case 'groups': setGroupsOnly(false); break;
++        case 'cancel-game': setPendingGame(undefined); setPendingGameTarget(null); break;
+         case 'messages': selectInboxSection('messages', true); break;
+         case 'attachments':
+           setImageMenuOpen(false);
+@@ -2941,6 +2969,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+       {charEditorOpen && (
+         <Modal
+           onClose={closeCharEditor}
++          onBack={stepBackCharEditor}
+           ariaLabel={editingChar ? editingChar.name : t('chatCharTitle')}
+           panelRef={charEditorPanel} padding="p-0" closeOnOverlayClick={false}
+           showClose={false}
+@@ -4070,7 +4099,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+       {companionStyleOpen && (
+         <SettingsModalShell
+           suspended={!!chatMemoryTarget}
+-          onClose={() => setCompanionStyleOpen(false)}
++          onClose={stepBackCompanion}
+           icon={<SlidersHorizontal className="h-6 w-6" strokeWidth={2} aria-hidden="true" />}
+           title={chatLayoutCopy().settings}
+           subtitle={<span className="block truncate">{charDisplayName}</span>}
+diff --git a/src/components/ChatRecordSearch.tsx b/src/components/ChatRecordSearch.tsx
+index 1143f9f8..ac035214 100644
+--- a/src/components/ChatRecordSearch.tsx
++++ b/src/components/ChatRecordSearch.tsx
+@@ -33,7 +33,16 @@ export default function ChatRecordSearch({scope,members,onClose,onResume}:Props)
+   const today=Date.now()+8*3600000;
+   const dateKey=(days:number)=>new Date(today-(days-1)*86400000).toISOString().slice(0,10);
+   const selectedRef=useRef(selected);selectedRef.current=selected;
+-  const close=()=>{if(selectedRef.current){controller.current?.abort();seq.current += 1;setSelected(null);setContext(null);setError('');setBusy(false);requestAnimationFrame(()=>{if(list.current)list.current.scrollTop=scroll.current;resultTrigger.current?.focus({preventScroll:true});});}else onClose();};
++  const close=()=>{
++    if (filters.current?.open) {
++      filters.current.open=false;
++      filters.current.querySelector('summary')?.focus({preventScroll:true});
++      return;
++    }
++    if (!selectedRef.current) { onClose(); return; }
++    controller.current?.abort();seq.current += 1;setSelected(null);setContext(null);setError('');setBusy(false);
++    requestAnimationFrame(()=>{if(list.current)list.current.scrollTop=scroll.current;resultTrigger.current?.focus({preventScroll:true});});
++  };
+   useDialogFocus(true,panel,close);useModalBack(true,close);
+   // Capture the opening control before focusing search, so closing returns to it.
+   useEffect(()=>{panel.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus({preventScroll:true});},[]);
+diff --git a/src/components/CommunityPage.tsx b/src/components/CommunityPage.tsx
+index aac1a716..66ef9cbc 100644
+--- a/src/components/CommunityPage.tsx
++++ b/src/components/CommunityPage.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ import GrowthPublicMark from './GrowthPublicMark';
+ import { communityChannelText } from '../i18n/communityChannels';
+ import type { CommunityChannel, CommunityChannelFilter } from '../lib/communityChannel';
+@@ -51,6 +52,10 @@ export default function CommunityPage({ onBack, onOpenStory, onGoChat, onGoRolep
+   const [compose, setCompose] = useState<{ channel: CommunityChannel; prompt?: string } | null>(null);
+   const copy = communityChannelText(getLang());
+   const chooseChannel = (next: CommunityChannelFilter) => { lastChannel = next; setChannel(next); setTab('moments'); };
++  useModalBack(tab === 'stories' || channel !== 'all', () => {
++    if (tab === 'stories') setTab('moments');
++    else chooseChannel('all');
++  });
+   const prompts = channel === 'roleplay' ? copy.storyPrompts : channel === 'chat' ? copy.chatPrompts : copy.prompts;
+   const [notifyUnread, setNotifyUnread] = useState(0);
+   const [notifyOpen, setNotifyOpen] = useState(false);
+diff --git a/src/components/CommunityPostCard.tsx b/src/components/CommunityPostCard.tsx
+index 69b8b05b..fd23760d 100644
+--- a/src/components/CommunityPostCard.tsx
++++ b/src/components/CommunityPostCard.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ import type {GrowthPublicIdentity} from '../lib/growthCatalog';
+ import GrowthPublicMark from './GrowthPublicMark';
+ import {GrowthAvatar} from './GrowthAvatar';
+@@ -167,6 +168,14 @@ export default function CommunityPostCard({ post, priority = false, onLike, onRe
+   const [reported, setReported] = useState(!!post.reportedByMe);
+   const [reportBusy, setReportBusy] = useState(false);
+   const [appealBusy, setAppealBusy] = useState(false);
++  useModalBack(actionsOpen, () => { setActionsOpen(false); actionsTrigger.current?.focus({ preventScroll: true }); });
++  useModalBack(composeOpen, () => {
++    if (quickOpen) { setQuickOpen(false); return; }
++    setComposeOpen(false);
++    const opener = commentOpener.current?.isConnected ? commentOpener.current : actionsTrigger.current;
++    opener?.focus({ preventScroll: true });
++  });
++  useModalBack(reporting, () => { if (!reportBusy) setReporting(false); });
+   const channelCopy = communityChannelText(getLang());
+   const channel = communityChannelOf(post);
+   const feedText = communityFeedText(getLang());
+@@ -179,6 +188,8 @@ export default function CommunityPostCard({ post, priority = false, onLike, onRe
+   const [commentsLoading, setCommentsLoading] = useState(false);
+   const [commentsFailed, setCommentsFailed] = useState(false);
+   const [commentSort, setCommentSort] = useState('latest');
++  const [sortOpen, setSortOpen] = useState(false);
++  useModalBack(sortOpen, () => setSortOpen(false));
+   const [visibleComments, setVisibleComments] = useState(5);
+   const reactionPending = useRef(new Set<string>());
+   const commentRequestId = useRef('');
+@@ -348,7 +359,7 @@ export default function CommunityPostCard({ post, priority = false, onLike, onRe
+   const postActions = <div className="community-post-actions flex items-center">
+     <time className="community-post-time" dateTime={new Date(post.createdAt).toISOString()} title={new Date(post.createdAt).toLocaleString()}>{communityRelativeTime(post.createdAt, now, getLang())}</time>
+     {(captionOverflow || captionExpanded) && <button type="button" className="community-read-more community-caption-toggle" onClick={() => setCaptionExpanded(value => !value)} aria-expanded={captionExpanded} aria-controls={`community-caption-${post.id}`}>{captionExpanded ? feedText.less : feedText.more}</button>}
+-    {comments.length > 1 && <DropdownMenu.Root modal={false} dir={typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr'}>
++    {comments.length > 1 && <DropdownMenu.Root open={sortOpen} onOpenChange={setSortOpen} modal={false} dir={typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr'}>
+       <DropdownMenu.Trigger asChild><button type="button" className="community-comment-order" aria-label={`${feedText.commentSort}: ${commentSort === 'popular' ? feedText.popular : feedText.latest}`}><span>{commentSort === 'popular' ? feedText.popular : feedText.latest}</span><ChevronDown size={12} aria-hidden="true" /></button></DropdownMenu.Trigger>
+       <DropdownMenu.Portal><DropdownMenu.Content className="community-comment-order-menu" align="start" sideOffset={6} collisionPadding={12} aria-label={feedText.commentSort}>
+         <DropdownMenu.RadioGroup value={commentSort} onValueChange={value => { setCommentSort(value); setVisibleComments(5); }}>
+diff --git a/src/components/ConversationTransferFlow.tsx b/src/components/ConversationTransferFlow.tsx
+index b6ddce76..cbe88937 100644
+--- a/src/components/ConversationTransferFlow.tsx
++++ b/src/components/ConversationTransferFlow.tsx
+@@ -291,7 +291,9 @@ export default function ConversationTransferFlow({
+       clearInterval(timer);
+     };
+   }, [processingTaskId, index]);
++  const taskOrigin = useRef<'library' | 'import'>('import');
+   const openTask = (t: TransferPreview) => {
++    taskOrigin.current = tab === 'library' ? 'library' : 'import';
+     if (t.id !== task?.id) setDrafts({});
+     setGroupView(true);
+     setTab("import");
+@@ -599,11 +601,34 @@ export default function ConversationTransferFlow({
+     setTab(value);
+     setError("");
+   };
++  const stepBack = () => {
++    if (busy) return;
++    const entry = initialView || (context ? "export" : "import");
++    if (tab === "import" && task) {
++      const grouped = task.conversations.length > 1;
++      if (!(grouped && groupView)) {
++        if (deleting) { setDeleting(false); return; }
++        if (!result && step === "destination") { setStep("review"); setError(""); return; }
++        if (!result && settingsOpen && openCharacter !== null) { setOpenCharacter(null); return; }
++        if (!result && settingsOpen) { setSettingsOpen(false); return; }
++        if (!result && reviewOpen) { setReviewOpen(false); return; }
++        if (grouped) {
++          if (edit) setDrafts(prev => ({ ...prev, [index]: edit }));
++          setGroupView(true);
++          return;
++        }
++      }
++      changeMaterials();
++      setTab(taskOrigin.current);
++    } else if (tab !== entry) chooseTab(entry);
++    else close();
++  };
+   const destinationName =
+     target === "chat" ? c.chat : target === "story" ? c.story : c.archive;
+   return (
+     <Modal
+       onClose={close}
++      onBack={stepBack}
+       title={c.title}
+       ariaLabel={c.title}
+       width="max-w-2xl"
+diff --git a/src/components/EmojiPicker.tsx b/src/components/EmojiPicker.tsx
+index abb7a2f7..37e94eae 100644
+--- a/src/components/EmojiPicker.tsx
++++ b/src/components/EmojiPicker.tsx
+@@ -9,6 +9,7 @@ import { useState, useRef, useEffect, type CSSProperties, type FormEvent } from
+ import EmojiPickerInner, { Theme, EmojiStyle, type EmojiClickData } from 'emoji-picker-react';
+ import { X, Search, Smile, Images, Globe2, SlidersHorizontal } from 'lucide-react';
+ import { useSkin } from './skinContext';
++import { useModalBack } from '../lib/modalBack';
+ import { t } from '../i18n';
+ import StickerLibraryPicker from './StickerLibraryPicker';
+ import type {CharacterSticker} from '../lib/characterSticker';
+@@ -64,6 +65,10 @@ export default function EmojiPicker({ onPick, onPickSticker,onPickLocalSticker,
+   const [stickerSearched, setStickerSearched] = useState(false);
+   const lastSearchRef = useRef(0);
+   const searchWrapRef = useRef<HTMLDivElement>(null);
++  // The host owns the picker itself. Register subpanels only on the active tab.
++  useModalBack(mode === 'sticker' && stickerFiltersOpen, () => setStickerFiltersOpen(false));
++  useModalBack(mode === 'emoji' && emojiSearchOpen, () => setEmojiSearchOpen(false));
++  useModalBack(mode === 'emoji' && appearanceOpen, () => setAppearanceOpen(false));
+ 
+   const runStickerSearch = async (raw?: string) => {
+     const query = (raw ?? stickerQ).trim();
+diff --git a/src/components/FaqPage.tsx b/src/components/FaqPage.tsx
+index b1f0a202..f8c0f3b0 100644
+--- a/src/components/FaqPage.tsx
++++ b/src/components/FaqPage.tsx
+@@ -1,4 +1,5 @@
+ import ReadingDisclosure from './ui/ReadingDisclosure';
++import { useRouteDisclosureBack } from '../pages/routeDisclosure';
+ /**
+  * FAQ 公开页（/faq），SEO 内容页
+  * - 路由在隐私同意门之外（公开可访问，利于搜索引擎抓取）
+@@ -27,6 +28,7 @@ function setMeta(attr: 'name' | 'property', key: string, content: string) {
+ }
+ 
+ export default function FaqPage() {
++  const page = useRouteDisclosureBack();
+   const [lang, setLangState] = useState<Lang>(getLang());
+ 
+   useEffect(() => {
+@@ -103,7 +105,7 @@ export default function FaqPage() {
+       </header>
+ 
+       {/* 正文 */}
+-      <main className="container mx-auto px-4 py-8 sm:py-12 max-w-3xl">
++      <main ref={page} className="container mx-auto px-4 py-8 sm:py-12 max-w-3xl">
+         <div className="text-center mb-8 sm:mb-10">
+           <BrandHeart boxClass="w-12 h-12 sm:w-14 sm:h-14 mx-auto mb-4" iconClass="w-6 h-6 sm:w-7 sm:h-7 text-white" />
+           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink mb-2">{FAQ_TITLE[getLang()]}</h1>
+diff --git a/src/components/GrowthBook.tsx b/src/components/GrowthBook.tsx
+index 6ca6eb69..36cd71f2 100644
+--- a/src/components/GrowthBook.tsx
++++ b/src/components/GrowthBook.tsx
+@@ -10,7 +10,7 @@ import {fetchGrowth} from '../services/growth';
+ import {growthBadge,growthText,growthLevelName,GROWTH_SERIES,GROWTH_THRESHOLDS,GROWTH_BASE_XP,GROWTH_WEIGHTS,GROWTH_REWARDS,type GrowthView,type GrowthSeries} from '../lib/growthCatalog';
+ import {growthCopy,growthCondition} from '../i18n/growth';
+ import {growthRewardCopy} from '../i18n/growthRewards';
+-import {pushDeepBackHandler} from '../lib/deepBack';
++import { useModalBack } from '../lib/modalBack';
+ import GrowthBadge from './GrowthBadge';
+ import GrowthPublicMark from './GrowthPublicMark';
+ import {GrowthAvatar} from './GrowthAvatar';
+@@ -34,7 +34,11 @@ export default function GrowthBook({owner,onBack,avatar,embedded=false,active=tr
+  const select=(id:string)=>{returnSlot.current=null;if(!selected){lastFocus.current=document.activeElement as HTMLElement;listScroll.current=root.current?.closest<HTMLElement>('.overflow-y-auto')?.scrollTop||0;}setSelected(id);setMessage('');requestAnimationFrame(()=>{if(root.current?.closest<HTMLElement>('.overflow-y-auto'))root.current.closest<HTMLElement>('.overflow-y-auto')!.scrollTop=0;});};
+  const openSlot=(slot:number)=>{setBadgeSort('tier');returnSlot.current=slot;lastFocus.current=document.activeElement as HTMLElement;listScroll.current=root.current?.closest<HTMLElement>('.overflow-y-auto')?.scrollTop||0;setPickSlot(slot);setMessage('');requestAnimationFrame(()=>{if(root.current?.closest<HTMLElement>('.overflow-y-auto'))root.current.closest<HTMLElement>('.overflow-y-auto')!.scrollTop=0;});};
+  const back=useCallback(()=>{if(selected||pickSlot!==null){setSelected(null);setPickSlot(null);requestAnimationFrame(()=>{if(root.current?.closest<HTMLElement>('.overflow-y-auto'))root.current.closest<HTMLElement>('.overflow-y-auto')!.scrollTop=listScroll.current;const origin=lastFocus.current;const badgeSeries=selected?growthBadge(selected,lang)?.series:null;const near=origin?.dataset.growthNear;const fallback=(origin?.hasAttribute('data-growth-latest')?root.current?.querySelector<HTMLElement>('[data-growth-latest]'):null)||(near?root.current?.querySelector<HTMLElement>(`[data-growth-near="${near}"]`):null)||(badgeSeries?root.current?.querySelector<HTMLElement>(`[data-growth-series="${badgeSeries}"], [data-growth-special="${badgeSeries}"]`):null);const target=returnSlot.current===null?(origin?.isConnected?origin:fallback):root.current?.querySelector<HTMLElement>(`[data-growth-slot="${returnSlot.current}"]`);target?.focus({preventScroll:true});});}else if(share){setShare(false);requestAnimationFrame(()=>{const scroller=root.current?.closest<HTMLElement>('.overflow-y-auto');if(scroller)scroller.scrollTop=listScroll.current;root.current?.querySelector<HTMLElement>('.growth-share-action')?.focus({preventScroll:true});});}else onBack();},[selected,pickSlot,share,onBack,lang]);
+- useEffect(()=>{if(active)return pushDeepBackHandler(()=>{back();return true;},140);},[back,active]);
++ useModalBack(active && (selected !== null || pickSlot !== null || share || rulesOpen || !!footerOpen), () => {
++   if (selected !== null || pickSlot !== null || share) back();
++   else if (rulesOpen) setRulesOpen(false);
++   else setFooterOpen(null);
++ });
+  useEffect(()=>{if(selected||pickSlot!==null)root.current?.querySelector<HTMLElement>('[data-growth-detail], [data-growth-picker]')?.focus({preventScroll:true});},[selected,pickSlot]);
+  async function save(changes:Record<string,unknown>){if(!view||busy)return false;const focused=document.activeElement as HTMLElement;setBusy(true);setPending(changes);setMessage('');try{await fetchGrowth({revision:view.revision,...changes});return true;}catch(e){setMessage(e instanceof Error&&e.message==='GROWTH_REVISION_CONFLICT'?c.conflict:c.saveError);if(e instanceof Error&&e.message==='GROWTH_REVISION_CONFLICT')retry();return false;}finally{setBusy(false);setPending(null);requestAnimationFrame(()=>{if(focused.isConnected&&document.activeElement===document.body)focused.focus({preventScroll:true});});}}
+  const wear=async(id:string,slot:number)=>{if(!view)return false;const worn=Array.from({length:3},(_,i)=>view.worn[i]===id?'':view.worn[i]||'');worn[slot]=id;return save({worn});};
+diff --git a/src/components/HistoryModal.tsx b/src/components/HistoryModal.tsx
+index b1d609ee..bf864527 100644
+--- a/src/components/HistoryModal.tsx
++++ b/src/components/HistoryModal.tsx
+@@ -218,7 +218,7 @@ export default function HistoryModal({ open, onClose }: HistoryModalProps) {
+   }
+ 
+   return (
+-    <Modal open={open} onClose={onClose} width="max-w-2xl" maxHeight="max-h-[92vh]" overflow="" layout="flex">
++    <Modal open={open} onClose={onClose} onBack={selected ? () => setSelected(null) : onClose} width="max-w-2xl" maxHeight="max-h-[92vh]" overflow="" layout="flex">
+         <div className="text-center mb-5">
+           <div className="w-14 h-14 bg-primary rounded-full flex items-center justify-center mx-auto mb-3">
+             <History className="w-7 h-7 text-white" />
+@@ -244,4 +244,4 @@ export default function HistoryModal({ open, onClose }: HistoryModalProps) {
+         </div>
+     </Modal>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/src/components/InboxModal.tsx b/src/components/InboxModal.tsx
+index 1910f22b..280ae29c 100644
+--- a/src/components/InboxModal.tsx
++++ b/src/components/InboxModal.tsx
+@@ -5,7 +5,6 @@ import Modal from './ui/Modal';
+ import { getInbox, readInbox, type InboxLetter } from '../services/api';
+ import { getLang, t } from '../i18n';
+ import { sc } from '../i18n/storyCommunity';
+-import { useModalBack } from '../lib/modalBack';
+ import { useAppStore } from '../store/useAppStore';
+ import { storyPublicationCopy } from '../i18n/storyPublication';
+ import OwnerConversation from './OwnerConversation';
+@@ -80,8 +79,6 @@ export default function InboxModal({ initialOwnerOpen = false, open, onClose, on
+   const unread = letters.filter(letter => !letter.read).length;
+   const visibleLetters = filter === 'unread' ? letters.filter(letter => !letter.read) : letters;
+   const backToList = () => { setSelectedId(null); setOwnerOpen(false); setOwnerHelp(false); requestAnimationFrame(() => ownerTrigger.current?.focus()); };
+-  // Reading is one level deeper: phone/browser Back returns to envelopes first.
+-  useModalBack(open && (selectedId !== null || ownerOpen), backToList);
+ 
+   useEffect(() => {
+     const reset = () => { epoch.current += 1; setLetters([]); setOwnerUnread(0); setSelectedId(null); setOwnerOpen(false); setOwnerVisited(false); setReload(value => value + 1); };
+@@ -154,7 +151,12 @@ export default function InboxModal({ initialOwnerOpen = false, open, onClose, on
+   }, [open, selectedId]);
+ 
+   const stepBack = useRef(() => {});
+-  stepBack.current = () => selectedId || ownerOpen ? backToList() : callbacks.current.onClose();
++  stepBack.current = () => {
++    if (ownerOpen && ownerHelp) setOwnerHelp(false);
++    else if (selectedId || ownerOpen) backToList();
++    else if (filter === 'unread') setFilter('all');
++    else callbacks.current.onClose();
++  };
+   useEffect(() => {
+     if (!open || !panel.current) return;
+     const element = panel.current, previous = document.activeElement as HTMLElement | null;
+diff --git a/src/components/JourneyModal.tsx b/src/components/JourneyModal.tsx
+index 6b38ec0c..cb15ed9c 100644
+--- a/src/components/JourneyModal.tsx
++++ b/src/components/JourneyModal.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+ import { BookOpen, CalendarDays, ChevronDown, ChevronLeft, Compass, GitCommitHorizontal, Heart, Loader2, MessageCircleHeart, RefreshCw, Sparkles } from 'lucide-react';
+ import { getJourney, type JourneyData, type JourneyCharacter, type JourneyMoment } from '../services/api';
+@@ -118,7 +119,7 @@ function GroupTimeline({ moments, className }: { moments: JourneyMoment[]; class
+   );
+ }
+ 
+-function CharacterCard({ c, skinAvatar, moments }: { c: JourneyCharacter; skinAvatar: string; moments: JourneyMoment[] }) {
++function CharacterCard({ c, skinAvatar, moments, active }: { active: boolean; c: JourneyCharacter; skinAvatar: string; moments: JourneyMoment[] }) {
+   const name = displayName(c);
+   const panelId = useId();
+   const [open, setOpen] = useState(false);
+@@ -126,6 +127,12 @@ function CharacterCard({ c, skinAvatar, moments }: { c: JourneyCharacter; skinAv
+   const [moreMoments, setMoreMoments] = useState(false);
+   // 自画像：line-clamp 折叠 + 「展开全文/收起」切换（仅在真正截断时才显示入口）
+   const [portraitOpen, setPortraitOpen] = useState(false);
++  useModalBack(active && open, () => {
++    if (portraitOpen) setPortraitOpen(false);
++    else if (moreMoments) setMoreMoments(false);
++    else if (moreMemories) setMoreMemories(false);
++    else setOpen(false);
++  });
+   const [portraitOverflow, setPortraitOverflow] = useState(false);
+   const portraitRef = useRef<HTMLParagraphElement>(null);
+   const facts = c.facts || [];
+@@ -297,6 +304,10 @@ export function JourneyContent({ onBack, avatar, onStartMood, showBack = true }:
+       if (root.current?.parentElement) root.current.parentElement.scrollTop = positions.current[next];
+     });
+   };
++  useModalBack(view !== 'growth', () => {
++    select('growth');
++    document.getElementById(id + '-tab-growth')?.focus({ preventScroll: true });
++  });
+   const keys = (event: ReactKeyboardEvent<HTMLButtonElement>, current: JourneyView) => {
+     const rtl = document.documentElement.dir === 'rtl';
+     let index = JOURNEY_VIEWS.indexOf(current);
+@@ -323,7 +334,7 @@ export function JourneyContent({ onBack, avatar, onStartMood, showBack = true }:
+       {pending || <JourneyMoods moments={moods} onRecord={onStartMood}/>}
+     </div>
+     <div role="tabpanel" id={id + '-panel-companions'} aria-labelledby={id + '-tab-companions'} hidden={view !== 'companions'} tabIndex={0} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+-      {pending || <section aria-labelledby={id + '-companions'}><h3 id={id + '-companions'} className="mb-3 text-sm font-semibold text-ink">{t('journeyCompanions')}</h3><div className="space-y-3">{data?.characters.map(c => <CharacterCard key={c.id} c={c} skinAvatar={skinAvatar} moments={data.moments.filter(m => m.characterId === c.id && m.type !== 'mood' && m.type !== 'like')}/>)}{!data?.characters.length && <p className="text-sm text-ink-soft">{t('journeyNoMemoriesYet')}</p>}</div></section>}
++      {pending || <section aria-labelledby={id + '-companions'}><h3 id={id + '-companions'} className="mb-3 text-sm font-semibold text-ink">{t('journeyCompanions')}</h3><div className="space-y-3">{data?.characters.map(c => <CharacterCard active={view === 'companions'} key={c.id} c={c} skinAvatar={skinAvatar} moments={data.moments.filter(m => m.characterId === c.id && m.type !== 'mood' && m.type !== 'like')}/>)}{!data?.characters.length && <p className="text-sm text-ink-soft">{t('journeyNoMemoriesYet')}</p>}</div></section>}
+     </div>
+   </div>;
+ }
+diff --git a/src/components/MembershipModal.tsx b/src/components/MembershipModal.tsx
+index 0fc30524..8d4d1d43 100644
+--- a/src/components/MembershipModal.tsx
++++ b/src/components/MembershipModal.tsx
+@@ -281,7 +281,13 @@ export default function MembershipModal({ open, onClose, onOpenPay, onNeedLogin,
+     } catch { setBundleMessage(t('errNetwork')); }
+     finally { setBundleBusy(false); }
+   }
+-  return <Modal open={open} onClose={onClose} panelRef={panel} zClass="z-[130]" ariaLabel={t('membershipTitle')} width="max-w-2xl" panelClassName="member-dialog-shell" padding="p-0" radius="rounded-[28px]" maxHeight="max-h-[94dvh]" overflow="overflow-hidden" layout="flex" showClose={false}>
++  const stepBack = () => {
++    if (featureBusy || bundleBusy) return;
++    if (bundleManual && !bundleOrderId) setBundleChannel('stripe');
++    else if (pure && featureManualOpen && !featureLocked && !featureCancellable) setFeatureManualOpen(false);
++    else onClose(); // Back never cancels a reserved order or submits a payment.
++  };
++  return <Modal open={open} onClose={onClose} onBack={stepBack} panelRef={panel} zClass="z-[130]" ariaLabel={t('membershipTitle')} width="max-w-2xl" panelClassName="member-dialog-shell" padding="p-0" radius="rounded-[28px]" maxHeight="max-h-[94dvh]" overflow="overflow-hidden" layout="flex" showClose={false}>
+     <header className="member-dialog-header skin-scene energy-pass shrink-0 border-b border-clay-border/60">
+       <div className="min-w-0"><h2 tabIndex={-1} data-member-title className="text-lg font-bold tracking-tight text-ink">{intro.title}</h2>
+       <p className="text-xs leading-relaxed text-ink-soft">{currentPlan !== 'free' && <span>{t('memCurrentPlan')} · <strong className="energy-pass-tier">{currentPlan === 'mini' ? t('memberMiniName') : currentPlan === 'flagship' ? t('memberFlagshipName') : paidPlanName(currentPlan)}</strong>{memberDaysLeft != null && !wallet?.lifetime && currentPlan===userPlan ? ' · ' + t('memStatusDaysLeft', { n: memberDaysLeft }) : ''}</span>}</p>
+diff --git a/src/components/MembershipPlanOverview.tsx b/src/components/MembershipPlanOverview.tsx
+index 98c6697e..1a7c3f31 100644
+--- a/src/components/MembershipPlanOverview.tsx
++++ b/src/components/MembershipPlanOverview.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ import {weeklyMembershipCopy} from '../i18n/weeklyMembershipCopy';
+ import {isWeeklyMembershipPlan} from '../lib/weeklyMembership';
+ import { createPortal } from 'react-dom';
+@@ -40,6 +41,10 @@ export default function MembershipPlanOverview({ purchaseHelpTarget, offers, sel
+   const comparisonElement=useRef<HTMLDetailsElement>(null);
+   const [highlighted,setHighlighted]=useState<string>();
+   const [comparisonOpen,setComparisonOpen]=useState(!!focusBenefit);
++  useModalBack(!!offer && comparisonOpen, () => {
++    setComparisonOpen(false);
++    comparisonElement.current?.querySelector('summary')?.focus({ preventScroll: true });
++  });
+   const [highlightedTarget,setHighlightedTarget]=useState<Props['comparisonTarget']>();
+   const highlightedPlan=highlightedTarget?.plan;
+   const completedTarget=useRef<Props['comparisonTarget']>();
+diff --git a/src/components/MemoryScenePicker.tsx b/src/components/MemoryScenePicker.tsx
+index 5c50adfb..a7021da7 100644
+--- a/src/components/MemoryScenePicker.tsx
++++ b/src/components/MemoryScenePicker.tsx
+@@ -1,4 +1,5 @@
+-import { useId, useRef, type CSSProperties } from 'react';
++import { useModalBack } from '../lib/modalBack';
++import { useId, useRef, useState, type CSSProperties } from 'react';
+ import { Check, ChevronDown, Sparkles } from 'lucide-react';
+ import { t } from '../i18n';
+ import { keepsakeTheme, type KeepsakeThemeId } from '../lib/keepsakeThemes';
+@@ -24,6 +25,12 @@ export default function MemoryScenePicker({ sources, selectedId, onSelect, theme
+ }) {
+   const theme = keepsakeTheme(themeId), uid = useId();
+   const details = useRef<HTMLDetailsElement>(null), summary = useRef<HTMLElement>(null), options = useRef<HTMLDivElement>(null);
++  const [choosing, setChoosing] = useState(false);
++  useModalBack(choosing && !disabled && sources.length > 0, () => {
++    if (details.current) details.current.open = false;
++    setChoosing(false);
++    summary.current?.focus({ preventScroll: true });
++  });
+   const selected = sources.find(source => source.id === selectedId);
+   const style = {
+     '--scene-surface': theme.light ? (themeId === 'journal' ? '#f6f1ff' : '#fff8ed') : '#151733',
+@@ -45,7 +52,7 @@ export default function MemoryScenePicker({ sources, selectedId, onSelect, theme
+   return <div className="memory-scene-picker" style={style} data-theme={themeId} data-testid="rp-memory-scene-picker">
+     <p id={uid + '-label'} className="memory-scene-picker__label">{t('rpMemorySource')}</p>
+     {disabled || !sources.length ? <p className="memory-scene-picker__empty">{t(sources.length ? 'profileLoading' : 'rpMemoryNoSource')}</p> :
+-      <details ref={details} onToggle={() => { if (details.current?.open) revealSelected(); }} onKeyDown={event => {
++      <details ref={details} onToggle={event => { setChoosing(event.currentTarget.open); if (event.currentTarget.open) revealSelected(); }} onKeyDown={event => {
+         if (event.key === 'Escape' && details.current?.open) {
+           event.preventDefault(); event.stopPropagation(); details.current.open = false; summary.current?.focus();
+         }
+diff --git a/src/components/MemorySettingsHelp.tsx b/src/components/MemorySettingsHelp.tsx
+index 5925bd0b..4b5a9a5c 100644
+--- a/src/components/MemorySettingsHelp.tsx
++++ b/src/components/MemorySettingsHelp.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
+ import {CircleHelp} from 'lucide-react';
+ import {getLang} from '../i18n';
+@@ -6,6 +7,7 @@ import './memory-settings-help.css';
+ /** Click disclosure: also works on touch, outside click and Escape. */
+ export default function MemorySettingsHelp({label,children,revealOnOpen=false}:{label:string;children:ReactNode;revealOnOpen?:boolean}){
+  const [open,setOpen]=useState(false),id=useId(),root=useRef<HTMLSpanElement>(null),button=useRef<HTMLButtonElement>(null);
++ useModalBack(open, () => { setOpen(false); button.current?.focus({ preventScroll: true }); });
+  useEffect(()=>{
+   if(!open)return;
+   if(revealOnOpen)root.current?.querySelector<HTMLElement>('[role=note]')?.scrollIntoView({block:'nearest',behavior:'auto'});
+diff --git a/src/components/MomentComments.tsx b/src/components/MomentComments.tsx
+index c51fc318..078224db 100644
+--- a/src/components/MomentComments.tsx
++++ b/src/components/MomentComments.tsx
+@@ -37,7 +37,13 @@ export function MomentCommentComposer({target,onSend,onClose,onDismissChange}:{t
+  const [text,setText]=useState(''),[picker,setPicker]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const input=useRef<HTMLTextAreaElement>(null),alive=useRef(true),owner=useRef(target.postId+':'+(target.replyToId||''));
+  useLayoutEffect(()=>{const el=input.current;if(!el)return;el.style.height='auto';el.style.height=Math.min(96,Math.max(44,el.scrollHeight))+'px';},[text]);
+- useEffect(()=>{onDismissChange?.(()=>{if(picker){setPicker(false);input.current?.focus();return true;}return false;});return()=>onDismissChange?.(null);},[picker,onDismissChange]);
++ useLayoutEffect(()=>{
++   onDismissChange?.(()=>{
++     if(picker){setPicker(false);input.current?.focus();return true;}
++     return busy||!!text.trim()&&!window.confirm(t('groupDiscardPrompt'));
++   });
++   return()=>onDismissChange?.(null);
++ },[picker,busy,text,onDismissChange]);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{owner.current=target.postId+':'+(target.replyToId||'');input.current?.focus();},[target.postId,target.replyToId]);
+  const send=async(sticker?:CharacterSticker)=>{
+diff --git a/src/components/MomentPostComposer.tsx b/src/components/MomentPostComposer.tsx
+index bb119abe..d33d05f7 100644
+--- a/src/components/MomentPostComposer.tsx
++++ b/src/components/MomentPostComposer.tsx
+@@ -21,7 +21,15 @@ export default function MomentPostComposer({open,ownerId,onClose,onPublish,onDis
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{epoch.current++;owner.current=ownerId;setPhotos([]);setPhotoBusy(false);photoFlight.current=false;setText('');setSticker(undefined);setError('');setPicker(false);setBusy(false);},[ownerId]);
+  useLayoutEffect(()=>{const node=input.current;if(!node||!open)return;node.style.height='auto';node.style.height=Math.min(300,Math.max(104,node.scrollHeight))+'px';},[text,open]);
+- useEffect(()=>{if(!open)return;onDismissChange(()=>{if(picker){setPicker(false);return true;}if(busy||photoBusy)return true;return false;});return()=>onDismissChange(null);},[open,picker,busy,photoBusy,onDismissChange]);
++ useLayoutEffect(()=>{
++   if(!open)return;
++   onDismissChange(()=>{
++     if(picker){setPicker(false);return true;}
++     if(busy||photoBusy)return true;
++     return !!(text.trim()||sticker||photos.length)&&!window.confirm(t('groupDiscardPrompt'));
++   });
++   return()=>onDismissChange(null);
++ },[open,picker,busy,photoBusy,text,sticker,photos.length,onDismissChange]);
+  const addPhotos=async(files:FileList|null)=>{
+   if(!files||photoFlight.current||busy)return;
+   const selected=Array.from(files),room=MOMENT_PHOTO_LIMIT-photos.length,requestOwner=owner.current,requestEpoch=epoch.current;
+diff --git a/src/components/MomentRhythmSettings.tsx b/src/components/MomentRhythmSettings.tsx
+index 2aab687d..68e8d10e 100644
+--- a/src/components/MomentRhythmSettings.tsx
++++ b/src/components/MomentRhythmSettings.tsx
+@@ -1,5 +1,5 @@
+-import {useId,useRef,useState,type ReactNode} from 'react';
+-import {getLang} from '../i18n';
++import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
++import {getLang,t} from '../i18n';
+ import {momentRhythmCopy} from '../i18n/momentRhythmCopy';
+ import {momentsEnergyCopy} from '../i18n/momentsEnergyCopy';
+ import {defaultMomentRhythm,parseMomentRhythm,type MomentRhythmSettings,type MomentCharacterRhythm} from '../lib/momentRhythm';
+@@ -14,15 +14,26 @@ function Toggle({name,title,hint,checked,onChange,icon}:{name:string;title:strin
+  return <label className="moment-rhythm-toggle">{icon}<span className="moment-rhythm-toggle-copy"><span className="moment-rhythm-toggle-title">{title}</span>{hint&&<span className="moment-rhythm-toggle-hint">{hint}</span>}</span><input className="moment-rhythm-switch-input" type="checkbox" name={name} aria-label={title} checked={checked} onChange={e=>onChange(e.target.checked)}/><span className="moment-rhythm-switch" aria-hidden="true"/></label>;
+ }
+ 
+-export default function MomentRhythmSettings({settings,characters,billing,activity,onSaved,onClose}:{
++export default function MomentRhythmSettings({settings,characters,billing,activity,onSaved,onClose,onDismissChange}:{
+  settings:MomentRhythmSettings;characters:{id:string;name:string;defaults:MomentCharacterRhythm}[];
+  billing:ReactNode;onSaved:(settings:MomentRhythmSettings)=>void;onClose:()=>void;
++ onDismissChange:(handler:(()=>boolean)|null)=>void;
+  activity?:{enabled:boolean;busy:boolean;error:boolean;onToggle:()=>void};
+ }){
+  const c=momentRhythmCopy[getLang()],energyCopy=momentsEnergyCopy[getLang()],uid=useId();
+  const form=useRef<HTMLFormElement>(null);
+  const [draft,setDraft]=useState(()=>({...settings,quiet:{...settings.quiet},characters:Object.fromEntries(Object.entries(settings.characters).map(([id,routine])=>[id,{...routine}]))})),[selected,setSelected]=useState(characters[0]?.id||'');
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false),[invalidField,setInvalidField]=useState('');
++ const original=useRef(draft);
++ useLayoutEffect(()=>{
++   onDismissChange(()=>{
++     if(busy)return true;
++     const details=form.current?.querySelector<HTMLDetailsElement>('details[open]');
++     if(details){details.open=false;details.querySelector('summary')?.focus();return true;}
++     return JSON.stringify(draft)!==JSON.stringify(original.current)&&!window.confirm(t('groupDiscardPrompt'));
++   });
++   return()=>onDismissChange(null);
++ },[busy,draft,onDismissChange]);
+  const update=(patch:Partial<MomentRhythmSettings>)=>{setDraft(prev=>({...prev,...patch}));setError('');setSaved(false);setInvalidField('');};
+  const person=characters.find(p=>p.id===selected),custom=draft.characters[selected],routine=custom||person?.defaults;
+  const updatePerson=(patch:Partial<MomentCharacterRhythm>)=>{if(routine)update({characters:{...draft.characters,[selected]:{...routine,...patch}}});};
+@@ -39,7 +50,7 @@ export default function MomentRhythmSettings({settings,characters,billing,activi
+    }
+    const owner=getStoredUser()?.userId;setBusy(true);setError('');setSaved(false);
+    try{const result=await saveMomentRhythm(draft);if(owner!==getStoredUser()?.userId)return;
+-    if(result.success&&result.data){onSaved(result.data.settings);setDraft(result.data.settings);setSaved(true);}else setError(result.code==='MOMENT_RHYTHM_INVALID'?c.invalid:c.failed);
++    if(result.success&&result.data){original.current=result.data.settings;onSaved(result.data.settings);setDraft(result.data.settings);setSaved(true);}else setError(result.code==='MOMENT_RHYTHM_INVALID'?c.invalid:c.failed);
+    }catch{if(owner===getStoredUser()?.userId)setError(c.failed);}finally{setBusy(false);}
+   }}>
+    <fieldset disabled={busy} className="moment-rhythm-body">
+diff --git a/src/components/MoonlitRoom.tsx b/src/components/MoonlitRoom.tsx
+index 2627261d..2e8f1707 100644
+--- a/src/components/MoonlitRoom.tsx
++++ b/src/components/MoonlitRoom.tsx
+@@ -33,6 +33,19 @@ const copy = {
+ interface Props { owner: string; petId: CompanionId; docked: boolean; onClose: () => void; onMinimize: () => void }
+ type Access = 'checking' | 'allowed' | 'denied' | 'error';
+ 
++/** Reuse the iframe's own controls, which restore focus and update its journal state. */
++function backFromJournal(editor: HTMLElement) {
++  const journal = editor.querySelector('#journal:not([hidden])');
++  if (!journal) return false;
++  const album = journal.querySelector<HTMLButtonElement>('#album:not([hidden]) #albumBack');
++  if (album) { album.click(); return true; }
++  const journey = journal.querySelector<HTMLDetailsElement>('#journey[open]');
++  if (journey) { journey.open = false; journey.querySelector('summary')?.focus(); return true; }
++  const art = journal.querySelector<HTMLButtonElement>('#viewArt[aria-expanded="true"]');
++  if (art) { art.click(); art.focus(); return true; }
++  return false;
++}
++
+ function Thought({ action }: { action: string }) {
+   if (action === 'gift') return <Gift color="#aa5e2a" fill="#ffd05f" size={18} />;
+   if (action === 'sleep') return <MoonStar color="#be7a28" fill="#ffd365" size={18} />;
+@@ -68,12 +81,16 @@ export default function MoonlitRoom({ owner, petId, docked, onClose, onMinimize
+     useAppStore.getState().setAppearanceOpen(false);
+     onMinimize();
+   }, [onMinimize]);
+-  const back = () => {
+-    const editor = frame.current?.contentDocument?.querySelector<HTMLDialogElement>('#editor[open]');
++  const back = useCallback(() => {
++    const doc = frame.current?.contentDocument;
++    const editor = doc?.querySelector<HTMLDialogElement>('#editor[open]');
++    if (editor && backFromJournal(editor)) return;
++    const portrait = doc?.querySelector<HTMLButtonElement>('#portrait[aria-pressed="true"]');
+     if (editor && typeof editor.close === 'function') editor.close();
+     else if (editor) editor.dispatchEvent(new Event('cancel'));
++    else if (portrait) portrait.click();
+     else onClose();
+-  };
++  }, [onClose]);
+   useModalBack(!docked, back);
+ 
+   useEffect(() => {
+@@ -132,7 +149,7 @@ export default function MoonlitRoom({ owner, petId, docked, onClose, onMinimize
+       if (!docked) el.querySelector('button')?.focus();
+     }
+     const fallback = (event: KeyboardEvent) => {
+-      if (event.key === 'Escape') { event.preventDefault(); onClose(); }
++      if (event.key === 'Escape') { event.preventDefault(); back(); }
+     };
+     if (!native && !docked) document.addEventListener('keydown', fallback);
+     return () => {
+@@ -142,7 +159,7 @@ export default function MoonlitRoom({ owner, petId, docked, onClose, onMinimize
+       else el.removeAttribute('open');
+       if (!docked && trigger?.isConnected) trigger.focus({ preventScroll: true });
+     };
+-  }, [docked, onClose]);
++  }, [docked, back]);
+ 
+   useLayoutEffect(() => {
+     const el = frame.current;
+@@ -155,12 +172,12 @@ export default function MoonlitRoom({ owner, petId, docked, onClose, onMinimize
+     const restore = () => setFloating(false);
+     const readThought = () => setThought({ action: el.dataset.thought || '', label: el.dataset.thoughtLabel || '' });
+     el.addEventListener('moonlit-thought', readThought);
+-    el.addEventListener('moonlit-close', onClose);
++    el.addEventListener('moonlit-close', back);
+     el.addEventListener('moonlit-retry', retry);
+     el.addEventListener('moonlit-float', float);
+     el.addEventListener('moonlit-restore', restore);
+     return () => {
+-      el.removeEventListener('moonlit-close', onClose);
++      el.removeEventListener('moonlit-close', back);
+       el.removeEventListener('moonlit-retry', retry);
+       el.removeEventListener('moonlit-float', float);
+       el.removeEventListener('moonlit-restore', restore);
+@@ -170,7 +187,7 @@ export default function MoonlitRoom({ owner, petId, docked, onClose, onMinimize
+       if (shell) delete shell.dataset.editing;
+       el.dispatchEvent(new Event('moonlit-dispose'));
+     };
+-  }, [access, revision, onClose, minimize, retry, owner, petId]);
++  }, [access, revision, back, minimize, retry, owner, petId]);
+ 
+   useLayoutEffect(() => {
+     if (docked && (access === 'denied' || access === 'error')) { onClose(); return; }
+@@ -268,6 +285,11 @@ export default function MoonlitRoom({ owner, petId, docked, onClose, onMinimize
+           tabIndex={docked ? -1 : 0} aria-hidden={docked}
+           onLoad={e => {
+             const doc = e.currentTarget.contentDocument;
++            // Some mobile browsers send cancel directly to the inner native dialog.
++            const editor = doc?.querySelector<HTMLDialogElement>('#editor');
++            editor?.addEventListener('cancel', event => {
++              if (backFromJournal(editor)) event.preventDefault();
++            });
+             if (doc?.URL === 'about:srcdoc' && !doc.querySelector('#pet[data-boot]')) setAccess('error');
+           }} /> :
+         <div className="moonlit-room__message" role="status">
+diff --git a/src/components/NovelBookplate.tsx b/src/components/NovelBookplate.tsx
+index dc2fb3cc..9f7052e0 100644
+--- a/src/components/NovelBookplate.tsx
++++ b/src/components/NovelBookplate.tsx
+@@ -1,4 +1,6 @@
+ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
++import { useState } from 'react';
++import { useModalBack } from '../lib/modalBack';
+ import { Ellipsis, PencilLine, Trash2 } from 'lucide-react';
+ 
+ /** The work ID keeps the binding stable after a rename or a shelf reorder. */
+@@ -37,7 +39,9 @@ export function NovelBookplate({ workId }: { workId: string }) {
+ export function NovelWorkMenu({ label, rename, remove, busy, onRename, onRemove }: {
+   label: string; rename: string; remove: string; busy: boolean; onRename: () => void; onRemove: () => void;
+ }) {
+-  return <DropdownMenu.Root modal={false}>
++  const [open, setOpen] = useState(false);
++  useModalBack(open, () => setOpen(false));
++  return <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+     <DropdownMenu.Trigger asChild>
+       <button type="button" className="novel-work-options" aria-label={label} disabled={busy}><Ellipsis size={21} aria-hidden="true" /></button>
+     </DropdownMenu.Trigger>
+diff --git a/src/components/PayModal.tsx b/src/components/PayModal.tsx
+index ebc0c87d..768a98c6 100644
+--- a/src/components/PayModal.tsx
++++ b/src/components/PayModal.tsx
+@@ -87,6 +87,7 @@ interface PayModalProps {
+   /** Habit card that opened this checkout; carried into the order for aggregate attribution. */
+   habit?: string;
+   onClose: () => void;
++  returnToMembership?: boolean;
+   onNeedLogin?: (selection: {plan: PlanKey; focus: 'plan'|'credit'; packId?: string; billing: 'payment'|'subscription'; term: PayTerm;channel?:PaymentChannel}) => void;
+   onOpenMembership?: (family?: 'features' | 'bundle', combination?: {plan: 'plus' | 'pro' | 'max'; packId: string}) => void;
+   onCreditPackChange?: (packId: string) => void;
+@@ -99,7 +100,7 @@ interface PayModalProps {
+ 
+ const NO_CREDIT_PACKS: CreditPack[] = [];
+ 
+-export default function PayModal({ open, plan = 'plus', days, term: requestedTerm = 'monthly', canceled = false, initialBillingMode = 'payment',initialChannel='stripe', initialCreditPackId, focus = 'plan', habit, onClose, onNeedLogin: requestLogin, onOpenMembership, onCreditPackChange, onSwitchPlan }: PayModalProps) {
++export default function PayModal({ open, plan = 'plus', days, term: requestedTerm = 'monthly', canceled = false, initialBillingMode = 'payment',initialChannel='stripe', initialCreditPackId, focus = 'plan', habit, onClose, returnToMembership, onNeedLogin: requestLogin, onOpenMembership, onCreditPackChange, onSwitchPlan }: PayModalProps) {
+   const checkout = checkoutCopy[getLang()];
+   const receiptCopy = paymentCopy[getLang()];
+   const panel = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
+@@ -731,12 +732,19 @@ export default function PayModal({ open, plan = 'plus', days, term: requestedTer
+     :busy||(showUpgrade?(upgradeLoading||!!upgrade?.error||!upgradeQuote):creditMode?!selectedPack:renewalAction?!pp||!renewalAmount:!pp||!(billingMode==='subscription'?subPrice:oncePrice));
+   // 早退放在所有 Hook 之后（本组件由 Home 条件挂载，open 恒为 true；这样任何调用顺序都不会变）
+   if (!open) return null;
+-  if (!creditMode && !requestedPlan) return <Modal open={open} onClose={onClose} panelRef={panel} title={checkout.memberTitle} zClass="z-[130]">
++  const stepBack = () => {
++    if (manualBusy || busy) return;
++    if (manualOpen && !manualStatus.orderId && initialChannel !== 'wechat') changeChannel('stripe');
++    else if (mode !== focus) setMode(focus);
++    else if (returnToMembership && onOpenMembership) onOpenMembership();
++    else onClose();
++  };
++  if (!creditMode && !requestedPlan) return <Modal open={open} onClose={onClose} onBack={stepBack} panelRef={panel} title={checkout.memberTitle} zClass="z-[130]">
+     <p className="text-sm leading-relaxed text-ink">{t('memberPlanUnavailable')}</p>
+     {onOpenMembership && <button type="button" onClick={() => onOpenMembership('bundle')} className="mt-3 min-h-11 w-full rounded-xl bg-primary-strong px-4 text-white">{membershipIntroCopy[getLang()].changePlan}</button>}
+   </Modal>;
+   return (
+-    <Modal open={open} onClose={onClose} panelRef={panel} showClose={false} width={creditMode ? 'max-w-2xl' : undefined} panelClassName={'payment-dialog overscroll-contain' + (creditMode ? ' payment-dialog-energy' : '')} padding="p-0" layout="flex" overflow="overflow-hidden" maxHeight="max-h-[94dvh]" zClass="z-[130]" ariaLabel={creditMode ? checkout.energyTitle : checkout.memberTitle}>
++    <Modal open={open} onClose={onClose} onBack={stepBack} panelRef={panel} showClose={false} width={creditMode ? 'max-w-2xl' : undefined} panelClassName={'payment-dialog overscroll-contain' + (creditMode ? ' payment-dialog-energy' : '')} padding="p-0" layout="flex" overflow="overflow-hidden" maxHeight="max-h-[94dvh]" zClass="z-[130]" ariaLabel={creditMode ? checkout.energyTitle : checkout.memberTitle}>
+       <PaymentDialogHeader energy={creditMode} title={creditMode ? checkout.energyTitle : checkout.memberTitle} onClose={onClose} onBack={!creditMode && onOpenMembership ? () => onOpenMembership() : undefined} backLabel={membershipIntroCopy[getLang()].changePlan} />
+       <PurchaseFamilyTabs value={creditMode ? 'credit' : 'bundle'} disabled={busy || manualBusy} onChange={family => {
+         if (family === 'credit') { setMode('credit'); setMessage(''); return; }
+diff --git a/src/components/PersonalEnergyLedger.tsx b/src/components/PersonalEnergyLedger.tsx
+index fc8ad13d..fbef296d 100644
+--- a/src/components/PersonalEnergyLedger.tsx
++++ b/src/components/PersonalEnergyLedger.tsx
+@@ -1,3 +1,4 @@
++import { ModalBackContext, useModalBack } from '../lib/modalBack';
+ import { useEffect, useRef, useState } from 'react';
+ import { ArrowLeft, ChevronDown, ChevronRight, ReceiptText } from 'lucide-react';
+ import { getPersonalEnergyLedger } from '../services/api';
+@@ -31,9 +32,10 @@ function useLedger(userId: string, range: Range, revision: number, category?: st
+   return { data, busy, error, load, retry: () => load(request.cursor) };
+ }
+ 
+-function LedgerView({ userId, range, onRangeChange }: { userId: string; range: Range; onRangeChange: (range: Range) => void }) {
++function LedgerView({ active, userId, range, onRangeChange }: { active: boolean; userId: string; range: Range; onRangeChange: (range: Range) => void }) {
+   const lang = getLang(), c = personalEnergyLedgerCopy[lang];
+   const [selected, setSelected] = useState<string | null>(null);
++  useModalBack(active && selected !== null, () => setSelected(null));
+   const [revision, setRevision] = useState(0);
+   const overview = useLedger(userId, range, revision);
+   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
+@@ -101,25 +103,32 @@ function ProjectTotals({ userId, category, range }: { userId: string; category:
+   </div>;
+ }
+ 
+-function LedgerContent({ userId }: { userId: string }) {
++function LedgerContent({ userId, active }: { userId: string; active: boolean }) {
+   const c = personalEnergyLedgerCopy[getLang()];
+   const [range, setRange] = useState<Range>('week');
+   const container = useRef<HTMLDivElement>(null);
+   const changedRange = useRef(false);
+   useEffect(() => { if (changedRange.current) { container.current?.querySelector('select')?.focus(); changedRange.current = false; } }, [range]);
+   return <div ref={container} className="pb-2">
+-    <LedgerView key={range} userId={userId} range={range} onRangeChange={next => { changedRange.current = true; setRange(next); }} />
++    <LedgerView active={active} key={range} userId={userId} range={range} onRangeChange={next => { changedRange.current = true; setRange(next); }} />
+     <details className="mt-2 text-xs text-ink-soft"><summary className="min-h-8 cursor-pointer rounded-md py-1.5 focus-visible:outline-2 focus-visible:outline-primary">{c.notes}</summary><div className="space-y-1 pb-1 leading-relaxed">{range === 'week' && <p>{c.scope}</p>}<p>{c.recordNote}</p><p>{c.history}</p></div></details>
+   </div>;
+ }
+ 
+-export default function PersonalEnergyLedger({ userId, initialOpen = false }: { userId: string; initialOpen?: boolean }) {
++export default function PersonalEnergyLedger({ userId, initialOpen = false, active = true }: { userId: string; initialOpen?: boolean; active?: boolean }) {
+   const [expanded, setExpanded] = useState(false);
+   const root = useRef<HTMLDetailsElement>(null);
++  const backScope = useModalBack(active && expanded, () => {
++    if (root.current) {
++      root.current.open = false;
++      setExpanded(false);
++      root.current.querySelector('summary')?.focus({ preventScroll: true });
++    }
++  });
+   const c = personalEnergyLedgerCopy[getLang()];
+   useEffect(() => { if (initialOpen && root.current) { root.current.open = true; root.current.scrollIntoView({ block: 'start' }); root.current.querySelector('summary')?.focus(); } }, [initialOpen]);
+   return <details ref={root} style={{ scrollMarginTop: 12 }} className="group/energy-ledger mt-3 rounded-xl border border-clay-border bg-clay-bg/50 px-3" data-testid="personal-energy-ledger" onToggle={e => setExpanded(e.currentTarget.open)}>
+     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg py-2 text-primary-text focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"><ReceiptText className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{c.title}</span><span className="mt-0.5 block text-xs text-ink-soft">{c.hint}</span></span><ChevronDown className="h-4 w-4 shrink-0 group-open/energy-ledger:rotate-180" aria-hidden="true" /></summary>
+-    {expanded && <LedgerContent key={userId} userId={userId} />}
++    {expanded && <ModalBackContext.Provider value={backScope}><LedgerContent key={userId} userId={userId} active={active} /></ModalBackContext.Provider>}
+   </details>;
+ }
+diff --git a/src/components/PetalCompanionHost.tsx b/src/components/PetalCompanionHost.tsx
+index 42059130..d571c6c6 100644
+--- a/src/components/PetalCompanionHost.tsx
++++ b/src/components/PetalCompanionHost.tsx
+@@ -3,6 +3,7 @@ import { MOONLIT_OPEN } from '../lib/moonlitRoom';
+ import { isPlayableCompanion, type CompanionId } from '../lib/companionCatalog';
+ import { getStoredUser, getToken } from '../services/api';
+ import { installCompanionSync } from '../lib/companionAccount';
++import LazyDialogLoading from './ui/LazyDialogLoading';
+ 
+ const Room = lazy(() => import('./MoonlitRoom'));
+ export default function PetalCompanionHost() {
+@@ -32,7 +33,7 @@ export default function PetalCompanionHost() {
+   }, [close]);
+   if (!mode) return null;
+   const owner = getToken() ? getStoredUser()?.userId || '' : 'guest';
+-  return <Suspense fallback={null}>
++  return <Suspense fallback={<LazyDialogLoading onClose={close} />}>
+     <Room key={owner + ':' + petId} owner={owner} petId={petId} docked={mode === 'dock'} onClose={close} onMinimize={minimize} />
+   </Suspense>;
+ }
+diff --git a/src/components/PetalCompanionSettings.tsx b/src/components/PetalCompanionSettings.tsx
+index a0e2f3e1..a27f43ce 100644
+--- a/src/components/PetalCompanionSettings.tsx
++++ b/src/components/PetalCompanionSettings.tsx
+@@ -5,6 +5,7 @@ import type { PremiumAppearanceThemeId } from '../lib/appearanceCatalog';
+ import { skinVariant } from '../lib/skinArtwork';
+ import { playableCompanionIds as companionIds, companions, featuredCompanion, petAccess, petMovie, petPortrait } from '../lib/companionCatalog';
+ import { openMoonlitRoom, petScene, usePetProgress } from '../lib/moonlitRoom';
++import { useModalBack } from '../lib/modalBack';
+ import type { AppearanceThemeCatalog } from '../services/api';
+ import './MoonlitEntry.css';
+ 
+@@ -43,10 +44,12 @@ export function MoonlitThemeBenefit({ petId }: { petId: PremiumAppearanceThemeId
+   const c = copy[lang];
+   const name = companions[petId].name[lang];
+   const [show, setShow] = useState(false);
++  const trigger = useRef<HTMLButtonElement>(null);
++  useModalBack(show, () => { setShow(false); trigger.current?.focus(); });
+   const preview = c.preview.replace('{name}', name);
+   return <div className="mt-2 text-[13px] font-semibold leading-relaxed text-primary-text">
+     <p>{c.included.replace('{name}', name)}</p>
+-    <button type="button" aria-expanded={show} className="flex min-h-11 items-center gap-2 text-left underline underline-offset-4"
++    <button ref={trigger} type="button" aria-expanded={show} className="flex min-h-11 items-center gap-2 text-left underline underline-offset-4"
+       data-testid="moonlit-preview" onClick={() => setShow(v => !v)}>
+       <PlayCircle aria-hidden="true" className="shrink-0" size={20} />
+       {show ? c.dismiss : preview}
+@@ -113,6 +116,12 @@ export default function PetalCompanionSettings({ theme, catalog, loading, error,
+   const { name, rank, bond, sleeping } = usePetProgress(petId, available);
+   const goal = rank.next === null ? c.max : c.remaining(rank.next - rank.value);
+   const watching = preview === petId && state === 'locked';
++  const dismissPreview = () => {
++    setPreview(null);
++    watch.current?.focus({ preventScroll: true });
++    watch.current?.scrollIntoView({ block: 'center', inline: 'nearest' });
++  };
++  useModalBack(watching, dismissPreview);
+   const movieLabel = c.preview.replace('{name}', name);
+   // On short screens the whole clip can start below the fold. Only move
+   // the sheet when the player explicitly requests a preview.
+@@ -214,11 +223,7 @@ export default function PetalCompanionSettings({ theme, catalog, loading, error,
+       {watching && <div className="moonlit-entry__preview">
+         <video ref={film} className="moonlit-entry__film" src={petMovie(petId)}
+           poster={petPortrait(petId)} width={360} height={450} autoPlay muted playsInline controls aria-label={movieLabel} />
+-        <button type="button" className="moonlit-entry__hide" onClick={() => {
+-          setPreview(null);
+-          watch.current?.focus({ preventScroll: true });
+-          watch.current?.scrollIntoView({ block: 'center', inline: 'nearest' });
+-        }}>{c.dismiss}</button>
++        <button type="button" className="moonlit-entry__hide" onClick={dismissPreview}>{c.dismiss}</button>
+       </div>}
+     </section>
+   );
+diff --git a/src/components/PreferencePanel.tsx b/src/components/PreferencePanel.tsx
+index 1016a1b5..33d9d099 100644
+--- a/src/components/PreferencePanel.tsx
++++ b/src/components/PreferencePanel.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ /**
+  * 通用偏好编辑面板（单一数据源 / single source of truth）
+  * 覆盖：地区口音 · 语气程度 · 智能贴合 · 故事风格（「陪伴方式」档位于 2026-09-23 整体退场）
+@@ -170,6 +171,7 @@ export default function PreferencePanel({ onFeedback, showStoryStyle = false, va
+   const [outreachSubjects, setOutreachSubjects] = useState<{ subjectKey: string; feature: string; label: string; muted: boolean }[]>([]);
+   const [mutedBusy, setMutedBusy] = useState<string | null>(null);
+   const [muteOpen, setMuteOpen] = useState(false);
++  useModalBack(muteOpen, () => setMuteOpen(false));
+   // 直达「主动找我」：滚动 + 高亮用
+   const pushRef = useRef<HTMLDivElement>(null);
+   const [pushPulse, setPushPulse] = useState(false);
+diff --git a/src/components/PreferencesModal.tsx b/src/components/PreferencesModal.tsx
+index b4a4ef27..b41f4ce1 100644
+--- a/src/components/PreferencesModal.tsx
++++ b/src/components/PreferencesModal.tsx
+@@ -12,6 +12,7 @@ import type { PwaInstallMode } from '../hooks/usePwaInstall';
+ 
+ interface PreferencesModalProps {
+   open: boolean;
++  suspended?: boolean;
+   onClose: () => void;
+   onFeedback?: () => void;
+   onRequestMembership?: () => void; // 会员引导（保留接口；深度思考最大档已对所有档位开放）
+@@ -22,11 +23,12 @@ interface PreferencesModalProps {
+   onOpenInstallGuide?: () => void;
+ }
+ 
+-export default function PreferencesModal({ open, onClose, onFeedback, onRequestMembership, focusProactivePush = false, pwaInstall = null, onOpenInstallGuide }: PreferencesModalProps) {
++export default function PreferencesModal({ open, suspended, onClose, onFeedback, onRequestMembership, focusProactivePush = false, pwaInstall = null, onOpenInstallGuide }: PreferencesModalProps) {
+   if (!open) return null;
+   return (
+     <SettingsModalShell
+       open={open}
++      suspended={suspended}
+       onClose={onClose}
+       icon={<Settings2 className="h-6 w-6" strokeWidth={2} aria-hidden="true" />}
+       title={t('profilePrefs')}
+diff --git a/src/components/ProfileModal.tsx b/src/components/ProfileModal.tsx
+index 13f1b236..a05fddd8 100644
+--- a/src/components/ProfileModal.tsx
++++ b/src/components/ProfileModal.tsx
+@@ -12,7 +12,6 @@ import { useCallback, useEffect, useState, useRef, type KeyboardEvent } from 're
+ import { profileNavigationCopy, type ProfileTab } from '../i18n/profileNavigation';
+ import {GrowthEntry,GrowthNameMark} from './GrowthBook';
+ import {JourneyContent} from './JourneyModal';
+-import {pushDeepBackHandler} from '../lib/deepBack';
+ import { Crown, User as UserIcon, Gift, LogOut, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Ticket, Mail, Pencil, Copy, Check, FileDown, Upload } from 'lucide-react';
+ import { openConversationTransfer } from '../lib/conversationTransfer';
+ import { conversationExportCopy, conversationTransferEntryLabel } from '../i18n/conversationExport';
+@@ -116,14 +115,13 @@ export default function ProfileModal({ suspended = false, initialEnergyLedger =
+    */
+   const [recordsView, setRecordsView] = useState(false);
+   const [growthView,setGrowthView]=useState(false);
+-  const energyLedger = open && user?.userId && quota?.creditEnabled && <PersonalEnergyLedger key={'ledger-' + user.userId} userId={user.userId} initialOpen={initialEnergyLedger} />;
+   const [tab, setTab] = useState<ProfileTab>(initialEnergyLedger || confirmedEnergyReceipt ? 'energy' : 'profile');
++  const energyLedger = open && user?.userId && quota?.creditEnabled && <PersonalEnergyLedger key={'ledger-' + user.userId} userId={user.userId} initialOpen={initialEnergyLedger} active={tab === 'energy'} />;
+   const tablist = useRef<HTMLDivElement>(null);
+   const tabScroll = useRef<Record<ProfileTab, number>>({ profile: 0, energy: 0, rewards: 0, account: 0 });
+   const referralScroll = useRef(0);
+   const growthBody=useRef<HTMLDivElement>(null),growthScroll=useRef(0);
+   const leaveGrowth=()=>{setGrowthView(false);requestAnimationFrame(()=>{if(growthBody.current)growthBody.current.scrollTop=growthScroll.current;document.querySelector<HTMLElement>('[data-testid="growth-entry"]')?.focus({preventScroll:true});});};
+-  useEffect(()=>{if(!open||suspended||!growthView)return;return pushDeepBackHandler(()=>{leaveGrowth();return true;},130);},[open,suspended,growthView]);
+   const [referralView,setReferralView] = useState<ReferralView>('share');
+ 
+   useEffect(() => {
+@@ -170,10 +168,6 @@ export default function ProfileModal({ suspended = false, initialEnergyLedger =
+       document.querySelector<HTMLButtonElement>(`[data-testid="${referralView === 'records' ? 'profile-invite-records' : 'profile-share-rewards'}"]`)?.focus({ preventScroll: true });
+     });
+   }, [referralView]);
+-  useEffect(() => {
+-    if (!open || suspended || !recordsView) return;
+-    return pushDeepBackHandler(() => { leaveReferral(); return true; }, 130);
+-  }, [open, suspended, recordsView, leaveReferral]);
+ 
+   useEffect(() => {
+     if (!open) return;
+@@ -383,6 +377,16 @@ export default function ProfileModal({ suspended = false, initialEnergyLedger =
+       open={open}
+       suspended={suspended}
+       onClose={onClose}
++      onBack={() => {
++        if (growthView) leaveGrowth();
++        else if (recordsView) leaveReferral();
++        else if (tab === 'profile' && nickEditing) { if (!busy) closeNickEditor(); }
++        else if (tab === 'account' && settingsOpen) setSettingsOpen(false);
++        else if (tab !== 'profile') {
++          selectTab('profile');
++          tablist.current?.querySelector<HTMLButtonElement>('[data-profile-tab="profile"]')?.focus({ preventScroll: true });
++        } else onClose();
++      }}
+       icon={growthView ? <button type="button" aria-label={t('journeyClose')} onClick={leaveGrowth} className="flex h-11 w-11 items-center justify-center rounded-xl text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><ChevronLeft size={20} className="rtl:rotate-180" aria-hidden="true"/></button> : recordsView ? <Gift className="h-6 w-6" strokeWidth={2} aria-hidden="true" /> : <UserIcon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />}
+       title={growthView ? t('journeyTitle') : recordsView ? referralText.title : t('myProfile')}
+       subtitle={growthView ? undefined : recordsView
+diff --git a/src/components/RoleplayArchiveBrowser.tsx b/src/components/RoleplayArchiveBrowser.tsx
+index c8a0e348..8520d718 100644
+--- a/src/components/RoleplayArchiveBrowser.tsx
++++ b/src/components/RoleplayArchiveBrowser.tsx
+@@ -25,6 +25,7 @@ export default function RoleplayArchiveBrowser({ busy, onClose, onContinue, rend
+   const back = () => {
+     if (sortOpen) setSortOpen(false);
+     else if (historyOpen) setHistoryOpen(false);
++    else if (query) setQuery('');
+     else onClose();
+   };
+   useDialogFocus(true, panel, back);
+diff --git a/src/components/RoleplayHistoryModal.tsx b/src/components/RoleplayHistoryModal.tsx
+index e6bf28bf..1cf8479f 100644
+--- a/src/components/RoleplayHistoryModal.tsx
++++ b/src/components/RoleplayHistoryModal.tsx
+@@ -79,7 +79,8 @@ export default function RoleplayHistoryModal({ scenarioId, mode = 'solo', chatSe
+   const panelRef = useRef<HTMLDivElement>(null);
+   const sequence = useRef(0);
+ 
+-  useDialogFocus(!sharing&&!suspended, panelRef, onClose);
++  const backFromIndex = view === 'index' ? () => setView('read') : undefined;
++  useDialogFocus(!sharing&&!suspended, panelRef, backFromIndex ?? onClose);
+ 
+   const load = useCallback(async (request: HistoryReadRequest, sessionId: string) => {
+     const current = ++sequence.current;
+@@ -213,6 +214,7 @@ export default function RoleplayHistoryModal({ scenarioId, mode = 'solo', chatSe
+       ariaLabel={headerTitle}
+       panelRef={panelRef}
+       onClose={onClose}
++      onBack={backFromIndex}
+       width="max-w-[560px]"
+       padding="p-0"
+       radius="rounded-t-[26px] sm:rounded-[26px]"
+@@ -233,7 +235,7 @@ export default function RoleplayHistoryModal({ scenarioId, mode = 'solo', chatSe
+         subtitle={headerSubtitle}
+         onClose={onClose}
+         closeLabel={t('rpHiddenHistoryClose')}
+-        onBack={view === 'index' ? () => setView('read') : undefined}
++        onBack={backFromIndex}
+         backLabel={t('rpHiddenHistoryBack')}
+         tone="settings"
+         compact
+diff --git a/src/components/RoleplayMemoryConstellation.tsx b/src/components/RoleplayMemoryConstellation.tsx
+index bc9a711c..0e38673b 100644
+--- a/src/components/RoleplayMemoryConstellation.tsx
++++ b/src/components/RoleplayMemoryConstellation.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
++import { useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+ import MemorySky, { memorySkyAction } from './RoleplayMemorySky';
+ import './star-map-layout.css';
+ import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Download, GitBranch, Info, Palette, Pencil, Plus, Search, Share2, Sparkles, Star, Trash2, ZoomIn } from 'lucide-react';
+@@ -27,6 +27,7 @@ function formatMemoryDate(at:number|null):string {
+ const action = memorySkyAction + ' inline-flex items-center justify-center';
+ 
+ interface Props {
++ backRef?: Ref<() => boolean>;
+  embedded?: boolean;
+  initialView?:'journey'|'memories'|'discover'; revision?:string;
+  onEnergyQuote?:(kind:MemoryEnergyKind,id?:string)=>Promise<MemoryEnergyQuote>;
+@@ -37,7 +38,7 @@ interface Props {
+  onDiscover?:(token:string)=>Promise<MemoryEnergyResult<RoleplayMemorySuggestion>>;
+  onOpenKeepsake?:(memory:{id:string;name:string;date:string;quote?:string})=>void;
+ }
+-export default function RoleplayMemoryConstellation({embedded=false,initialView='memories',revision='',onEnergyQuote,initialMemoryId=null,memories=[],messages=[],ready=true,variant='full',className='',onCollect,onDiscover,onReload,onOpenKeepsake,themeId='starlight',storyTitle='',characterName='',storyKey='',themeSlot}:Props){
++export default function RoleplayMemoryConstellation({backRef,embedded=false,initialView='memories',revision='',onEnergyQuote,initialMemoryId=null,memories=[],messages=[],ready=true,variant='full',className='',onCollect,onDiscover,onReload,onOpenKeepsake,themeId='starlight',storyTitle='',characterName='',storyKey='',themeSlot}:Props){
+  const theme=keepsakeTheme(themeId),uid=useId(),c=starMapCopy();
+  const [query,setQuery]=useState(''),[filter,setFilter]=useState<CollectionFilter>('all');
+  const filtered=findCollectedMemories(memories,query,filter);
+@@ -83,7 +84,13 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+   } catch {setError(true)} finally {setBusy(false)}
+  };
+  const openSaved=(id:string,reset=false)=>{if(reset){setQuery('');setFilter('all');}setSelectedId(id);setPage(Math.floor(Math.max(0,(reset?findCollectedMemories(memories):filtered).findIndex(m=>m.id===id))/8));setSourceOpen(true);setView('memories');requestAnimationFrame(()=>{originalHeading.current?.focus({preventScroll:true});originalHeading.current?.scrollIntoView({block:'start'});});};
++ const cancelRemoval=()=>{
++  setRemoving(false);
++  requestAnimationFrame(()=>removeRef.current?.focus());
++ };
+  const returnToCollection=()=>{
++  if(busy)return;
++  if(removing){cancelRemoval();return}
+   setSourceOpen(false);setRemoving(false);
+   requestAnimationFrame(()=>{
+    const entry=savedListRef.current?.querySelectorAll<HTMLButtonElement>('button')[visible.findIndex(memory=>memory.id===selected?.id)];
+@@ -92,6 +99,14 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+    entry?.scrollIntoView({block:'nearest'});
+   });
+  };
++ useImperativeHandle(backRef,()=>()=>{
++  if(busy||posterBusy||discoverBusy)return true;
++  if(view==='memories'&&sourceOpen){returnToCollection();return true}
++  if(view==='memories'&&query){setQuery('');setPage(0);return true}
++  if(view==='discover'&&adding){setAdding(false);return true}
++  if(view==='share'&&posterExpanded){setPosterExpanded(false);return true}
++  return false;
++ });
+  const discover=async(token:string)=>{if(!onDiscover||discoverBusy)throw Error('story busy');setDiscoverBusy(true);try{const revision=sourceRevisionRef.current;const result=await onDiscover(token);if(revision===sourceRevisionRef.current){setSuggestions(result.items);setDiscovered(true)}return result.billing}finally{setDiscoverBusy(false)}};
+  useEffect(()=>{
+   if(view==='share'&&!memories.length)setView('memories');
+@@ -202,7 +217,7 @@ export default function RoleplayMemoryConstellation({embedded=false,initialView=
+    <div className="rp-save-actions">
+     {removing ? <>
+      <button type="button" disabled={busy||!ready} className="rp-remove" onClick={()=>void save(selected.id,null)}>{copy.remove}</button>
+-     <button type="button" disabled={busy} onClick={()=>{setRemoving(false);requestAnimationFrame(()=>removeRef.current?.focus())}}>{copy.cancel}</button>
++      <button type="button" disabled={busy} onClick={cancelRemoval}>{copy.cancel}</button>
+     </> : <>
+      <button type="button" disabled={busy||!ready||!editTitle.trim()} onClick={()=>void save(selected.id,selected.quote,selected.choice,editTitle,selected.kind)}>
+       <Pencil size={14} aria-hidden="true"/>{t('rpMemoryRename')}
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index 8c289fa3..b14e830f 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -165,7 +165,7 @@ import { detectStuck, detectOocMeta, recordBridgeEvent, isIdleEnough, canShowBri
+ import RoleplayRichText from './RoleplayRichText';
+ const RoleplayHistoryModal = lazyDialog(() => import('./RoleplayHistoryModal'));
+ import RoleplayStatusCard from './RoleplayStatusCard';
+-const RoleplayStatusSettings = lazyPanel(() => import('./RoleplayStatusSettings'));
++const RoleplayStatusSettings = lazyDialog(() => import('./RoleplayStatusSettings'));
+ import RoleplayJourneyLink from './RoleplayJourneyLink';
+ import MemoryCapacityNotice from './MemoryCapacityNotice';
+ const StoryOrganizationPanel = lazy(() => import('./StoryOrganizationPanel'));
+@@ -234,6 +234,10 @@ import { ROLEPLAY_OVERLAY, ROLEPLAY_PANEL_SHADOW, ROLEPLAY_PANEL_SURFACE, ROLEPL
+ // AI 文游（千世书引擎 + 字体）体积大，且仅在点开「AI 文游」时才需要 → 懒加载独立分包，
+ // 让普通角色扮演用户不下载整套引擎，也减轻主页预载角色扮演 chunk 的负担
+ const WenyouPage = lazy(() => import('./WenyouPage'));
++function WenyouLoading({ onBack }: { onBack: () => void }) {
++  useModalBack(true, onBack);
++  return <PageLoading onBack={onBack} />;
++}
+ // AI 狼人杀同样是「一级模式」的独立分包：只在点开狼人杀时才加载
+ const WolfchaHost = lazy(() => import('./WolfchaHost'));
+ 
+@@ -1394,6 +1398,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+   const [rewriteMemoryOpen, setRewriteMemoryOpen] = useState(false);
+   const rewriteMemoryOrigin = useRef('');
+   const memoryBack = useRef<(() => boolean) | null>(null);
++  const collectionBack = useRef<(() => boolean) | null>(null);
+   const rememberMemoryBack = useCallback((handler: (() => boolean) | null) => { memoryBack.current = handler; }, []);
+   const [storyInputLimits,setStoryInputLimits]=useState<Record<string,number>>();
+   const [organizationBadge,setOrganizationBadge]=useState<OrganizationStatus|null>(null);
+@@ -3216,7 +3221,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+    *
+    * 层级与「弹层也算一层」的优先级全在纯函数 `resolveRpBack()`（`src/lib/rpDeepBack.ts`，有单测钉死）；
+    * 这里只负责落地：弹层 → 关掉最上面那个；对局 → `leaveChat()`（**必须与页内 ← 同源**，
+-   * 它还要记「落幕余音」桥的账）；子页 → 回列表；列表 → 返回 false 交回 Home 关掉本模块（= 小愈主界面）；
++   * 它还要记「落幕余音」桥的账）；子页 → 回列表；列表 → 调用 Home 传入的 onBack；
+    * 文游 → 返回 false，让文游子树自己的处理器先把内部层级退完再退出。
+    *
+    * ⚠️ 注册必须放在下面各个 `if (stage === …) return` 之前（Hooks 规则）。
+@@ -3235,7 +3240,9 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+   /** 关抽屉入口也要最新一份（返回键处理器只注册一次，会闭包住首帧的旧值） */
+   const requestClosePrefRef = useRef(requestClosePref);
+   useEffect(() => { requestClosePrefRef.current = requestClosePref; });
+-  useModalBack(!!customConfirm, () => { if (!customConfirmBusy) setCustomConfirm(null); });
++  useModalBack(nickEditing && (stage === 'detail' || (stage === 'list' && customConfirm?.kind === 'publish')), () => {
++    if (!nickBusy && !customConfirmBusy) { setNickEditing(false); setNickMsg(null); }
++  });
+   useModalBack(stage === 'chat' && prefOpen, requestClosePref);
+   useModalBack(!!guestEnergyWarn, () => setGuestEnergyWarn(null));
+   const [discardPersonalization, setDiscardPersonalization] = useState(false);
+@@ -3257,7 +3264,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     rpEnterGenRef.current++;
+     setStage(entry?.parent ?? 'list');
+   };
+-  const rpBackRef = useRef<{ stage: RpStage; open: RpOverlay[]; exitCustom: () => void }>({ stage, open: [], exitCustom });
++  const rpBackRef = useRef<{ stage: RpStage; open: RpOverlay[]; exitCustom: () => void; onBack: () => void }>({ stage, open: [], exitCustom, onBack });
+   useLayoutEffect(() => {
+     const open: RpOverlay[] = [];
+     if (rpCoachOpen) open.push('coach');
+@@ -3273,7 +3280,8 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     if (storyInfoOpen) open.push('storyInfo');
+     if (tipOpen) open.push('tip');
+     if (rpMoreOpen) open.push('more');
+-    rpBackRef.current = { stage, open, exitCustom };
++    if (stage === 'list' && searchQuery) open.push('search');
++    rpBackRef.current = { stage, open, exitCustom, onBack };
+   });
+   /** The browser checkpoint and page arrow share the registered layer decision below. */
+   const rpGoUp = useCallback(() => requestAppBack(), []);
+@@ -3295,6 +3303,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         else if (d.overlay === 'memory') stepBackMemoryRef.current();
+         else if (d.overlay === 'storyInfo') closeStoryInfo();
+         else if (d.overlay === 'tip') setTipOpen(false);
++        else if (d.overlay === 'search') setSearchQuery('');
+         else if (d.overlay === 'more') {
+           setRpMoreOpen(false);
+           rpMoreRef.current?.querySelector('button')?.focus({ preventScroll: true });
+@@ -3308,8 +3317,10 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         rpEnterGenRef.current++;
+         setStage('list');
+         return true;
+-      default:
+-        // 'delegate'（文游子树自己管）/ 'exit'（列表层）：不消费 → 交给下一个处理器，或由 Home 关掉本模块
++      case 'exit':
++        snap.onBack();
++        return true;
++      case 'delegate':
+         return false;
+     }
+   }), [finishRpCoach]); // finishRpCoach 是 useCallback([]) → 常量，等于「只注册一次」
+@@ -5792,10 +5803,12 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       }} />
+   );
+ 
++  // The normal handler delegates to Wenyou. Until the lazy chunk mounts, the
++  // fallback itself must consume Back so it cannot fall through to Home.
+   // ===== AI 文游（人生模拟器，千世书引擎移植） =====
+   if (stage === 'wenyou') {
+     return (
+-      <Suspense fallback={<PageLoading onBack={() => setStage('list')} />}>
++      <Suspense fallback={<WenyouLoading onBack={() => setStage('list')} />}>
+         <WenyouPage onBack={() => setStage('list')} initialResumeId={initialWenyouGame} onGoChat={onGoChat} />
+       </Suspense>
+     );
+@@ -6039,7 +6052,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         )}
+         <div className="rp-library-header sticky top-0 z-10 bg-white/85 backdrop-blur border-b border-gray-100">
+           <div className="max-w-2xl mx-auto px-3 py-2 flex items-center justify-between">
+-            <button onClick={onBack} aria-label={t('rpBackPrevious')} title={t('rpBackPrevious')} className="flex items-center text-sm text-ink-soft hover:text-gray-700 transition-colors p-2 -ml-2 min-h-[44px] min-w-[48px]">
++            <button onClick={rpGoUp} aria-label={t('rpBackPrevious')} title={t('rpBackPrevious')} className="flex items-center text-sm text-ink-soft hover:text-gray-700 transition-colors p-2 -ml-2 min-h-[44px] min-w-[48px]">
+               <ArrowLeft className="w-5 h-5" />
+             </button>
+             <p className="font-semibold text-gray-800">{t('rpModuleTitle')}</p>
+@@ -9592,7 +9605,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                 />
+               </div>
+               <fieldset disabled={prefSaving} className="min-w-0 space-y-3"><StoryPacingPresets value={prefDraft} onChange={setPrefDraft} />
+-              <StoryPresetLibrary kind="writing" value={{ preference: prefDraft }} onApply={v => { if (!prefSaving) setPrefDraft(v.preference || ""); }} /></fieldset>
++              <StoryPresetLibrary suspended={prefDiscardOpen} kind="writing" value={{ preference: prefDraft }} onApply={v => { if (!prefSaving) setPrefDraft(v.preference || ""); }} /></fieldset>
+               <section className="border-t border-clay-border pt-4 !mt-6" data-testid="rp-more-settings">
+                 <div className="space-y-4 pb-3">
+               <div className="flex items-center justify-between gap-4 py-1">
+@@ -9803,6 +9816,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+               {/* 普通入口先回顾；专属旅程／星图入口保留其明确目的地。 */}
+               <StoryMemoryManager worldbookScenario={s||undefined} onEditWorldbookScenario={()=>{if(s){setMemoryOpen(false);void handlePersonalizeScenario(s,true);}}} onClose={rewriteMemoryOpen ? undefined : closeMemoryPanel} recentMessages={sending ? messages.slice(0,-1) : messages} key={`${authUser?.userId || getDeviceId()}:${s?.id}:${rpMode}:${getStoryRun(s?.id || '', rpMode)}`} scenarioId={s?.id || ''} mode={rpMode}
+                 onBackChange={rememberMemoryBack}
++                onCollectionBack={() => collectionBack.current?.() ?? false}
+                 initialOmittedMemoryIds={memoryInitialView==='memory-limit'?memoryOmittedIds:undefined} storyInput={{style:narrativeStyle,adult:unlimitedOn,draftTokens:turnForecast.draftTokens}} initialCollection={memoryInitialView === 'journey' || !!memoryFocusId} initialSettings={memoryInitialView === 'settings'} initialMemoryLimit={memoryInitialView === 'memory-limit'} keepsakes={collectedMemories} themeId={collectionThemeId} storyTitle={s?.title || ''}
+                 instructions={{style:narrativeStyle,person:aiPerson,inner:innerOn,onSaved:p=>{setCustomSystemEnabled(p.roleplayCustomSystemEnabled===true);setCustomSystemPrompt(p.roleplayCustomSystemPrompt||'');}}}
+                 onScenarioSaved={(content,at)=>{if(s)replacePersonalizedScenario(s.id,content,at);}}
+@@ -9836,6 +9850,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                 onUpgrade={(plan,benefit) => { setMemoryOpen(false); if(plan&&onMemoryUpgrade)onMemoryUpgrade(plan,benefit??'story-input-limit');else onOpenMembership?.(undefined,'features',benefit??'story-input-limit'); }}>
+               <RoleplayMemoryConstellation
+                 embedded
++                backRef={collectionBack}
+                 key={`${authUser?.userId || getDeviceId()}:${s?.id}:${rpMode}:${memoryReload}:${memoryInitialView}:${memoryFocusId}`}
+                 initialView={memoryInitialView === 'settings'||memoryInitialView === 'memory-limit' ? 'memories' : memoryInitialView}
+                 onEnergyQuote={quoteMemoryOperation}
+diff --git a/src/components/ShopGiftEvents.tsx b/src/components/ShopGiftEvents.tsx
+index 40ef2bd1..d094203f 100644
+--- a/src/components/ShopGiftEvents.tsx
++++ b/src/components/ShopGiftEvents.tsx
+@@ -167,8 +167,13 @@ export function GiftExchangeDialog({
+   onClose: () => void;
+ }) {
+   const panel = useRef<HTMLDivElement>(null);
+-  useDialogFocus(true, panel, onClose);
+-  useModalBack(true, onClose);
++  const stepBack = () => {
++    const detail = panel.current?.querySelector<HTMLDetailsElement>('details[open]');
++    if (detail) { detail.open = false; detail.querySelector('summary')?.focus(); }
++    else onClose();
++  };
++  useDialogFocus(true, panel, stepBack);
++  useModalBack(true, stepBack);
+   useEffect(() => {
+     window.addEventListener("auth-changed", onClose);
+     return () => window.removeEventListener("auth-changed", onClose);
+diff --git a/src/components/ShopGiftFlow.tsx b/src/components/ShopGiftFlow.tsx
+index 57e21602..144bae57 100644
+--- a/src/components/ShopGiftFlow.tsx
++++ b/src/components/ShopGiftFlow.tsx
+@@ -32,6 +32,7 @@ interface Props {
+   item?: ShopKeepsakeItem;
+   product?: ShopProductView;
+   initialVariantId?: string;
++  onBackToProduct?: (variantId?: string) => void;
+   onNeedEnergy?: () => void;
+   characters: ChatCharacterMeta[];
+   initialCharacter?: ChatCharacterMeta;
+@@ -73,6 +74,7 @@ export default function ShopGiftFlow({
+   product,
+   fromChat,
+   initialVariantId,
++  onBackToProduct,
+   onNeedEnergy,
+   characters,
+   initialCharacter,
+@@ -126,12 +128,16 @@ export default function ShopGiftFlow({
+   const [reactionFailed, setReactionFailed] = useState(false);
+   const askedRef = useRef(false);
+   const panel = useRef<HTMLDivElement>(null);
+-  useDialogFocus(!addingCharacter, panel, () => {
+-    if (!sending) onClose();
+-  });
+-  useModalBack(!addingCharacter, () => {
+-    if (!sending) onClose();
+-  });
++  const canChangeRecipient = step === "note" && !initialCharacter && !uncertain;
++  const stepBack = () => {
++    if (sending) return;
++    // Never reopen a settled gift or turn a pending retry into a fresh purchase.
++    if (canChangeRecipient) setStep("pick");
++    else if (step === "pick" && onBackToProduct) onBackToProduct(variantId);
++    else onClose();
++  };
++  useDialogFocus(!addingCharacter, panel, stepBack);
++  useModalBack(!addingCharacter, stepBack);
+   useEffect(() => {
+     panel.current
+       ?.querySelector<HTMLElement>("#shop-gift-title")
+@@ -222,9 +228,9 @@ export default function ShopGiftFlow({
+         <div className="shrink-0 px-5 pt-3">
+           <div className="mx-auto h-1 w-10 rounded-full bg-clay-border" />
+           <div className="mt-3 flex items-center gap-2">
+-            {step === "note" && !initialCharacter && !uncertain && (
++            {canChangeRecipient && (
+               <button
+-                onClick={() => setStep("pick")}
++                onClick={stepBack}
+                 className="w-11 h-11 rounded-full bg-clay-muted flex items-center justify-center text-ink-soft"
+                 aria-label={t("shopBack")}
+               >
+diff --git a/src/components/ShopMoments.tsx b/src/components/ShopMoments.tsx
+index 69f21af2..b8bf3ac4 100644
+--- a/src/components/ShopMoments.tsx
++++ b/src/components/ShopMoments.tsx
+@@ -17,7 +17,7 @@ import MomentsEnergyBar from './MomentsEnergyBar';
+ import { timeAgo } from "../lib/shopTime";
+ import { useSkin } from './skinContext';
+ import { useDialogFocus } from "../hooks/useDialogFocus";
+-import { useModalBack } from "../lib/modalBack";
++import { ModalBackContext, useModalBack } from "../lib/modalBack";
+ import ShopProductArtwork from "./ShopProductArtwork";
+ import { MomentCommentList, MomentCommentComposer } from './MomentComments';
+ import { momentCommentError } from './momentCommentError';
+@@ -125,9 +125,22 @@ export default function ShopMoments({ open, onClose, authorFilter, embedded = fa
+   const cancelLoad=useCallback(()=>{loadEpoch.current++;},[]);
+   const owner = useRef(getStoredUser()?.userId);
+   const loaded = useRef(false);
+-  const dismiss = () => {if(energyDetailsOpen){setEnergyDetailsOpen(false);return;}if(interactionsOpen){setInteractionsOpen(false);return;}if(actions){panel.current?.querySelector<HTMLButtonElement>(`[data-moment-post="${CSS.escape(actions)}"] .moment-action-toggle`)?.focus({preventScroll:true});setActions(null);return;}if(settingsOpen){setSettingsOpen(false);return;}const menu=panel.current?.querySelector<HTMLButtonElement>('[data-comment-menu-toggle][aria-expanded=true]');if(menu){menu.click();return;}if(composerDismiss.current?.())return;if(posting){setPosting(false);return;}if(commentTarget)closeComment();else onClose();};
++  const dismiss = () => {
++    if(energyDetailsOpen){setEnergyDetailsOpen(false);return;}
++    if(interactionsOpen){setInteractionsOpen(false);return;}
++    if(actions){
++      panel.current?.querySelector<HTMLButtonElement>(`[data-moment-post="${CSS.escape(actions)}"] .moment-action-toggle`)?.focus({preventScroll:true});
++      setActions(null);return;
++    }
++    const menu=panel.current?.querySelector<HTMLButtonElement>('[data-comment-menu-toggle][aria-expanded=true]');
++    if(menu){menu.click();return;}
++    if(composerDismiss.current?.())return;
++    if(settingsOpen){setSettingsOpen(false);return;}
++    if(posting){setPosting(false);return;}
++    if(commentTarget)closeComment();else onClose();
++  };
+   useDialogFocus(open&&!embedded&&!posting&&!deleteTarget&&!energyDetailsOpen&&!personCard.isOpen, panel, dismiss);
+-  useModalBack(open&&!personCard.isOpen&&(!embedded||posting||!!commentTarget||!!actions||settingsOpen||interactionsOpen||energyDetailsOpen), dismiss);
++  const backScope=useModalBack(open&&!personCard.isOpen&&!deleteTarget&&!energyDetailsOpen, dismiss);
+   useEffect(() => {
+     if (!actions) return;
+     panel.current?.querySelector<HTMLButtonElement>(`#moment-actions-${CSS.escape(actions)} button:not(:disabled)`)?.focus({preventScroll:true});
+@@ -326,7 +339,7 @@ export default function ShopMoments({ open, onClose, authorFilter, embedded = fa
+           <p>{getLang()==='en'?'Activity settings are not available yet. Reload to try again.':getLang()==='zh-TW'?'互動設定尚未取得，請重新載入。':'互动设置尚未获取，请重新加载。'}</p>
+           <button type="button" disabled={loading||refreshing} onClick={()=>void load(false)}>{t('shopRetry')}</button>
+         </div>}
+-        {settingsOpen&&rhythmSettings&&<MomentRhythmSettings settings={rhythmSettings} characters={rhythmCharacters} activity={energy?{enabled:energy.enabled,busy:aiBusy,error:aiError,onToggle:()=>void toggleAi()}:undefined} onSaved={setRhythmSettings} onClose={()=>setSettingsOpen(false)} billing={<p>{billingCopy.notice}</p>}/>}
++        {settingsOpen&&rhythmSettings&&<MomentRhythmSettings settings={rhythmSettings} characters={rhythmCharacters} activity={energy?{enabled:energy.enabled,busy:aiBusy,error:aiError,onToggle:()=>void toggleAi()}:undefined} onSaved={setRhythmSettings} onClose={()=>setSettingsOpen(false)} onDismissChange={registerComposerDismiss} billing={<p>{billingCopy.notice}</p>}/>}
+         <div ref={feedScroller} hidden={settingsOpen} data-testid="moments-feed-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+24px)]" style={{WebkitOverflowScrolling:'touch'}}>
+           {interactionsOpen?<MomentInteractionInbox onRead={()=>{cancelLoad();setLoading(false);setRefreshing(false);}} onOpen={openInteraction} avatar={item=><Avatar name={item.characterName} avatar={item.avatar} isCompanion={item.characterId==='xiaoyu'}/>}/>:<>
+           <div className="moments-cover relative mb-10 bg-primary-lighter">
+@@ -410,8 +423,10 @@ export default function ShopMoments({ open, onClose, authorFilter, embedded = fa
+           </div>
+           </>}
+         </div>
+-        {commentTarget&&<MomentCommentComposer key={commentTarget.postId+':'+(commentTarget.replyToId||'')} target={commentTarget} onDismissChange={registerComposerDismiss} onSend={sendComment} onClose={closeComment}/>}
+-        <MomentPostComposer photosEnabled={photosEnabled} open={open&&posting} ownerId={owner.current} onClose={()=>setPosting(false)} onPublish={publishOwn} onDismissChange={registerComposerDismiss}/>
++        <ModalBackContext.Provider value={backScope}>
++          {commentTarget&&<MomentCommentComposer key={commentTarget.postId+':'+(commentTarget.replyToId||'')} target={commentTarget} onDismissChange={registerComposerDismiss} onSend={sendComment} onClose={closeComment}/>}
++          <MomentPostComposer photosEnabled={photosEnabled} open={open&&posting} ownerId={owner.current} onClose={()=>setPosting(false)} onPublish={publishOwn} onDismissChange={registerComposerDismiss}/>
++        </ModalBackContext.Provider>
+         {personCard.view}
+         {deleteTarget&&<MomentDeleteDialog busy={commentBusy} onClose={()=>setDeleteTarget(null)} onDelete={()=>void deleteOwn(deleteTarget)}/>}
+       </div>
+diff --git a/src/components/ShopSheet.tsx b/src/components/ShopSheet.tsx
+index cb134dd4..200677b0 100644
+--- a/src/components/ShopSheet.tsx
++++ b/src/components/ShopSheet.tsx
+@@ -76,7 +76,8 @@ export default function ShopSheet({
+   const [query, setQuery] = useState('');
+   const [sort, setSort] = useState<ShopSort>('default');
+   const [layout, setLayout] = useState<'grid'|'list'>('grid');
+-  const [detail, setDetail] = useState<ShopProductView | null>(null);
++  const [detailView, setDetail] = useState<{ product: ShopProductView; variantId?: string } | null>(null);
++  const detail = detailView?.product;
+   const [buying, setBuying] = useState(false);
+   const [buyError, setBuyError] = useState("");
+   const [toast, setToast] = useState("");
+@@ -103,7 +104,12 @@ export default function ShopSheet({
+   const searchInput = useRef<HTMLInputElement>(null);
+   const resetPosition = () => scrollArea.current?.scrollTo({top:0});
+   const resetBrowse = () => {setQuery('');setCat('all');setSort('default');resetPosition();searchInput.current?.focus();};
+-  const dismissShop = () => {if(tab==='store'&&query){setQuery('');resetPosition();searchInput.current?.focus();}else onClose();};
++  const dismissShop = () => {
++    if (tab === 'keepsake') { setTab('store'); resetPosition(); }
++    else if (query) { setQuery(''); resetPosition(); }
++    else if (cat !== 'all' || sort !== 'default') { setCat('all'); setSort('default'); resetPosition(); }
++    else onClose();
++  };
+   useDialogFocus(
+     open &&
+       !detail &&
+@@ -358,7 +364,7 @@ export default function ShopSheet({
+                 <button type="button" onClick={resetBrowse} className="mt-4 min-h-11 rounded-xl bg-primary px-4 text-sm font-medium text-white">{t('shopResetBrowse')}</button>
+               </div>}
+               <div className="shop-browse-grid mt-2" data-layout={layout}>
+-                {products.map((product,index)=><ShopProductCard key={product.id} product={product} eager={index<6} onOpen={()=>{setDetail(product);setBuyError('');}}/>)}
++                {products.map((product,index)=><ShopProductCard key={product.id} product={product} eager={index<6} onOpen={()=>{setDetail({product});setBuyError('');}}/>)}
+               </div>
+               {/* 已有好物 */}
+               <div className="mt-5">
+@@ -531,6 +537,7 @@ export default function ShopSheet({
+         {detail && (
+           <ProductSheet
+             product={detail}
++            initialVariantId={detailView?.variantId}
+             buying={buying}
+             error={buyError}
+             signedIn={!!authUser}
+@@ -558,6 +565,10 @@ export default function ShopSheet({
+           <ShopGiftFlow
+             product={sendProduct.product}
+             initialVariantId={sendProduct.variantId}
++            onBackToProduct={variantId => {
++              setDetail({ product: sendProduct.product, variantId });
++              setSendProduct(null);
++            }}
+             characters={characters}
+             onCharacterAdded={entry => setCharacters(previous => [...previous.filter(c => c.id !== entry.id), entry])}
+             onClose={() => {
+@@ -610,6 +621,7 @@ export default function ShopSheet({
+ 
+ export function ProductSheet({
+   product,
++  initialVariantId,
+   buying,
+   error,
+   signedIn,
+@@ -619,6 +631,7 @@ export function ProductSheet({
+   onEnergy,
+ }: {
+   product: ShopProductView;
++  initialVariantId?: string;
+   buying: boolean;
+   error: string;
+   signedIn: boolean;
+@@ -639,7 +652,7 @@ export function ProductSheet({
+   const isPhone = product.id === "device-phone";
+   const atCapacity =
+     product.delivery === "instance" && product.ownedCount >= product.maxPerUser;
+-  const [variantId, setVariantId] = useState(product.variants?.[0]?.id);
++  const [variantId, setVariantId] = useState(initialVariantId ?? product.variants?.[0]?.id);
+   return (
+     <div
+       className="fixed inset-0 z-[75] flex items-end justify-center bg-ink/35 backdrop-blur-[2px]"
+diff --git a/src/components/SkinSwitcher.tsx b/src/components/SkinSwitcher.tsx
+index c4e7c7af..75a97f2d 100644
+--- a/src/components/SkinSwitcher.tsx
++++ b/src/components/SkinSwitcher.tsx
+@@ -1,3 +1,4 @@
++import { useModalBack } from '../lib/modalBack';
+ /**
+  * 界面主题选择器：五套经典免费主题 + 账号永久付费主题。
+  * 锁定主题先展示详情，再由明确的二次操作购买，避免点预览卡就误扣元气。
+@@ -332,6 +333,17 @@ export default function SkinSwitcher({ bubblePage = false, onShowThemes, showHea
+     const timer = window.setTimeout(() => warmHomeSkin(candidate), 350);
+     return () => window.clearTimeout(timer);
+   }, [bubblePage, candidate, comparing, locked]);
++  useModalBack(bubblePage ? !!bubblePreview : comparing || (!!selectedLocked && !skinCampaignActive), () => {
++    if (busy) return;
++    if (bubblePage) setBubblePreview(null);
++    else if (comparing) setPreviewId(null);
++    else {
++      setAvatarPreview(null);
++      setSelectedLocked(null);
++      setNotice(null);
++      setInsufficient(false);
++    }
++  });
+   const browse = (step: number) => {
+     const index = skins.findIndex(item => item.id === candidate.id);
+     setPreviewId(skins[(index + step + skins.length) % skins.length]?.id ?? null);
+diff --git a/src/components/StoryBgmPanel.tsx b/src/components/StoryBgmPanel.tsx
+index d59dbd5b..d413a9f5 100644
+--- a/src/components/StoryBgmPanel.tsx
++++ b/src/components/StoryBgmPanel.tsx
+@@ -9,6 +9,7 @@ import { getLang, t } from '../i18n';
+ import { setForScenario, tracksOfSet, type BgmTrack } from '../lib/storyBgm';
+ import { bgmTrackLabel } from '../lib/storyBgmLabels';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
++import { useModalBack } from '../lib/modalBack';
+ import { AMBIENCE_MAX_VOLUME, clipById } from '../lib/storyAmbience';
+ import type { ScenarioBgm } from '../hooks/useScenarioBgm';
+ import type { StoryAmbience } from '../hooks/useStoryAmbience';
+@@ -27,6 +28,7 @@ export interface StoryBgmPanelProps {
+ export default function StoryBgmPanel({ open, onClose, scenario, bgm, ambience }: StoryBgmPanelProps) {
+   const panelRef = useRef<HTMLDivElement>(null);
+   useDialogFocus(open, panelRef, onClose);
++  useModalBack(open, onClose);
+   if (!open) return null;
+   const set = scenario ? setForScenario(scenario) : 'S1';
+   const lang = getLang();
+diff --git a/src/components/StoryBookPanel.tsx b/src/components/StoryBookPanel.tsx
+index 5db734e2..38ce3f41 100644
+--- a/src/components/StoryBookPanel.tsx
++++ b/src/components/StoryBookPanel.tsx
+@@ -245,6 +245,7 @@ export default function StoryBookPanel({
+     setBooks((old) => [b, ...old.filter((x) => x.id !== b.id)]);
+   };
+   const appearanceChanged = !!book && !!appearance && (JSON.stringify(appearance) !== JSON.stringify(appearanceOf(book)) || pendingCover !== undefined);
++  const routeBooks = books.filter(b => b.runId === runId && (!b.mode || b.mode === mode));
+   const leaveState = useRef({busy, dirty: !!edit || appearanceChanged});
+   leaveState.current = {busy, dirty: !!edit || appearanceChanged};
+   const canLeave = useCallback(() => {
+@@ -253,10 +254,22 @@ export default function StoryBookPanel({
+     return window.confirm(getLang() === 'en' ? 'Discard unsaved book changes and leave?' : getLang() === 'zh-TW' ? '放棄未儲存的小說修改並離開？' : '放弃未保存的小说修改并离开？');
+   }, []);
+   const goBack = useCallback(() => {
++    if (lock.current || busy) return;
++    if (!book && deleteBook) { setDeleteBook(null); return; }
++    if (!book && creatingProject && routeBooks.length) {
++      setCreatingProject(false);
++      return;
++    }
++    if (book && edit) {
++      if (canLeave()) setEdit(null);
++      return;
++    }
++    if (book && showEnding && !book.chapters.some(ch => ch.kind === "ending")) { setShowEnding(false); return; }
++    if (book && batch) { setBatch(false); setQuotes({}); return; }
+     if (!canLeave()) return;
+     setError(''); setEdit(null); setAppearanceDraft(null); setPendingCover(undefined);
+     if (book) setBook(null); else backCallback.current();
+-  }, [book, canLeave]);
++  }, [book, busy, deleteBook, creatingProject, routeBooks.length, edit, showEnding, batch, canLeave]);
+   useLayoutEffect(() => {
+     onNavigation?.({title: book?.title || journey.myNovel, backLabel: c.back, busy, canLeave, back: goBack});
+   }, [onNavigation, book, busy, journey.myNovel, c.back, canLeave, goBack]);
+@@ -437,7 +450,6 @@ export default function StoryBookPanel({
+       )}
+     </div>
+   );
+-  const routeBooks = books.filter(b => b.runId === runId && (!b.mode || b.mode === mode));
+   const otherBooks = books.filter(b => !routeBooks.includes(b));
+   const isComplete = (b: StoryBookDocument) => b.chapters.length > 0 && b.chapters.every(ch => ch.status === "done");
+   const renderBook = (b: StoryBookDocument) => {
+@@ -831,7 +843,7 @@ export default function StoryBookPanel({
+               })}
+             </p>
+           </div>
+-          <details className="workspace-book-step workspace-book-section">
++          <details className="workspace-book-step workspace-book-section" onToggle={event => { if (!event.currentTarget.open) setShowEnding(false); }}>
+             <summary>{journey.sourceStep}</summary>
+           {continuationFailed && <p className="workspace-hint">{c.error} <button type="button" className="archive-action" disabled={busy} onClick={() => setContinuationRetry(n => n+1)}>{c.retry}</button></p>}
+           {continuation?.blocked && <p className="workspace-hint">{continuation.blocked === "BOOK_ENDING_CLOSED" ? journey.collectClosed : journey.collectChanged}</p>}
+diff --git a/src/components/StoryDiscoveryShelf.tsx b/src/components/StoryDiscoveryShelf.tsx
+index 6df64228..6ade7b80 100644
+--- a/src/components/StoryDiscoveryShelf.tsx
++++ b/src/components/StoryDiscoveryShelf.tsx
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
+ import { RotateCw, SlidersHorizontal, ChevronDown, Check, Sparkles, GalleryVerticalEnd, X } from 'lucide-react';
+ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+ import StorySwipeFeed from './StorySwipeFeed';
++import { useModalBack } from '../lib/modalBack';
+ import { storyDiscoveryCopy } from '../i18n/storyDiscoveryCopy';
+ import { storyBrowseCopy } from '../i18n/storyBrowseCopy';
+ import { storyTagScope, STORY_GENRE_IDS, STORY_TRAIT_IDS, type StoryGenre, type StoryTrait } from '../lib/storyBrowse';
+@@ -43,6 +44,7 @@ export default function StoryDiscoveryShelf<T extends DiscoveryStory>({ items, l
+   const filterKey = [genre, trait, audience].join(':') + (tag ? ':tag:' + encodeURIComponent(tag) : '');
+   useEffect(() => writeSession(BROWSE_KEY, JSON.stringify(filters)), [filters]);
+   const [filtersOpen, setFiltersOpen] = useState(false);
++  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+   const panelId = useId();
+   const filterButton = useRef<HTMLButtonElement>(null);
+   const [views, setViews] = useState<Record<string, DiscoveryView>>({});
+@@ -78,6 +80,9 @@ export default function StoryDiscoveryShelf<T extends DiscoveryStory>({ items, l
+   const selectedExtras = [genre !== 'all' ? text.compactGenres[genre] : '', tag, trait !== 'all' ? text[trait] : '', audience !== 'all' ? text[audience] : ''].filter(Boolean).join(' · ');
+   const discovery = storyDiscoveryCopy(lang);
+   const closeFilters = (swipe: boolean) => { setFiltersOpen(false); (swipe ? swipeButton : filterButton).current?.focus(); };
++  // StorySwipeFeed owns its own filter panel while showing full-screen stories.
++  useModalBack(!immersive && filtersOpen, () => closeFilters(false));
++  useModalBack(viewMenuOpen, () => setViewMenuOpen(false));
+   const renderFilters = (swipe: boolean) => <div id={panelId} className={'story-browse-panel story-category-panel' + (swipe ? ' story-category-panel--swipe' : '')} data-testid="rp-browse-filter-panel"
+     onKeyDown={event => { if (event.key === 'Escape' && !swipe) { event.stopPropagation(); closeFilters(false); } }}>
+     <div className="story-category-heading">
+@@ -107,7 +112,7 @@ export default function StoryDiscoveryShelf<T extends DiscoveryStory>({ items, l
+       immersive={immersive} changePresentation={changePresentation}
+       filterPanel={filtersOpen && !immersive ? renderFilters(false) : null}
+       toolbar={<>
+-        <DropdownMenu.Root modal={false} dir={typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr'}>
++        <DropdownMenu.Root open={viewMenuOpen} onOpenChange={setViewMenuOpen} modal={false} dir={typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr'}>
+           <DropdownMenu.Trigger asChild><button type="button" className="story-view-trigger" data-testid="rp-discovery-view" aria-label={`${text.browseView}: ${text.viewLabels[view]}`}><Sparkles size={14} aria-hidden="true" /><span>{text.viewLabels[view]}</span><ChevronDown size={13} aria-hidden="true" /></button></DropdownMenu.Trigger>
+           <DropdownMenu.Portal><DropdownMenu.Content className="story-view-menu" align="start" sideOffset={8} collisionPadding={12} aria-label={text.browseView}>
+             <DropdownMenu.RadioGroup value={view} onValueChange={value => changeView(value as DiscoveryView)}>
+diff --git a/src/components/StoryMemoryManager.tsx b/src/components/StoryMemoryManager.tsx
+index 3379fc12..2318789c 100644
+--- a/src/components/StoryMemoryManager.tsx
++++ b/src/components/StoryMemoryManager.tsx
+@@ -73,8 +73,9 @@ const recapRangeText = (text: string): string => {
+   }
+   return [...seen].join('、') || '—';
+ };
+-export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClose, onExport, onEditingChange, onBackChange, onSourceOpenChange, initialOmittedMemoryIds, initialCollection = false, initialSettings = false, initialMemoryLimit = false, children, onUpgrade, keepsakes = [], themeId = 'starlight', themeSlot, storyTitle = '',externalClose=false,embeddedHeader=false,refreshVersion=0,recentMessages=[],storyInput,instructions,onScenarioSaved,onCreateScenarioScheme,worldbookScenario,onEditWorldbookScenario }: {
++export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClose, onExport, onEditingChange, onBackChange, onCollectionBack, onSourceOpenChange, initialOmittedMemoryIds, initialCollection = false, initialSettings = false, initialMemoryLimit = false, children, onUpgrade, keepsakes = [], themeId = 'starlight', themeSlot, storyTitle = '',externalClose=false,embeddedHeader=false,refreshVersion=0,recentMessages=[],storyInput,instructions,onScenarioSaved,onCreateScenarioScheme,worldbookScenario,onEditWorldbookScenario }: {
+   onBackChange?: (handler: (() => boolean) | null) => void;
++  onCollectionBack?: () => boolean;
+   onSourceOpenChange?: (open: boolean) => void;
+   worldbookScenario?:import('../services/api').RoleplayScenarioInfo;onEditWorldbookScenario?:()=>void;
+   instructions?:MemoryInstructionsProps;onScenarioSaved?:(content:RoleplayPersonalizationContent,updatedAt:number)=>void;onCreateScenarioScheme?:()=>void;
+@@ -298,6 +299,9 @@ export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClos
+     if (editing && !window.confirm(c.discardConfirm)) return true;
+     if (editing) { closeEditor(); return true; }
+     if (settingsDirty||detailDirty) return false;
++    // Other tabs keep their local state while hidden. Ask only the visible tab.
++    if (view==='collection' && onCollectionBack?.()) return true;
++    if (view==='memory' && search) { updateSearch(''); return true; }
+     if (destination) { backToSettings(); return true; }
+     if (view==='settings' && sendingOrigin.current && sendingOrigin.current.view !== 'settings') { returnFromSendingSettings(); return true; }
+     if (view==='reference') { returnFromReference(); return true; }
+diff --git a/src/components/StoryPresetLibrary.tsx b/src/components/StoryPresetLibrary.tsx
+index 0577ad5b..dfbf7a92 100644
+--- a/src/components/StoryPresetLibrary.tsx
++++ b/src/components/StoryPresetLibrary.tsx
+@@ -3,13 +3,25 @@ import { Pencil, Copy, Trash2, Check, X, ChevronDown, BookMarked } from 'lucide-
+ import { apiRequest, getResolvedUserId } from '../services/api';
+ import { getLang } from '../i18n';
+ import type { StoryPreset } from '../lib/storyPresets';
++import { useModalBack } from '../lib/modalBack';
+ 
+-export default function StoryPresetLibrary({ kind, value, onApply }: { kind: 'writing'; value: Record<string, string>; onApply: (value: Record<string, string>) => void }) {
++export default function StoryPresetLibrary({ kind, value, onApply, suspended = false }: { kind: 'writing'; value: Record<string, string>; onApply: (value: Record<string, string>) => void; suspended?: boolean }) {
+   const lang = getLang(), en = lang === 'en', tw = lang === 'zh-TW';
+   const c = en ? { name: 'Preset name', rename: 'Rename', copy: 'Duplicate', remove: 'Delete', apply: 'Apply to draft', hint: 'Applying replaces this draft. Save preferences to use it.', error: 'Could not save or load. Sign in and check your text, then retry.', retry: 'Retry', empty: 'No saved presets yet.', cancel: 'Cancel', confirm: 'Confirm deletion', saved: 'Saved', limit: 'Up to 100 per account' } : tw ? { name: '預設名稱', rename: '重新命名', copy: '複製', remove: '刪除', apply: '套用至草稿', hint: '套用會替換上方草稿，儲存偏好後生效。', error: '讀取或儲存未完成，請確認已登入及內容合規後重試。', retry: '重試', empty: '還沒有儲存的預設。', cancel: '取消', confirm: '確認刪除', saved: '已儲存', limit: '每個帳號最多 100 套' } : { name: '预设名称', rename: '重命名', copy: '复制', remove: '删除', apply: '应用至草稿', hint: '应用会替换上方草稿，保存偏好后生效。', error: '读取或保存未完成，请确认已登录及内容合规后重试。', retry: '重试', empty: '还没有保存的预设。', cancel: '取消', confirm: '确认删除', saved: '已保存', limit: '每个账号最多 100 套' };
+   const [rows, setRows] = useState<StoryPreset[]>([]), [name, setName] = useState(''), [selected, setSelected] = useState<StoryPreset | null>(null), [busy, setBusy] = useState(false), [status, setStatus] = useState(''), [deleting, setDeleting] = useState(false), [renaming, setRenaming] = useState(false);
+   const owner = getResolvedUserId();
+   const [renameDraft, setRenameDraft] = useState('');
++  const [expanded, setExpanded] = useState(false);
++  const presets = useRef<HTMLDetailsElement>(null);
++  useModalBack(expanded && !suspended, () => {
++    if (busy) return;
++    if (selected) { setSelected(null); setRenaming(false); setDeleting(false); return; }
++    if (presets.current) {
++      presets.current.open = false;
++      setExpanded(false);
++      presets.current.querySelector('summary')?.focus({ preventScroll: true });
++    }
++  });
+   const statusRef = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+     if (status !== c.error) return;
+@@ -25,7 +37,7 @@ export default function StoryPresetLibrary({ kind, value, onApply }: { kind: 'wr
+   const button = 'min-h-11 rounded-xl border border-clay-border px-3 py-2 text-xs text-ink disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary';
+   const writing = rows.filter(row => row.kind === kind);
+   return <section data-testid={'story-presets-' + kind}>
+-    <details className="group">
++    <details className="group" ref={presets} onToggle={event => setExpanded(event.currentTarget.open)}>
+     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-sm font-semibold text-primary-text focus-visible:ring-2 focus-visible:ring-primary">
+       <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
+       {en ? 'Writing presets' : tw ? '偏好預設' : '偏好预设'}
+diff --git a/src/components/TableGameRoomPage.tsx b/src/components/TableGameRoomPage.tsx
+index 7c3724c8..fd12ccb8 100644
+--- a/src/components/TableGameRoomPage.tsx
++++ b/src/components/TableGameRoomPage.tsx
+@@ -91,7 +91,12 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+   }, [c]);
+   // An action may disable the focused button, leaving focus on the document.
+   // In that case the outer dialog also receives Escape. Give both layers the same destination.
+-  const stepBack = () => sheet ? (sheetBack ?? closeSheet)() : onBack();
++  const stepBack = () => {
++    if (sheet?.kind === 'characters' && search) setSearch('');
++    else if (sheet) (sheetBack ?? closeSheet)();
++    else if (!room && !invite && expanded && recent.length > 1) setExpanded(false);
++    else onBack();
++  };
+   useDialogFocus(!suspended, panel, stepBack);
+   useModalBack(!suspended, stepBack);
+   useEffect(() => {
+diff --git a/src/components/ui/CompatibleDialog.tsx b/src/components/ui/CompatibleDialog.tsx
+index 25ae5630..335dbe03 100644
+--- a/src/components/ui/CompatibleDialog.tsx
++++ b/src/components/ui/CompatibleDialog.tsx
+@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, typ
+ import { createPortal } from 'react-dom';
+ import { dialogReturnFocus } from '../../lib/modalView';
+ import { supportsModalDialog } from '../../lib/nativeDialog';
++import { ModalBackContext, useModalBack } from '../../lib/modalBack';
+ 
+ type Props = Omit<ComponentPropsWithoutRef<'dialog'>, 'open' | 'onCancel'> & {
+   onRequestClose: () => void;
+@@ -14,6 +15,7 @@ let scrollLocks = 0, previousOverflow = '';
+ /** Native top-layer dialogs where available; a portal modal for older browser engines. */
+ export default forwardRef<HTMLDialogElement, Props>(function CompatibleDialog({ children, onRequestClose, backdropStyle, style, ...props }, forwarded) {
+   const node = useRef<HTMLDialogElement>(null), host = useRef<HTMLDivElement>(null);
++  const backScope = useModalBack(true, onRequestClose, true);
+   const close = useRef(onRequestClose); close.current = onRequestClose;
+   const [native, setNative] = useState(() => typeof HTMLDialogElement !== 'undefined' && supportsModalDialog(HTMLDialogElement?.prototype));
+   useImperativeHandle(forwarded, () => node.current!, []);
+@@ -70,6 +72,8 @@ export default forwardRef<HTMLDialogElement, Props>(function CompatibleDialog({
+     position: 'fixed', inset: 0, zIndex: 2147483000, background: 'rgba(0,0,0,.4)', ...backdropStyle,
+   }}>
+     <dialog {...props} ref={node} role="dialog" aria-modal="true" tabIndex={-1} open={native ? undefined : true}
+-      style={{ ...style, ...legacyStyle }} onCancel={event => { event.preventDefault(); close.current(); }}>{children}</dialog>
++      style={{ ...style, ...legacyStyle }} onCancel={event => { event.preventDefault(); close.current(); }}>
++      <ModalBackContext.Provider value={backScope}>{children}</ModalBackContext.Provider>
++    </dialog>
+   </div>, document.body);
+ });
+diff --git a/src/components/ui/EmailDomainField.tsx b/src/components/ui/EmailDomainField.tsx
+index f49f3087..0574cf20 100644
+--- a/src/components/ui/EmailDomainField.tsx
++++ b/src/components/ui/EmailDomainField.tsx
+@@ -17,6 +17,7 @@
+  */
+ 
+ import { useEffect, useRef, useState, type ReactNode } from 'react';
++import { useModalBack } from '../../lib/modalBack';
+ import { ChevronDown } from 'lucide-react';
+ 
+ /**
+@@ -57,6 +58,7 @@ export default function EmailDomainField({
+   placeholder, domainLabel, pickLabel, children, autoComplete,
+ }: EmailDomainFieldProps) {
+   const [open, setOpen] = useState(false);
++  useModalBack(open, () => { setOpen(false); domainInputRef.current?.focus({ preventScroll: true }); });
+   const rowRef = useRef<HTMLDivElement>(null);
+   const listRef = useRef<HTMLDivElement>(null);
+   const localInputRef = useRef<HTMLInputElement>(null);
+diff --git a/src/components/ui/EnergyGainCelebration.tsx b/src/components/ui/EnergyGainCelebration.tsx
+index 1e3ece00..f6a6f147 100644
+--- a/src/components/ui/EnergyGainCelebration.tsx
++++ b/src/components/ui/EnergyGainCelebration.tsx
+@@ -8,15 +8,13 @@
+  * 做法：领奖成功时不只改一行文案，而是弹一层**居中的到账卡**，把「+N 永久元气」放到最大字号，
+  * 配一次性的弹入动效（prefers-reduced-motion 下不播），点「知道了」或遮罩才消失。
+  *
+- * 为什么不复用 Modal：Modal 会经 useModalBack 再注册一层浏览器历史，于是手机返回键会先关庆祝层
+- * 再关指南，多一步；而且项目约定「避免弹窗套弹窗」。所以这里只是一个**固定定位的展示层**，不是 Modal，
+- * 生命周期完全跟着宿主弹窗（宿主关闭即卸载）。zClass 由调用方给，必须高过宿主
+- * （指南 z-[70]，我的 z-[120]）。
++ * 手机返回只收起到账卡，保留下层指南或个人资料。层级由调用方指定。
+  */
+ import { useEffect, useId, useRef } from 'react';
+ import { Sparkles } from 'lucide-react';
+ import { t } from '../../i18n';
+ import EnergyRankReceipt from './EnergyRankReceipt';
++import { useModalBack } from '../../lib/modalBack';
+ 
+ interface EnergyGainCelebrationProps {
+   /** 本次到账的永久元气 */
+@@ -29,6 +27,7 @@ interface EnergyGainCelebrationProps {
+ }
+ 
+ export default function EnergyGainCelebration({ amount, note, onClose, zClass = 'z-[80]' }: EnergyGainCelebrationProps) {
++  useModalBack(true, onClose);
+   const titleId = useId();
+   const btnRef = useRef<HTMLButtonElement | null>(null);
+ 
+diff --git a/src/components/ui/Modal.tsx b/src/components/ui/Modal.tsx
+index 2272c5c0..543f5b6d 100644
+--- a/src/components/ui/Modal.tsx
++++ b/src/components/ui/Modal.tsx
+@@ -20,7 +20,7 @@
+ import { X } from 'lucide-react';
+ import { useCallback, useId, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
+ import { t } from '../../i18n';
+-import { useModalBack } from '../../lib/modalBack';
++import { ModalBackContext, useModalBack } from '../../lib/modalBack';
+ import { captureModalView, rememberModalTrigger, restoreModalView, type ModalView } from '../../lib/modalView';
+ 
+ export interface ModalProps {
+@@ -89,7 +89,7 @@ export default function Modal({
+    * 手机返回键 / 浏览器后退 = 关掉这个弹窗（回到上一级），而不是退出页面或整个模式。
+    * modalBack.ts 注册弹层优先级，BrowserBackBoundary 统一管理浏览器历史。
+    */
+-  useModalBack(open && !suspended, onBack ?? onClose);
++  const backScope = useModalBack(open && !suspended, onBack ?? onClose, true);
+   const titleId = useId();
+   const node = useRef<HTMLDivElement | null>(null);
+   const view = useRef<ModalView | null>(null);
+@@ -174,14 +174,16 @@ export default function Modal({
+             <X className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
+           </button>
+         ) : null}
+-        {topSlot}
+-        {(title || subtitle) && (
+-          <div className={'text-start pe-12 mb-3 ' + headerClassName}>
+-            {title && <h2 id={titleId} className="text-lg font-semibold text-gray-800">{title}</h2>}
+-            {subtitle && <p className="text-sm text-ink-soft mt-1">{subtitle}</p>}
+-          </div>
+-        )}
+-        {children}
++        <ModalBackContext.Provider value={backScope}>
++          {topSlot}
++          {(title || subtitle) && (
++            <div className={'text-start pe-12 mb-3 ' + headerClassName}>
++              {title && <h2 id={titleId} className="text-lg font-semibold text-gray-800">{title}</h2>}
++              {subtitle && <p className="text-sm text-ink-soft mt-1">{subtitle}</p>}
++            </div>
++          )}
++          {children}
++        </ModalBackContext.Provider>
+       </div>
+     </div>
+   );
+diff --git a/src/components/ui/SettingsModalShell.tsx b/src/components/ui/SettingsModalShell.tsx
+index c47022f6..367ff70f 100644
+--- a/src/components/ui/SettingsModalShell.tsx
++++ b/src/components/ui/SettingsModalShell.tsx
+@@ -25,6 +25,7 @@ const FOCUSABLE = [
+ interface SettingsModalShellProps {
+   open?: boolean;
+   onClose: () => void;
++  onBack?: () => void;
+   icon: ReactNode;
+   title: string;
+   titleAccessory?: ReactNode;
+@@ -52,6 +53,7 @@ interface SettingsModalShellProps {
+ export default function SettingsModalShell({
+   open = true,
+   onClose,
++  onBack,
+   icon,
+   title,
+   titleAccessory,
+@@ -153,6 +155,7 @@ export default function SettingsModalShell({
+       open={open}
+       suspended={suspended}
+       onClose={onClose}
++      onBack={onBack}
+       ariaLabel={title}
+       overlayClassName={`${zClass} flex items-end justify-center bg-[rgb(var(--color-fg-rgb)/0.34)] backdrop-blur-[3px] ${bottomSheet ? 'home-bottom-sheet-overlay' : 'sm:items-center sm:p-4'}`}
+       width={width ?? (bottomSheet ? 'max-w-4xl' : 'w-full sm:max-w-lg')}
+diff --git a/src/lib/chatBack.ts b/src/lib/chatBack.ts
+index 8bc14d99..7003913a 100644
+--- a/src/lib/chatBack.ts
++++ b/src/lib/chatBack.ts
+@@ -2,6 +2,7 @@
+ export function chatBackAction(state: {
+   companion: boolean; memory: boolean; growth: boolean; history: boolean; renaming: boolean;
+   list: boolean; inboxMenu: boolean; messages: boolean; attachments: boolean; emoji: boolean;
++  inboxSearch: boolean; groupsOnly: boolean; choosingFriend: boolean;
+   character: boolean; editing: boolean; quoting: boolean;
+ }) {
+   if (state.companion) return 'companion';
+@@ -9,6 +10,9 @@ export function chatBackAction(state: {
+   if (state.growth) return 'growth';
+   if (state.history) return state.renaming ? 'rename' : 'history';
+   if (state.list && state.inboxMenu) return 'inbox-menu';
++  if (state.list && state.inboxSearch) return 'inbox-search';
++  if (state.list && state.groupsOnly) return 'groups';
++  if (state.list && state.choosingFriend) return 'cancel-game';
+   if (state.list) return state.messages ? 'home' : 'messages';
+   if (state.attachments) return 'attachments';
+   if (state.emoji) return 'emoji';
+diff --git a/src/lib/modalBack.ts b/src/lib/modalBack.ts
+index 6cb9337c..17b9138f 100644
+--- a/src/lib/modalBack.ts
++++ b/src/lib/modalBack.ts
+@@ -1,19 +1,33 @@
+ /** Modal layer registration. BrowserBackBoundary alone owns browser history. */
+-import { useEffect, useRef } from 'react';
++import { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
+ import { pushDeepBackHandler } from './deepBack';
+ import { resetHomeExit } from './browserBack';
+ 
+-interface ModalBackEntry { close: () => void }
++interface BackScope { parent?: BackScope; active: boolean }
++export const ModalBackContext = createContext<BackScope | undefined>(undefined);
++interface ModalBackEntry { close: () => void; scope?: BackScope }
+ const stack: ModalBackEntry[] = [];
+ export function modalBackCount(): number { return stack.length; }
+ 
+-export function openModalBack(close: () => void): () => void {
++export function openModalBack(close: () => void, scope?: BackScope): () => void {
+   resetHomeExit();
+-  const entry = { close };
+-  stack.push(entry);
++  const entry = { close, scope };
++  // React commits children before their parent. On first mount and resume,
++  // insert the shell below its own children (including portals).
++  const child = scope ? stack.findIndex(other => {
++    for (let cursor = other.scope?.parent; cursor; cursor = cursor.parent) {
++      if (cursor === scope) return true;
++    }
++    return false;
++  }) : -1;
++  stack.splice(child < 0 ? stack.length : child, 0, entry);
+   const unregister = pushDeepBackHandler(() => {
+     if (stack[stack.length - 1] !== entry) return false;
+-    entry.close();
++    try { entry.close(); }
++    catch (error) {
++      // A failed close must not fall through to the parent or arm Home exit.
++      console.error('Failed to close the active dialog', error);
++    }
+     return true;
+   }, 100);
+   return () => {
+@@ -23,11 +37,16 @@ export function openModalBack(close: () => void): () => void {
+   };
+ }
+ 
+-export function useModalBack(open: boolean, close: () => void): void {
++export function useModalBack(open: boolean, close: () => void, independent = false): BackScope {
++  const parent = useContext(ModalBackContext);
++  // A new dialog can be portalled out of a suspended parent (memory sources).
++  // Inline controls inherit suspension, independent shells own their visibility.
++  const active = open && (independent || parent?.active !== false);
++  const scope = useMemo(() => ({ parent, active }), [parent, active]);
+   const ref = useRef(close);
+-  ref.current = close;
+-  useEffect(() => {
+-    if (!open) return;
+-    return openModalBack(() => ref.current());
+-  }, [open]);
++  useLayoutEffect(() => { ref.current = close; });
++  useLayoutEffect(() => {
++    if (scope.active) return openModalBack(() => ref.current(), scope);
++  }, [scope]);
++  return scope;
+ }
+diff --git a/src/lib/rpDeepBack.ts b/src/lib/rpDeepBack.ts
+index 77df0806..a8b4a654 100644
+--- a/src/lib/rpDeepBack.ts
++++ b/src/lib/rpDeepBack.ts
+@@ -39,7 +39,8 @@ export type RpOverlay =
+   | 'memory'           // 共同回忆星图（独立目的地，不与剧情背景混排）
+   | 'storyInfo'        // 剧情背景
+   | 'tip'              // 进入剧情前的温馨提示（设定页）
+-  | 'more';            // 聊天页「⋯」菜单
++  | 'more'             // 聊天页「⋯」菜单
++  | 'search';          // 剧情库搜索结果，退回未搜索的列表
+ 
+ /**
+  * 弹层优先级：**最上面那层排最前**，按实际 z-index 从高到低排（coach z-90 → bgm z-70 →
+@@ -60,6 +61,7 @@ export const RP_OVERLAY_ORDER: readonly RpOverlay[] = [
+   'storyInfo',
+   'tip',
+   'more',
++  'search',
+ ];
+ 
+ /** 每一层的「上一层」（'exit' = 小愈主界面；'delegate' = 交给更深的处理器，文游子树） */
+@@ -95,7 +97,7 @@ export type RpBackDecision =
+   | { kind: 'goList' }
+   /** 交给更深的返回处理器（AI 文游子树：它自己先把内部层级退完，再退回列表） */
+   | { kind: 'delegate' }
+-  /** 列表层：不消费，交回 Home 关掉剧情模式 = 回小愈主界面 */
++  /** 列表层：由 Home 传入的 onBack 关掉剧情模式 */
+   | { kind: 'exit' };
+ 
+ /** 当前最上面的弹层（没开弹层时 null） */
+diff --git a/src/pages/Home.tsx b/src/pages/Home.tsx
+index 3fd2e985..b5bb2a2c 100644
+--- a/src/pages/Home.tsx
++++ b/src/pages/Home.tsx
+@@ -1325,10 +1325,10 @@ export default function Home() {
+     return pushDeepBackHandler(() => { closeTableRoom(); return true; }, 50);
+   }, [tableRoomIntent, authOpen, closeTableRoom]);
+ 
+-  useEffect(() => registerHomeBack(() => {
++  useLayoutEffect(() => registerHomeBack(() => {
+     if (tableRoomIntent) { resetExit(); closeTableRoom(); return true; }
+     if (aboutOpen) { resetExit(); setAboutOpen(false); return true; }
+-    if (communityOpen) { resetExit(); setCommunityOpen(false); return true; }
++    if (communityOpen) { resetExit(); setCommunityOpen(false); setCommunityFocusPostId(null); return true; }
+     if (playView) { resetExit(); backFromPlay(); return true; }
+     if (roleplayOpen) { resetExit(); closeRoleplay(); return true; }
+     if (showApp) {
+@@ -1674,6 +1674,7 @@ export default function Home() {
+           canceled={payCanceled}
+           initialBillingMode={payCanceled || payLoginResume ? payReturnBilling : 'payment'}
+           initialChannel={payInitialChannel}
++          returnToMembership={!!payMembershipReturn.current}
+           onClose={() => { payMembershipReturn.current=null;setPayInitialChannel('stripe');setPayLoginResume(false);setPayOpen(false); setPayDays(undefined); setPayCanceled(false); setPayCreditPack(undefined); setPayFocus('plan'); setPayHabit(undefined); }}
+           onNeedLogin={selection => { membershipAuthReturn.current='pay';setPayInitialChannel(selection.channel || 'stripe');setPayLoginResume(true);setPayPlan(selection.plan);setPayFocus(selection.focus);setPayCreditPack(selection.packId);setPayReturnBilling(selection.billing);setPayTerm(selection.term);setPayOpen(false);openAuth('register'); }}
+           onOpenMembership={(family,combination) => { const origin=payMembershipReturn.current;payMembershipReturn.current=null;setPayLoginResume(false);setPayOpen(false); setPayCanceled(false); openMembership(combination?.plan ?? origin?.plan ?? membershipEntryPlan(payFocus==='plan'?payPlan:undefined,userPlan),family ?? origin?.family ?? (payFocus==='plan'?'bundle':undefined),origin?.term ?? payTerm,combination || family && origin?.focus==='ai' ? undefined : origin?.focus);if(combination)setMembershipFeaturePack(combination.packId); }}
+@@ -1695,14 +1696,15 @@ export default function Home() {
+         />
+       )}
+       {moodOpen && <MoodCheckinModal open onClose={() => { setMoodOpen(false); refreshMoodEligible(); }} />}
+-      {prefsOpen && <PreferencesModal open onClose={() => { setPrefsOpen(false); setPrefsFocusPush(false); }} onFeedback={() => { setPrefsOpen(false); setPrefsFocusPush(false); setFeedbackOpen(true); }} onRequestMembership={() => openMembership(undefined,'features')} focusProactivePush={prefsFocusPush} pwaInstall={{ installed: install.installed, mode: install.mode, promptInstall: install.promptInstall }} onOpenInstallGuide={() => { setInstallFromPrefs(true); setInstallOpen(true); }} />}
++      {prefsOpen && <PreferencesModal open suspended={feedbackOpen || membershipOpen || payOpen || installOpen || authOpen} onClose={() => { setPrefsOpen(false); setPrefsFocusPush(false); }} onFeedback={() => setFeedbackOpen(true)} onRequestMembership={() => openMembership(undefined,'features')} focusProactivePush={prefsFocusPush} pwaInstall={{ installed: install.installed, mode: install.mode, promptInstall: install.promptInstall }} onOpenInstallGuide={() => { setInstallFromPrefs(true); setInstallOpen(true); }} />}
+       {skinOpen && (
+         <Suspense fallback={<LazyDialogLoading onClose={() => setSkinOpen(false)} />}><AppearanceModal
+           open
++          suspended={authOpen || payOpen || membershipOpen}
+           initialThemeId={appearanceTarget}
+           onClose={() => { setSkinOpen(false); setAppearanceTarget(null); }}
+-          onNeedLogin={() => { setSkinOpen(false); setAppearanceTarget(null); openAuth('register'); }}
+-          onBuyCredits={() => { setSkinOpen(false); setAppearanceTarget(null); setPayCreditPack(undefined); setPayFocus('credit'); setPayOpen(true); }}
++          onNeedLogin={() => openAuth('register')}
++          onBuyCredits={() => { setPayCreditPack(undefined); setPayFocus('credit'); setPayOpen(true); }}
+         /></Suspense>
+       )}
+       {startOpen && (
+@@ -1744,18 +1746,18 @@ export default function Home() {
+       {profileOpen && (
+         <Suspense fallback={<LazyDialogLoading onClose={() => setProfileOpen(false)} />}>
+         <ProfileModal
+-          suspended={quotaGuideOpen}
++          key={authUser?.userId || 'guest'}
++          suspended={quotaGuideOpen || authOpen || inboxOpen || membershipOpen || payOpen || tipOpen || skinOpen || journeyOpen || !!quickPanel}
+           initialEnergyLedger={profileEnergyFocus}
+           confirmedEnergyReceipt={paymentConfirmed ? paymentReceiptId : undefined}
+           open
+           onClose={() => setProfileOpen(false)}
+           onLogout={() => { setAuthUser(null); resetSession(); setLastChatChar(null); }}
+-          onNeedPay={() => { setProfileOpen(false); openMembership(undefined,'bundle','monthly','ai'); }}
+-          onOpenSupport={() => { setProfileOpen(false); setTipOpen(true); }}
+-          onOpenMembership={() => { setProfileOpen(false); openMembership(); }}
+-          // 「我的 → 小愈信箱」：同样钻取式，关掉我的，打开信箱（避免弹窗套弹窗的层级/滚动问题）
+-          onOpenInbox={() => { setProfileOpen(false); setInboxOpen(true); }}
+-          onNeedLogin={() => { setProfileOpen(false); openAuth('login'); }}
++          onNeedPay={() => openMembership(undefined,'bundle','monthly','ai')}
++          onOpenSupport={() => setTipOpen(true)}
++          onOpenMembership={() => openMembership()}
++          onOpenInbox={() => setInboxOpen(true)}
++          onNeedLogin={() => openAuth('login')}
+           onRenamed={(u) => setAuthUser(u)}
+         />
+         </Suspense>
+@@ -1766,9 +1768,9 @@ export default function Home() {
+           open
+           onClose={() => { setInboxOpen(false); setInboxStartWithOwner(false); window.dispatchEvent(new Event(INBOX_CHANGED_EVENT)); }}
+           onUnreadChange={() => window.dispatchEvent(new Event(INBOX_CHANGED_EVENT))}
+-          onOpenCommunityPost={postId => { setInboxOpen(false); setCommunityFocusPostId(postId); setCommunityOpen(true); }}
+-          onOpenStory={id => { setInboxOpen(false); openRoleplay({ scenarioId: id, detail: true }); }}
+-          onOpenStoryPublication={() => { setInboxOpen(false); openRoleplay({ publication: true }); }}
++          onOpenCommunityPost={postId => { setProfileOpen(false); setInboxOpen(false); setCommunityFocusPostId(postId); setCommunityOpen(true); }}
++          onOpenStory={id => { setProfileOpen(false); setInboxOpen(false); openRoleplay({ scenarioId: id, detail: true }); }}
++          onOpenStoryPublication={() => { setProfileOpen(false); setInboxOpen(false); openRoleplay({ publication: true }); }}
+           onOpenAppearance={() => { setInboxOpen(false); setSkinOpen(true); }}
+           onOpenEnergyRank={(period = 'week') => { setRankFocusPeriod(period); setInboxOpen(false); setQuickPanel('rank'); setRankFocus(n => n + 1); }}
+           onOpenJourney={() => { setInboxOpen(false); setJourneyOpen(true); }}
+diff --git a/src/pages/NovelPage.tsx b/src/pages/NovelPage.tsx
+index 2d2d260c..25bd6e94 100644
+--- a/src/pages/NovelPage.tsx
++++ b/src/pages/NovelPage.tsx
+@@ -12,6 +12,7 @@ import NovelInlineReview from '../components/NovelInlineReview';
+ import { novelParagraphs, novelParagraphRange } from '../lib/novelParagraphs';
+ import { pushDeepBackHandler } from '../lib/deepBack';
+ import { novelBackAction } from '../lib/novelBack';
++import { collapseRouteDisclosure } from './routeDisclosure';
+ import './novel.css';
+ import './novel-shelf.css';
+ 
+@@ -437,13 +438,8 @@ export default function NovelPage() {
+   useLayoutEffect(() => pushDeepBackHandler(() => {
+     if (auth) { setAuth(false); return true; }
+     if (pay) { setPay(false); return true; }
+-    const disclosure = document.querySelector<HTMLDetailsElement>('.novel-page .novel-language[open]')
+-      ?? document.activeElement?.closest<HTMLDetailsElement>('.novel-page details[open]');
+-    if (disclosure) {
+-      disclosure.open = false;
+-      disclosure.querySelector('summary')?.focus({ preventScroll: true });
+-      return true;
+-    }
++    if (collapseRouteDisclosure(document.querySelector('.novel-header'))
++      || collapseRouteDisclosure(document.querySelector('.novel-page'))) return true;
+     const actionToTake = novelBackAction({
+       busy, work: !!work, renaming: !!renameId, creating: createOpen, uploading: uploadOpen, trash: showTrash,
+       panel: window.matchMedia('(max-width: 980px)').matches ? view : 'wide',
+diff --git a/src/pages/PrivacyPage.tsx b/src/pages/PrivacyPage.tsx
+index e768292a..1dc5e21b 100644
+--- a/src/pages/PrivacyPage.tsx
++++ b/src/pages/PrivacyPage.tsx
+@@ -1,4 +1,5 @@
+ import ReadingDisclosure from '../components/ui/ReadingDisclosure';
++import { useRouteDisclosureBack } from './routeDisclosure';
+ import { supportPrivacyCopy } from '../i18n/feedbackInsights';
+ /**
+  * 公开隐私政策页 /privacy
+@@ -18,6 +19,7 @@ import { t } from '../i18n';
+ import { SITE_ORIGIN } from '../seo/types';
+ 
+ export default function PrivacyPage() {
++  const page = useRouteDisclosureBack();
+   const title = `${t('privacyTitle')} | Xiaoyu`;
+   useEffect(() => {
+     const previousTitle = document.title;
+@@ -34,7 +36,7 @@ export default function PrivacyPage() {
+   }, [title]);
+ 
+   return (
+-    <main className="min-h-screen bg-brand px-2 py-5">
++    <main ref={page} className="min-h-screen bg-brand px-2 py-5">
+       <article className="max-w-2xl mx-auto bg-white rounded-2xl border border-clay-border p-3 sm:p-6">
+         <header className="flex items-center gap-3 mb-5">
+           <div className="w-11 h-11 bg-primary-soft rounded-full flex items-center justify-center shrink-0">
+diff --git a/src/pages/StationPage.tsx b/src/pages/StationPage.tsx
+index 0481b77b..34af5221 100644
+--- a/src/pages/StationPage.tsx
++++ b/src/pages/StationPage.tsx
+@@ -1,6 +1,8 @@
+ import { economyRouteLabel } from '../lib/sta1nModels';
+ import { Link } from 'react-router-dom';
+-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
++import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
++import { pushDeepBackHandler } from '../lib/deepBack';
++import { useRouteDisclosureBack } from './routeDisclosure';
+ import { ArrowLeft, Check, ChevronDown, Copy, KeyRound, Plus, RefreshCw, Trash2, ArrowUpRight } from 'lucide-react';
+ import { getToken, trackLocalFeature } from '../services/api';
+ import { createStationKey, deleteStationKey, getStationBalance, listStationKeys, listStationModels, type StationBalance, type StationKeyView, type StationModelView } from '../services/stationApi';
+@@ -71,12 +73,22 @@ export default function StationPage() {
+   const [tab, setTab] = useState('connect');
+   const [usageVisited, setUsageVisited] = useState(false);
+   const tabBar = useRef<HTMLDivElement>(null);
++  const page = useRouteDisclosureBack();
+   const tabs = [['connect', c.tabConnect], ['usage', c.tabUsage], ['budget', c.tabBudget], ['help', c.tabHelp]];
+   const selectTab = (next: string) => {
+     setTab(next);
+     if (next === 'usage') setUsageVisited(true);
+     if (tabBar.current && tabBar.current.getBoundingClientRect().top < 0) tabBar.current.scrollIntoView({ block: 'start' });
+   };
++  useLayoutEffect(() => {
++    if (tab === 'connect') return;
++    return pushDeepBackHandler(() => {
++      setTab('connect');
++      document.getElementById('station-tab-connect')?.focus({ preventScroll: true });
++      tabBar.current?.scrollIntoView({ block: 'start' });
++      return true;
++    }, -10);
++  }, [tab]);
+   const showModels = () => {
+     selectTab('connect');
+     requestAnimationFrame(() => {
+@@ -151,7 +163,7 @@ export default function StationPage() {
+   };
+ 
+   return <div className="station-page min-h-screen bg-[#FBF6EE]">
+-  <main id="main-content" className="mx-auto max-w-4xl px-4 py-3 text-[#243B2E] sm:px-6 sm:py-3">
++  <main ref={page} id="main-content" className="mx-auto max-w-4xl px-4 py-3 text-[#243B2E] sm:px-6 sm:py-3">
+     <nav aria-label={c.title} className="flex flex-wrap items-center justify-between gap-2">
+       <Link replace to="/" className={`${button} text-xs`}><ArrowLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />{c.home}</Link>
+       <LangSwitch compact className="[&_button]:!text-[#52675A] [&_button[aria-pressed=true]]:!bg-[#178353] [&_button[aria-pressed=true]]:!text-white" onChange={() => redraw(v => v + 1)} />
+@@ -244,7 +256,7 @@ export default function StationPage() {
+       {error && <p role="alert" className="mt-2 text-sm">{c[error]}</p>}
+       <div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" disabled={busy} className={button} onClick={() => {setRevoke(null);setError('');}}>{c.cancel}</button><button type="button" disabled={busy} className={primary} onClick={() => void mutate('revoke')}>{c.confirmRevoke}</button></div>
+     </Modal>}
+-    <Suspense fallback={<LazyDialogLoading onClose={() => {setAuthOpen(false);setPayOpen(false);}} />}>
++    <Suspense fallback={<LazyDialogLoading onClose={() => {setAuthOpen(false);setImportAfterLogin(false);setPayOpen(false);}} />}>
+       {authOpen && <AuthModal open onClose={() => {setAuthOpen(false);setImportAfterLogin(false);}} onLoginSuccess={() => {setToken(getToken());setAuthOpen(false);if(importAfterLogin) {setImportAfterLogin(false);openConversationTransfer(undefined, {view:'import'});}}} googleClientId={quota?.googleClientId} smsEnabled={quota?.smsEnabled} />}
+       {payOpen && <PayModal open focus="credit" onClose={() => {setPayOpen(false);void refresh();}} />}
+     </Suspense>
+diff --git a/src/pages/StoryRoomsPage.tsx b/src/pages/StoryRoomsPage.tsx
+index 6534de28..28358ab2 100644
+--- a/src/pages/StoryRoomsPage.tsx
++++ b/src/pages/StoryRoomsPage.tsx
+@@ -22,6 +22,8 @@ import { roomChatEntries } from '../lib/roleplayRoomChat';
+ import { roomReadiness, roomLobbyNextStep } from '../lib/roleplayRoomReadiness';
+ import { roomComposerState } from '../lib/roleplayRoomComposer';
+ import { roomRecoveryReview } from '../lib/roleplayRoomRecovery';
++import { pushDeepBackHandler } from '../lib/deepBack';
++import { collapseRouteDisclosure, useRouteDisclosureBack } from './routeDisclosure';
+ import '../components/ChatConversation.css';
+ import './story-rooms.css';
+ 
+@@ -83,7 +85,7 @@ export default function StoryRoomsPage() {
+   const [connection, setConnection] = useState<'checking' | 'connected' | 'reconnecting'>('checking');
+   const heartbeatEpoch = useRef(0);
+   const heartbeatPending = useRef<{ epoch: number; task: Promise<void> }>();
+-  const pageElement = useRef<HTMLElement>(null);
++  const pageElement = useRouteDisclosureBack();
+   const feed = useRef<HTMLDivElement>(null);
+   const composer = useRef<HTMLTextAreaElement>(null);
+   const heading = useRef<HTMLHeadingElement>(null);
+@@ -94,6 +96,7 @@ export default function StoryRoomsPage() {
+   const previousPhase = useRef('');
+   const announcedFeed = useRef({ id: '', channel: '', seq: 0 });
+   const previousSheet = useRef(sheet);
++  const infoOrigin = useRef<'cost' | 'resume' | null>(null);
+   const returnToEnd = useRef<HTMLButtonElement>(null);
+   // Answers stay in this mounted room, never in browser storage, messages or a different seat.
+   const draftScope = room && room.mystery?.stage === 2
+@@ -116,7 +119,10 @@ export default function StoryRoomsPage() {
+   }, []);
+   const backFromSheet = () => {
+     if (busyRef.current) return;
++    if (collapseRouteDisclosure(dialogPanel.current)) return;
+     if (sheet === 'end') setSheet('info');
++    else if (sheet === 'info' && infoOrigin.current === 'cost' && room?.phase === 'playing') setSheet('cost');
++    else if (sheet === 'info' && infoOrigin.current === 'resume' && room?.phase === 'paused') setSheet('resume');
+     else closeSheet();
+   };
+   useDialogFocus(!!sheet, dialogPanel, backFromSheet);
+@@ -202,7 +208,7 @@ export default function StoryRoomsPage() {
+     };
+     resize(); window.addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
+     return () => { window.removeEventListener('resize', resize); window.visualViewport?.removeEventListener('resize', resize); };
+-  }, [id]);
++  }, [id, pageElement]);
+   useEffect(() => {
+     serverClockOffset.current = room?.serverNow === undefined ? 0 : room.serverNow - Date.now();
+     setClock(Date.now() + serverClockOffset.current);
+@@ -397,12 +403,27 @@ export default function StoryRoomsPage() {
+   useEffect(() => {
+     setReadSeq(previous => previous[channel] >= latestChannelSeq ? previous : { ...previous, [channel]: latestChannelSeq });
+   }, [channel, latestChannelSeq]);
+-  const changeChannel = (next: 'story' | 'discussion') => {
++  const changeChannel = useCallback((next: 'story' | 'discussion') => {
+     setLocated(null);
+     if (feed.current) feedPosition.current[channel] = { top: feed.current.scrollTop, pinned: follow.current, anchor: visibleAnchor(feed.current) };
+     setChannel(next);
++  }, [channel]);
++  // The lobby starts in discussion. Once play begins, the story is the main feed.
++  // Use the normal switch so each channel keeps its draft and scroll position.
++  useLayoutEffect(() => {
++    if (!room || sheet) return;
++    const mainChannel = room.phase === 'lobby' ? 'discussion' : 'story';
++    if (channel === mainChannel) return;
++    return pushDeepBackHandler(() => {
++      changeChannel(mainChannel);
++      return true;
++    }, -10);
++  }, [room, sheet, channel, changeChannel]);
++  const openInfo = (tab: typeof infoTab) => {
++    infoOrigin.current = sheet === 'cost' || sheet === 'resume' ? sheet : null;
++    setInfoTab(tab);
++    setSheet('info');
+   };
+-  const openInfo = (tab: typeof infoTab) => { setInfoTab(tab); setSheet('info'); };
+   const copyInvite = () => {
+     if (!room?.inviteUrl) return;
+     void navigator.clipboard.writeText(new URL(room.inviteUrl, window.location.origin).href).then(() => { setCopied(true); setStatus(c('copied')); }).catch(() => setError(c('failed')));
+diff --git a/src/pages/routeDisclosure.ts b/src/pages/routeDisclosure.ts
+new file mode 100644
+index 00000000..c7b7b3f2
+--- /dev/null
++++ b/src/pages/routeDisclosure.ts
+@@ -0,0 +1,25 @@
++import { useLayoutEffect, useRef } from 'react';
++import { pushDeepBackHandler } from '../lib/deepBack';
++
++/** These pages use initially closed native details. Inactive phone panels stay mounted. */
++export function collapseRouteDisclosure(root: HTMLElement | null): boolean {
++  if (!root) return false;
++  const open = Array.from(root.querySelectorAll<HTMLDetailsElement>('details[open]'))
++    .filter(item => item.getClientRects().length > 0);
++  if (!open.length) return false;
++  // Closing a child must leave its parent open. Some touch browsers blur the summary.
++  const focused = root.ownerDocument.activeElement?.closest('details[open]');
++  const item = open.reverse().find(candidate => focused?.contains(candidate)) ?? open[0];
++  item.open = false;
++  const summary = item.querySelector('summary');
++  summary?.focus({ preventScroll: true });
++  summary?.scrollIntoView({ block: 'nearest' });
++  return true;
++}
++
++/** Run after dialogs and before the page's own tab or route fallback. */
++export function useRouteDisclosureBack() {
++  const root = useRef<HTMLElement>(null);
++  useLayoutEffect(() => pushDeepBackHandler(() => collapseRouteDisclosure(root.current), -5), []);
++  return root;
++}
+diff --git a/src/wenyou/App.tsx b/src/wenyou/App.tsx
+index 42ff5345..c49459a8 100644
+--- a/src/wenyou/App.tsx
++++ b/src/wenyou/App.tsx
+@@ -54,11 +54,13 @@ export default function App({ onBack, lang, initialResumeId, onGoChat }: { onBac
+   useEffect(() => { onBackRef.current = onBack }, [onBack])
+   const screenRef = useRef<Screen>(screen)
+   useEffect(() => { screenRef.current = screen }, [screen])
+-  // 文游次级页回文游首页，首页再回剧情列表。弹窗由 useModalA11y 优先接住。
++  const gameParent = useRef<'home' | 'archive'>('home')
++  // 从命书阁打开的记录，返回时仍回命书阁。弹窗由 useModalA11y 优先接住。
+   useEffect(() => {
+     return pushDeepBackHandler(() => {
+-      if (screenRef.current !== 'home') {
+-        setScreen('home')
++      const current = screenRef.current
++      if (current !== 'home') {
++        setScreen(current === 'play' || current === 'ending' ? gameParent.current : 'home')
+         return true
+       }
+       // 文游首页：退出文游回剧情演绎列表（上一层），而非直接跳回主界面
+@@ -106,6 +108,7 @@ export default function App({ onBack, lang, initialResumeId, onGoChat }: { onBac
+     ambition?: string,
+     mode: 'ai' | 'local' = 'ai',
+   ) => {
++    gameParent.current = 'home'
+     const existing = getInProgress(sc.id)
+     if (existing && !existing.state.ended) {
+       setSession(existing)
+@@ -124,6 +127,7 @@ export default function App({ onBack, lang, initialResumeId, onGoChat }: { onBac
+ 
+   // 恢复一个进行中局（Home「继续游玩」/命书阁「进行中」）：直接接上上次回合，不覆盖其它剧本。
+   const continueGame = (g: SaveGame) => {
++    gameParent.current = screen === 'archive' ? 'archive' : 'home'
+     upsertInProgress(g)
+     setSession(g)
+     setScreen(g.state.ended ? 'ending' : 'play')
+@@ -155,9 +159,7 @@ export default function App({ onBack, lang, initialResumeId, onGoChat }: { onBac
+         return
+       }
+     }
+-    upsertInProgress(g)
+-    setSession(g)
+-    setScreen(g.state.ended ? 'ending' : 'play')
++    continueGame(g)
+   }
+ 
+   // 退出本局：只清除当前剧本的进行中局，其它剧本进度不动。
+diff --git a/src/wolfcha/app/page.tsx b/src/wolfcha/app/page.tsx
+index 8c3f3ed2..efde7f74 100644
+--- a/src/wolfcha/app/page.tsx
++++ b/src/wolfcha/app/page.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import { useEffect, useState, useMemo, useCallback, useRef, type CSSProperties } from "react";
++import { useModalBack } from "../../lib/modalBack";
+ import { AnimatePresence, motion, type TargetAndTransition } from "framer-motion";
+ import { toast } from "sonner";
+ import {
+@@ -529,6 +530,7 @@ export default function Home() {
+   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+   const [isNotebookOpen, setIsNotebookOpen] = useState(false);
+   const [isEventLogOpen, setIsEventLogOpen] = useState(false);
++  useModalBack(showTable && isEventLogOpen, () => setIsEventLogOpen(false));
+   const [isDevConsoleOpen, setIsDevConsoleOpen] = useState(false);
+   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+   const [detailPlayer, setDetailPlayer] = useState<Player | null>(null);
+diff --git a/src/wolfcha/components/game/SettingsModal.tsx b/src/wolfcha/components/game/SettingsModal.tsx
+index 8bae66bc..3405c6bf 100644
+--- a/src/wolfcha/components/game/SettingsModal.tsx
++++ b/src/wolfcha/components/game/SettingsModal.tsx
+@@ -154,7 +154,10 @@ export function SettingsModal({
+   }, [gameState.gameId, t]);
+ 
+   return (
+-    <Dialog open={open} onOpenChange={onOpenChange}>
++    <Dialog open={open} onOpenChange={next => {
++      if (!next && view === "exitConfirm") setView("settings");
++      else onOpenChange(next);
++    }}>
+       <DialogContent className="wc-game-settings w-[92vw] max-w-md max-h-[85vh] overflow-y-auto">
+         <DialogHeader>
+           <DialogTitle className="font-serif text-[var(--text-primary)]">
+diff --git a/test/unit/chatBack.test.ts b/test/unit/chatBack.test.ts
+index f7c0ecc8..6bfe0e79 100644
+--- a/test/unit/chatBack.test.ts
++++ b/test/unit/chatBack.test.ts
+@@ -5,6 +5,7 @@ import { chatBackAction } from '../../src/lib/chatBack.js';
+ const chat = {
+   companion: false, memory: false, growth: false, history: false, renaming: false,
+   list: false, inboxMenu: false, messages: true, attachments: false, emoji: false, character: false,
++  inboxSearch: false, groupsOnly: false, choosingFriend: false,
+   editing: false, quoting: false,
+ };
+ 
+@@ -33,3 +34,13 @@ test('only the main inbox delegates to Home, ignoring a hidden private chat', ()
+   assert.equal(chatBackAction({ ...fromContacts, list: true, editing: true }), 'messages');
+   assert.equal(chatBackAction({ ...chat, list: true, emoji: true, attachments: true }), 'home');
+ });
++
++test('Back dismisses only the visible inbox layer, respecting a retained filtered list', () => {
++  const filtered = { ...chat, list: true, inboxSearch: true, groupsOnly: true };
++  assert.equal(chatBackAction({ ...filtered, inboxMenu: true }), 'inbox-menu');
++  assert.equal(chatBackAction(filtered), 'inbox-search');
++  assert.equal(chatBackAction({ ...filtered, inboxSearch: false }), 'groups');
++  assert.equal(chatBackAction({ ...filtered, list: false }), 'list');
++  assert.equal(chatBackAction({ ...chat, list: true, messages: false, choosingFriend: true }), 'cancel-game');
++  assert.equal(chatBackAction({ ...chat, list: true, messages: false }), 'messages');
++});
+diff --git a/test/unit/modalBack.test.ts b/test/unit/modalBack.test.ts
+index 1105ba7c..36cd92be 100644
+--- a/test/unit/modalBack.test.ts
++++ b/test/unit/modalBack.test.ts
+@@ -62,3 +62,39 @@ test('React 子组件先挂载弹层、父页面后注册时，仍然优先关
+   assert.deepEqual(calls, ['modal']);
+   parent(); dispose();
+ });
++
++test('simultaneous child-first registration unwinds one nested layer per press', () => {
++  const calls: string[] = [];
++  const profile = { active: true };
++  const ledger = { active: true, parent: profile };
++  const project = { active: true, parent: ledger };
++  const removeProject = openModalBack(() => calls.push('project'), project);
++  const removeLedger = openModalBack(() => calls.push('ledger'), ledger);
++  const removeProfile = openModalBack(() => calls.push('profile'), profile);
++  const removeHelp = openModalBack(() => calls.push('help'));
++  try {
++    for (const remove of [removeHelp, removeProject, removeLedger, removeProfile]) {
++      assert.equal(runDeepBack(), true);
++      remove();
++    }
++    assert.deepEqual(calls, ['help', 'project', 'ledger', 'profile']);
++    assert.equal(runDeepBack(), false);
++  } finally {
++    removeHelp(); removeProject(); removeLedger(); removeProfile();
++  }
++});
++
++test('a failing dialog cannot pass the same press through to a page', t => {
++  const log = t.mock.method(console, 'error', () => {});
++  let pageCalls = 0;
++  const page = pushDeepBackHandler(() => { pageCalls++; return true; });
++  const dialog = openModalBack(() => { throw new Error('dismissal interrupted'); });
++  try {
++    assert.equal(runDeepBack(), true);
++    assert.equal(log.mock.callCount(), 1);
++    assert.equal(pageCalls, 0);
++    dialog();
++    assert.equal(runDeepBack(), true);
++    assert.equal(pageCalls, 1);
++  } finally { dialog(); page(); }
++});
+diff --git a/test/unit/routeDisclosure.test.ts b/test/unit/routeDisclosure.test.ts
+new file mode 100644
+index 00000000..73810ea4
+--- /dev/null
++++ b/test/unit/routeDisclosure.test.ts
+@@ -0,0 +1,54 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { collapseRouteDisclosure } from '../../src/pages/routeDisclosure.js';
++
++function disclosure(visible = true, parent?: { open: boolean }) {
++  const summary = {
++    focused: false,
++    focus() { this.focused = true; },
++    scrollIntoView() {},
++  };
++  return {
++    open: true,
++    summary,
++    getClientRects: () => visible && (!parent || parent.open) ? [{}] : [],
++    contains(candidate: unknown) { return candidate === this || (candidate as { parent?: unknown }).parent === this; },
++    parent,
++    querySelector: (selector: string) => selector === 'summary' ? summary : null,
++  };
++}
++
++function page(items: ReturnType<typeof disclosure>[], focus?: ReturnType<typeof disclosure>) {
++  return {
++    querySelectorAll: () => items.filter(item => item.open),
++    ownerDocument: { activeElement: { closest: () => focus } },
++  } as unknown as HTMLElement;
++}
++
++test('Back returns from an expanded route section even after focus leaves its summary', () => {
++  const current = disclosure(), hiddenTab = disclosure(false);
++  const root = page([current, hiddenTab]);
++  assert.equal(collapseRouteDisclosure(root), true);
++  assert.equal(current.open, false);
++  assert.equal(current.summary.focused, true);
++  assert.equal(hiddenTab.open, true);
++  assert.equal(collapseRouteDisclosure(root), false);
++});
++
++test('a focused room clue or audit entry closes before its round, siblings and route', () => {
++  const round = disclosure(), clue = disclosure(true, round), sibling = disclosure();
++  const items = [round, clue, sibling];
++  assert.equal(collapseRouteDisclosure(page(items, clue)), true);
++  assert.deepEqual(items.map(item => item.open), [true, false, true]);
++  assert.equal(collapseRouteDisclosure(page(items, round)), true);
++  assert.deepEqual(items.map(item => item.open), [false, false, true]);
++  assert.equal(collapseRouteDisclosure(page(items)), true);
++  assert.equal(collapseRouteDisclosure(page(items)), false);
++});
++
++test('children inside a collapsed parent cannot intercept Back on the visible page', () => {
++  const parent = disclosure(), child = disclosure(true, parent);
++  parent.open = false;
++  assert.equal(collapseRouteDisclosure(page([parent, child])), false);
++  assert.equal(collapseRouteDisclosure(null), false);
++});
+diff --git a/test/unit/rpDeepBack.test.ts b/test/unit/rpDeepBack.test.ts
+index 158b7792..e9293ad7 100644
+--- a/test/unit/rpDeepBack.test.ts
++++ b/test/unit/rpDeepBack.test.ts
+@@ -66,7 +66,7 @@ test('剧情返回 · 同时开着多层时只关最上面那个（z-index 从
+ });
+ 
+ test('剧情返回 · 弹层清单完整且无重复（新增弹层忘了登记会被这条抓住）', () => {
+-  const all: RpOverlay[] = ['coach', 'guestEnergy', 'bgm', 'share', 'pref', 'regenerate', 'confirmRestart', 'confirmPublish', 'memoryKeepsake', 'memory', 'storyInfo', 'tip', 'more'];
++  const all: RpOverlay[] = ['coach', 'guestEnergy', 'bgm', 'share', 'pref', 'regenerate', 'confirmRestart', 'confirmPublish', 'memoryKeepsake', 'memory', 'storyInfo', 'tip', 'more', 'search'];
+   assert.strictEqual(RP_OVERLAY_ORDER.length, all.length, '弹层数量变化时请同步更新这张表与单测');
+   assert.strictEqual(new Set(RP_OVERLAY_ORDER).size, RP_OVERLAY_ORDER.length, '优先级表不能有重复项');
+   assert.deepStrictEqual([...RP_OVERLAY_ORDER].sort(), [...all].sort(), '弹层清单必须一一对应');
+@@ -83,6 +83,14 @@ function press(stage: RpStage | 'main', open: RpOverlay[]): { next: RpStage | 'm
+   return { next: 'main', open, kind: 'exit' }; // Home 关掉剧情模式 = 小愈主界面
+ }
+ 
++test('剧情返回 · 搜索结果上打开引导，先关引导，再回到全部剧本，最后才退出剧情库', () => {
++  const guide = press('list', ['search', 'coach']);
++  assert.deepEqual(guide, { next: 'list', open: ['search'], kind: 'closeOverlay:coach' });
++  const results = press(guide.next, guide.open);
++  assert.deepEqual(results, { next: 'list', open: [], kind: 'closeOverlay:search' });
++  assert.equal(press(results.next, results.open).next, 'main');
++});
++
+ test('剧情返回 · 连着按返回键：对局(开着偏好抽屉) → 设定页 → 列表 → 小愈主界面，一次只退一层', () => {
+   let s: RpStage | 'main' = 'chat';
+   let open: RpOverlay[] = ['pref'];
