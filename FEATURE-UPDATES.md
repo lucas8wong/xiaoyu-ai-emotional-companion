@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 18:48 | [**Small WeChat**](deploy/patches/wechat-mobile-20261216/) adds quick date searches, compact private chat tools and searchable group members. Friend profiles and Moments are easier to navigate on mobile. |
 | Dec 16, 18:31 | [**Play Together**](deploy/patches/play-gallery-20261216/) now shows six illustrations for each of 17 themes. The game picker in Small WeChat uses the same artwork. |
 | Dec 16, 18:24 | [**Automatic feedback**](deploy/patches/automatic-feedback-20261216/) now records interrupted AI responses and more technical failures in background work, voice and checkout. |
 | Dec 16, 17:15 | [**Story reference controls**](deploy/patches/story-reference-20261216/) distinguish the next estimate from the last reply and explain skipped turns. |
@@ -42,6 +43,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 18:48 | [**小微信**](deploy/patches/wechat-mobile-20261216/) 可按日期快速查找聊天记录，私聊工具更紧凑，群聊支持搜索成员，好友资料和朋友圈更适合窄屏。 |
 | 12 月 16 日 18:31 | [**一起玩**](deploy/patches/play-gallery-20261216/) 的六个玩法随 17 款皮肤切换插画，小微信选游戏时也能看到对应封面。 |
 | 12 月 16 日 18:24 | [**自动反馈**](deploy/patches/automatic-feedback-20261216/) 新增 AI 输出中断、后台生成、语音和会员结算等技术故障记录。 |
 | 12 月 16 日 17:15 | [**剧情参考和建议**](deploy/patches/story-reference-20261216/) 区分预计和实际参考，早期内容可能略过时可点开查看建议。 |

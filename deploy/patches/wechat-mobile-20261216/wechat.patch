@@ -1,0 +1,1645 @@
+diff --git a/src/components/CharacterPhotos.tsx b/src/components/CharacterPhotos.tsx
+index 2e94d072..85ee9916 100644
+--- a/src/components/CharacterPhotos.tsx
++++ b/src/components/CharacterPhotos.tsx
+@@ -1,4 +1,4 @@
+-import { Camera } from 'lucide-react';
++import { ArrowUpRight, Camera } from 'lucide-react';
+ import { getLang } from '../i18n';
+ import { SUPPORT_XHS_URL } from '../lib/support';
+ import SettingsModalShell from './ui/SettingsModalShell';
+@@ -12,9 +12,9 @@ type Props = {
+   onClose?: () => void;
+ };
+ const copy = {
+-  'zh-CN': { title: '角色照片', status: '正在开发中', note: '图片功能正在开发中。需要的话，可以到小红书联系我们催更。', contact: '去小红书联系催更', close: '关闭' },
+-  'zh-TW': { title: '角色照片', status: '正在開發中', note: '圖片功能正在開發中。需要的話，可以到小紅書聯絡我們催更。', contact: '去小紅書聯絡催更', close: '關閉' },
+-  en: { title: 'Character photos', status: 'In development', note: 'Photo generation is in development. Want it sooner? Contact us on Xiaohongshu to request it.', contact: 'Contact us on Xiaohongshu', close: 'Close' },
++  'zh-CN': { title: '角色照片', status: '正在开发中', note: '想让角色照片早点上线？欢迎告诉我们。', contact: '去小红书催更', close: '关闭' },
++  'zh-TW': { title: '角色照片', status: '正在開發中', note: '希望角色照片早點推出？歡迎告訴我們。', contact: '到小紅書催更', close: '關閉' },
++  en: { title: 'Character photos', status: 'In development', note: 'Want character photos sooner? Let us know.', contact: 'Contact us on Xiaohongshu', close: 'Close' },
+ };
+ 
+ /** Paused by product decision. Mounting this notice never fetches or generates photos. */
+@@ -22,7 +22,7 @@ export function PhotoDevelopmentNotice() {
+   const t = copy[getLang()];
+   return <>
+     <p className="text-sm leading-relaxed text-ink" data-testid="character-photos-development">{t.note}</p>
+-    <a href={SUPPORT_XHS_URL} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-clay-border px-4 py-2 text-sm font-semibold text-primary-text underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{t.contact}</a>
++    <a href={SUPPORT_XHS_URL} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-primary-lighter px-3 py-2 text-sm font-semibold text-primary-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{t.contact}<ArrowUpRight size={16} aria-hidden="true"/></a>
+   </>;
+ }
+ export default function CharacterPhotos({ open = false, onClose }: Props) {
+diff --git a/src/components/ChatGroupComposer.tsx b/src/components/ChatGroupComposer.tsx
+index 5538e438..6717a502 100644
+--- a/src/components/ChatGroupComposer.tsx
++++ b/src/components/ChatGroupComposer.tsx
+@@ -1,5 +1,5 @@
+ import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from 'react';
+-import { AtSign, ChevronDown, Gift, Loader2, Mic, MicOff, Plus, Send, Smile, X, Gamepad2 } from 'lucide-react';
++import { Users, ChevronRight, Gift, Loader2, Mic, MicOff, Plus, Send, Smile, X, Gamepad2 } from 'lucide-react';
+ import { getLang, t } from '../i18n';
+ import type { ChatCharacterMeta,QuotaInfo } from '../services/api';
+ import {chatLayoutCopy} from '../i18n/chatLayoutCopy';
+@@ -102,13 +102,32 @@ export default function ChatGroupComposer({ draft, onDraft, target, onTarget, me
+   };
+   return <>
+     <footer className="cg-composer cg-composer--chat chat-composer shrink-0" data-testid="group-composer">
+-      {(panel === 'exchange' || panel === 'gift') && <div className="cg-composer-popover" data-testid="group-gift-members"><div className="flex items-center justify-between gap-2"><p className="text-sm font-medium">{t(panel === 'gift' ? 'shopChatSendGift' : 'shopExchange')} · {t('groupMembers')}</p><button type="button" className="cg-input-action" onClick={() => setPanel(null)} aria-label={t('shopClose')}><X className="h-4 w-4"/></button></div><div className="max-h-48 overflow-y-auto">{members.map(member => <button key={member.id} type="button" disabled={!characters.some(item => item.id === member.id)} onClick={() => chooseMember(member)} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 py-1 text-start text-sm hover:bg-primary-lighter disabled:opacity-40"><GroupAvatar member={member} size={28}/>{member.name}</button>)}</div></div>}
+-      {panel === 'tools' && <div className="cg-composer-popover" data-testid="group-attach-panel"><div className="cg-target-row"><label className="cg-target"><span className="sr-only">{t('groupTarget')}</span><AtSign aria-hidden="true"/><select disabled={busy} value={target} onChange={event => onTarget(event.target.value)}><option value="">{t('groupAuto')}</option>{members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select><ChevronDown aria-hidden="true"/></label><p className="cg-target-hint text-xs text-ink-soft">{t(target ? 'groupTargetHint' : 'groupAutoHint')}</p></div><button type="button" onClick={() => setPanel('gift')} className="flex min-h-11 w-full items-center gap-2 border-t border-clay-border text-sm"><Gift className="h-4 w-4"/>{t('shopChatSendGift')}</button></div>}
++      {(panel === 'exchange' || panel === 'gift' || panel === 'tools') && <div className="cg-composer-popover"
++        data-testid={panel === 'tools'?'group-attach-panel':'group-gift-members'}>
++        <div className="cg-popover-head">
++          <p>{panel === 'tools' ? t('groupTarget') : t(panel === 'gift' ? 'shopChatSendGift' : 'shopExchange') + ' · ' + t('groupMembers')}</p>
++          <button type="button" onClick={()=>setPanel(null)} aria-label={t('shopClose')}><X size={17} aria-hidden="true"/></button>
++        </div>
++        {panel==='tools'&&<small>{t(target?'groupTargetHint':'groupAutoHint')}</small>}
++        <div className="cg-person-grid">
++          {panel==='tools'&&<button type="button" className="cg-auto" disabled={busy} aria-pressed={!target}
++            onClick={()=>{onTarget('');setPanel(null);}}><Users size={19} aria-hidden="true"/>{t('groupAuto')}</button>}
++          {members.map(member=><button key={member.id} type="button"
++            disabled={panel==='tools'?busy:!characters.some(c=>c.id===member.id)}
++            aria-pressed={panel==='tools'?target===member.id:undefined}
++            onClick={()=>{if(panel==='tools'){onTarget(member.id);setPanel(null);}else chooseMember(member);}}>
++            <GroupAvatar member={member} size={28}/><span>{member.name}</span>
++          </button>)}
++        </div>
++        {panel==='tools'&&<button type="button" className="cg-popover-gift" onClick={()=>setPanel('gift')}>
++          <Gift size={17} aria-hidden="true"/>{t('shopChatSendGift')}<ChevronRight size={16} aria-hidden="true"/>
++        </button>}
++      </div>}
+       <div className="chat-composer-tools cg-group-tools" data-testid="group-composer-meta" data-has-gifts="true" data-has-forecast="false" data-has-play={canPlay}>
+         <ChatEnergyBalance quota={quota} onOpenChange={setBalanceOpen}/>
+         <button type="button" className="chat-energy-guide" data-testid="quota-guide-hint" onClick={openQuotaGuide} aria-label={t('quotaGuideHint')} title={t('quotaGuideHint')}><Plus size={16} aria-hidden="true"/></button>
+         {canPlay&&<button type="button" ref={playRef} data-testid="group-landlord-open" onClick={()=>{setPanel(null);onPlay();}} aria-label={chatLayoutCopy().play+' · '+landlordCopy().entry} title={landlordCopy().entry} className="chat-gift-history"><Gamepad2 aria-hidden="true"/><span>{chatLayoutCopy().play}</span></button>}
+-        <button type="button" onClick={() => togglePanel('exchange')} className="chat-gift-history" data-testid="group-gift-history" aria-label={t('shopExchange')}><Gift className="h-3.5 w-3.5" aria-hidden="true"/><span>{chatLayoutCopy().gifts}</span></button>
++        <button type="button" onClick={() => togglePanel('exchange')} aria-expanded={panel==='exchange'} className="chat-gift-history" data-testid="group-gift-history" aria-label={t('shopExchange')}><Gift className="h-3.5 w-3.5" aria-hidden="true"/><span>{chatLayoutCopy().gifts}</span></button>
+       </div>
+       {target&&<button type="button" data-testid="group-active-target" onClick={()=>onTarget('')} className="cg-active-target" title={members.find(member=>member.id===target)?.name} aria-label={`${t('chatReplyCancel')} · ${members.find(member=>member.id===target)?.name}`}><span>@ {members.find(member=>member.id===target)?.name}</span><X className="h-3.5 w-3.5" aria-hidden="true"/></button>}
+       {(recording || transcribing || voiceError) && <div className="mb-1 flex items-center justify-between gap-2 rounded-xl bg-primary-lighter px-3 py-1 text-xs text-primary-text" role="status"><span>{voiceError || t(recording ? 'voiceListening' : 'voiceTranscribing')}</span><button type="button" className="flex h-9 w-9 items-center justify-center" onClick={() => { if (recording) stopVoice(); else setVoiceError(''); }} aria-label={recording ? t('voiceListening') : t('prefsDone')}>{recording ? <MicOff className="h-4 w-4"/> : <X className="h-4 w-4"/>}</button></div>}
+diff --git a/src/components/ChatGroups.css b/src/components/ChatGroups.css
+index bb8eb403..2631ae1c 100644
+--- a/src/components/ChatGroups.css
++++ b/src/components/ChatGroups.css
+@@ -12,15 +12,6 @@
+ .cg-avatar { width:36px; height:36px; display:grid; place-items:center; overflow:hidden; flex:none; border-radius:12px; background:var(--color-primary-lighter); color:var(--color-primary-text); font-size:14px; outline:1px solid rgb(0 0 0 / .06); outline-offset:-1px; }
+ .cg-avatar img { height:100%; width:100%; object-fit:cover; object-position:center top; }
+ .cg-avatar-space { width:36px; flex:none; }
+-.cg-header-status { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 8px; padding:0 12px 4px; }
+-.cg-energy { display:flex; flex:1 1 170px; align-items:center; justify-content:flex-start; gap:2px; min-height:44px; padding:0; min-width:0; max-width:100%; font-size:11px; color:var(--color-muted-fg); }
+-.cg-energy-text { min-width:0; overflow-wrap:anywhere; }
+-.cg-energy-text .energy-split { flex-wrap:wrap !important; white-space:normal; }
+-.cg-energy-text .energy-split__daily { white-space:nowrap; }
+-.cg-energy-guide { width:44px; height:44px; flex:none; justify-content:center; }
+-.character-groups .cg-header-status .cg-memory { position:static; margin:0; max-width:100%; }
+-.cg-header-status .cg-memory summary { padding-inline:4px; line-height:1.4; }
+-.cg-header-status .cg-memory p { inset-inline:12px; }
+ .cg-memory { margin:0 16px 10px; position:relative; color:var(--color-muted-fg); }
+ .cg-memory summary { min-height:44px; display:flex; align-items:center; gap:6px; width:fit-content; cursor:pointer; list-style:none; font-size:11px; }
+ .cg-memory summary::-webkit-details-marker { display:none; }
+@@ -47,42 +38,19 @@
+ .cg-active-target { display:inline-flex; align-items:center; gap:4px; min-height:44px; min-width:44px; max-width:100%; padding:4px 8px; border-radius:12px; background:var(--color-primary-lighter); color:var(--color-primary-text); font-size:11px; }
+ .cg-active-target span { min-width:0; max-width:18ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+ .cg-active-target svg { flex:none; }
+-.cg-target-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:6px; }
+-.cg-target-row .cg-target { flex:1 1 160px; }
+-.cg-target-hint { flex:2 1 180px; min-width:0; margin:0; line-height:1.5; overflow-wrap:anywhere; }
+ .cg-input-action { display:flex; width:44px; height:44px; flex:none; align-items:center; justify-content:center; border-radius:50%; background:rgb(var(--color-fg-rgb) / .05); color:var(--color-muted-fg); }
+ .cg-input-action:hover { background:var(--color-primary-lighter); color:var(--color-primary-text); }
+ .cg-input-action:disabled { opacity:.4; }
+ .cg-input-send { background:var(--color-primary); color:white; }
+ .cg-composer-popover { position:absolute; bottom:calc(100% + 6px); inset-inline:12px; z-index:4; max-height:50dvh; overflow-y:auto; border:1px solid var(--color-border); border-radius:16px; padding:12px; background:var(--color-surface); color:var(--color-fg); box-shadow:0 8px 24px rgb(0 0 0 / .12); }
+-.cg-reply-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:8px; }
+-.cg-target { position:relative; display:flex; align-items:center; min-height:44px; max-width:100%; border-radius:14px; background:rgb(var(--color-primary-lighter-rgb) / .65); color:var(--color-primary-text); }
+-.cg-target > svg { width:14px; height:14px; position:absolute; inset-inline-start:10px; pointer-events:none; }
+-.cg-target > svg:last-child { inset-inline-start:auto; inset-inline-end:9px; width:12px; height:12px; }
+-.cg-target select { min-height:44px; min-width:0; width:100%; max-width:100%; appearance:none; border:0; background:transparent; padding:8px 29px; font-size:12px; border-radius:14px; }
+-.cg-reply-hint { font-size:11px; line-height:1.4; color:var(--color-muted-fg); }
+-.cg-compose-box { display:flex; align-items:flex-end; gap:8px; padding:7px; border:1px solid var(--color-border); border-radius:22px; background:var(--color-bg); box-shadow:inset 0 1px 2px rgb(var(--color-fg-rgb) / .025); }
+-.cg-compose-box:focus-within { border-color:var(--color-primary); }
+-.cg-compose-box textarea { min-height:44px; max-height:128px; min-width:0; flex:1; resize:none; border:0; padding:10px 7px; background:transparent; font-size:16px; line-height:1.5; outline-offset:-2px; }
+-.cg-send { width:44px; height:44px; flex:none; display:grid; place-items:center; border-radius:15px; background:var(--color-primary); color:white; }
+-.cg-send:disabled { opacity:.45; }
+-.cg-footer-meta { margin:7px 3px 0; font-size:10px; color:var(--color-muted-fg); }
+ .cg-typing { display:flex; align-items:center; gap:9px; margin:8px 4px 14px; font-size:12px; color:var(--color-muted-fg); }
+ .cg-typing-dots { display:flex; align-items:center; gap:4px; padding:12px; border-radius:16px; background:var(--color-surface); }
+ .cg-typing-dots i { width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.55; }
+-.character-groups .cg-group-card { display:flex; width:100%; align-items:center; gap:12px; padding:16px; margin-bottom:10px; border:1px solid rgb(var(--color-border-rgb) / .6); border-radius:20px; background:var(--color-surface); text-align:start; }
+-.character-groups .cg-member-choice { border:1px solid transparent; }
+-.cg-settings { padding:12px; }
+-.cg-settings > :not([hidden]) ~ :not([hidden]) { margin-top:12px; }
+-.cg-settings .cg-member-choice { gap:8px; padding:8px; }
+-.cg-settings-footer { padding:10px 12px max(10px,env(safe-area-inset-bottom)); }
+-.cg-settings-footer > button { min-height:44px; }
+-.character-groups .cg-member-choice:has(input:checked) { border-color:var(--color-primary); background:var(--color-primary-lighter); }
+ .character-groups :is(button,select,summary):focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
+ .character-groups button { transition-property:background-color,border-color,opacity; transition-duration:140ms; }
+ @media (prefers-reduced-motion:reduce) { .character-groups button { transition:none; } }
+ @media (max-width:359px) { .cg-header-main { gap:6px; padding-inline:8px; } .cg-header-main > .cg-faces { display:none; } .cg-scroll { padding-inline:12px; } }
+-@container group-chat (max-width:360px) { .cg-header-main { gap:6px; padding-inline:8px; } .cg-header-main > .cg-faces { display:none; } .cg-reply-hint { display:none; } .cg-scroll { padding-inline:12px; } }
++@container group-chat (max-width:360px) { .cg-header-main { gap:6px; padding-inline:8px; } .cg-header-main > .cg-faces { display:none; } .cg-scroll { padding-inline:12px; } }
+ @container group-chat (max-width:250px) { .cg-memory p { max-height:70px; } }
+ 
+ /* Group conversations share the compact private-chat dock geometry. */
+@@ -114,14 +82,78 @@
+   .cg-reading-tools :is(summary,.cg-header-action) { border-color:ButtonText; }
+   .character-groups :is(.cg-header,.cg-composer) :is(summary,button,select):focus-visible { outline-color:Highlight; }
+ }
+-.character-groups .cg-title h1 { font-size: 18px; line-height: 1.4; }
+-.character-groups .cg-settings { padding: 20px; }
+-.character-groups .cg-settings > p, .character-groups .cg-settings .text-xs { font-size: 13px; line-height: 1.7; }
+-.character-groups .cg-settings label { line-height: 1.6; }
+-.character-groups .cg-settings #group-name { margin-top: 8px; font-size: 16px; }
+-.character-groups .cg-settings > div + div { margin-top: 24px; }
+-.character-groups .cg-settings input:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: 3px; }
+-@media (max-width: 359px) { .character-groups .cg-settings { padding: 16px; } }
++.character-groups .cg-title h1 { font-size:16px; line-height:1.35; }
++.character-groups .cg-editor {
++  min-height:0; flex:1; display:flex; flex-direction:column;
++  background:var(--color-bg); color:var(--color-fg);
++}
++.cg-editor-main { padding:12px; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
++.cg-editor-main[hidden] { display:none; }
++.cg-editor-name,.cg-editor-search {
++  display:flex; align-items:center; gap:10px; border:1px solid var(--chat-tool-edge);
++  background:var(--color-surface); border-radius:14px; padding-inline:12px;
++}
++.cg-editor-name label { font-size:14px; font-weight:600; }
++.cg-editor-name input,.cg-editor-search input {
++  min-width:0; flex:1; border:0; min-height:44px; background:transparent; outline:0;
++  width:100%; padding:8px 0; font-size:16px; color:var(--color-fg);
++}
++.cg-editor-name:focus-within,.cg-editor-search:focus-within { border-color:var(--color-primary); }
++.cg-editor-intro,.cg-members p,.cg-settings-footer p { font-size:12px; line-height:1.5; color:var(--color-muted-fg); }
++.cg-editor-intro { margin:6px 4px 0; }
++.cg-member-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:16px 4px 8px; }
++.cg-member-heading h2 { font-size:15px; font-weight:650; }
++.cg-member-heading span { font-weight:600; font-size:13px; color:var(--color-primary-text); font-variant-numeric:tabular-nums; }
++.cg-editor-search { color:var(--color-muted-fg); }
++.cg-editor-search button { width:44px; height:44px; display:grid; place-items:center; margin-inline-end:-10px; }
++.cg-members,.cg-person-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:10px; }
++.cg-members p { grid-column:1 / -1; padding:16px; text-align:center; }
++.character-groups .cg-member-choice,.cg-person-grid button {
++  display:flex; gap:7px; align-items:center; min-width:0; min-height:52px; padding:7px;
++  border-radius:14px; border:1px solid var(--chat-tool-edge); background:var(--color-surface); cursor:pointer;
++  font-size:14px; text-align:start; line-height:1.35;
++}
++.cg-member-choice > span:nth-child(2),.cg-person-grid button > span:last-child { min-width:0; flex:1; overflow-wrap:anywhere; }
++.cg-member-choice input { flex:none; width:17px; height:17px; accent-color:var(--color-primary-strong); }
++.cg-member-choice[data-disabled=true],.cg-person-grid button:disabled { opacity:.58; cursor:default; }
++.character-groups .cg-member-choice[data-selected=true],.cg-person-grid button[aria-pressed=true] {
++  border-color:var(--color-primary); background:var(--color-primary-lighter); color:var(--color-primary-text);
++}
++.cg-settings-footer {
++  background:var(--color-surface); padding:8px 12px max(10px,env(safe-area-inset-bottom)); border-top:1px solid var(--chat-tool-edge);
++  text-align:center; flex:none;
++}
++.cg-settings-footer p { margin-bottom:6px; }
++.cg-settings-footer [role="alert"] { color:var(--color-fg); }
++.cg-settings-footer button {
++  display:flex; justify-content:center; align-items:center; gap:6px; width:100%;
++  min-height:44px; border-radius:14px; background:var(--color-primary-strong); color:white; font-size:15px; font-weight:600;
++}
++.cg-settings-footer button:disabled { opacity:.45; }
++.cg-editor-main[hidden] + .cg-settings-footer { margin:auto 12px; border:1px solid var(--chat-tool-edge); border-radius:20px; padding:18px; }
++.cg-discard { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
++.cg-discard p { grid-column:1/-1; color:var(--color-fg); font-size:16px; font-weight:600; }
++.cg-discard button:last-child { color:var(--color-fg); background:var(--color-bg); }
++.cg-composer .cg-composer-popover { max-height:60vh; max-height:min(60dvh,380px); padding:10px 12px 12px; overscroll-behavior:contain; }
++.cg-popover-head,.cg-popover-gift { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; font-weight:600; }
++.cg-popover-head > button { width:44px; height:44px; display:grid; place-items:center; margin-inline-end:-8px; }
++.cg-composer .cg-popover-head { margin-top:-7px; }
++.cg-composer .cg-person-grid { margin-top:4px; }
++.cg-person-grid button { min-height:44px; font-size:13px; }
++.cg-person-grid .cg-auto { grid-column:1/-1; }
++
++.cg-popover-gift { justify-content:start; margin-top:10px; padding:8px; width:100%; color:var(--color-primary-text); background:var(--color-primary-lighter); min-height:44px; border-radius:12px; }
++.cg-popover-gift svg:last-child { margin-inline-start:auto; }
++.cg-popover-head + small { display:block; color:var(--color-muted-fg); line-height:1.5; margin-top:-5px; margin-bottom:8px; }
++.character-groups .cg-speaker { display:inline-block; max-width:100%; overflow-wrap:anywhere; font-weight:550; font-size:12px; }
++.cg-composer .chat-compose-editor textarea:not(:placeholder-shown) { padding-inline-end:12px; }
++.cg-composer .cg-input-action[aria-expanded=true] { color:var(--color-primary-text); background:var(--color-primary-lighter); }
++@media (max-width:359px) { .character-groups .cg-member-choice { gap:5px; padding:6px; font-size:13px; } }
++@media (max-height:480px) {
++  .cg-settings-footer { padding-block:5px max(5px,env(safe-area-inset-bottom)); }
++  .cg-editor-main { padding-block:6px; }
++  .cg-composer .cg-composer-popover { max-height:44vh; max-height:44dvh; }
++}
+ .cg-model-info>.rp-model-chip { inline-size:100%; max-inline-size:100%; min-block-size:44px; border-radius:11px; padding:3px 6px; }
+ .cg-model-info .rp-model-chip-copy { min-inline-size:0; }
+ .cg-model-info .rp-model-chip-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+diff --git a/src/components/ChatGroups.tsx b/src/components/ChatGroups.tsx
+index b58ac7a2..af4adad6 100644
+--- a/src/components/ChatGroups.tsx
++++ b/src/components/ChatGroups.tsx
+@@ -1,9 +1,9 @@
+ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+-import { X, ChevronLeft, ChevronRight, Settings, Loader2, ChevronDown } from 'lucide-react';
++import { X, ChevronLeft, ChevronRight, Settings, Loader2, Search, ChevronDown } from 'lucide-react';
+ import {chatLayoutCopy} from '../i18n/chatLayoutCopy';
+ import ChatRecordSearch from './ChatRecordSearch';
+ import { chatRecordsCopy } from '../i18n/chatRecords';
+-import { t } from '../i18n';
++import { getLang, t } from '../i18n';
+ import { lazyDialog } from './ui/lazyDialog';
+ const LandlordDialog = lazyDialog(() => import('./LandlordDialog'));
+ import { getChatGroup, saveChatGroup, sendChatGroupMessage, getStoredUser, type ChatCharacterMeta } from '../services/api';
+@@ -78,9 +78,25 @@ export default function ChatGroups({ characters, groupId, initialMemberId, viewS
+   const follow=useRef(true), drafts=useRef(viewStates || new Map<string,GroupViewState>()), restoreScroll=useRef<number|null>(null), owner=useRef(getStoredUser()?.userId), roomId=useRef(''), sequence=useRef(0), gate=useRef(false);
+   roomId.current=room?.id || '';
+   const {userAvatar}=useSkin();
+-  const back=()=> { if(composerDismiss.current?.())return; const disclosure=panel.current?.querySelector<HTMLDetailsElement>('details[open]');if(disclosure){disclosure.open=false;return;} if(saving)return; if(editing&&room){setEditing(false);setError('');return;} if(room)drafts.current.set(room.id,{draft,target,scrollTop:scroller.current?.scrollTop||0,follow:follow.current});sequence.current += 1;onClose(); };
++  const [query,setQuery]=useState(''),[discard,setDiscard]=useState(false);
++  const editorOriginal=useRef({name:'',ids:[] as string[]});
++  const visibleMembers=characters.filter(c=>c.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
++  const leaveEditor=()=>{
++    setDiscard(false);setError('');
++    if(room){setEditing(false);return;}
++    sequence.current+=1;onClose();
++  };
++  const back=()=> { if(composerDismiss.current?.())return; const disclosure=panel.current?.querySelector<HTMLDetailsElement>('details[open]');if(disclosure){disclosure.open=false;return;} if(saving)return; if(editing){
++    if(discard){setDiscard(false);return;}
++    if(query){setQuery('');return;}
++    const initial=editorOriginal.current;
++    if(initial.name!==name||initial.ids.length!==selected.length||initial.ids.some(id=>!selected.includes(id)))setDiscard(true);
++    else leaveEditor();
++    return;
++  } if(room)drafts.current.set(room.id,{draft,target,scrollTop:scroller.current?.scrollTop||0,follow:follow.current});sequence.current += 1;onClose(); };
+   useDialogFocus(!suspended&&!recordSearch&&!landlordOpen&&!composerDialogOpen&&!personCard.isOpen&&!modelPickerOpen,panel,back); useModalBack(!suspended&&!recordSearch&&!landlordOpen&&!composerDialogOpen&&!personCard.isOpen&&!modelPickerOpen,back);
+   useEffect(()=>{if(!suspended&&!editing)panel.current?.querySelector<HTMLButtonElement>('header button')?.focus({preventScroll:true});},[room?.id,editing,suspended]);
++  const en = getLang() === 'en';
+   const current=useCallback(()=>owner.current===getStoredUser()?.userId,[]);
+   const latestClose=useRef(onClose);latestClose.current=onClose;
+   useEffect(()=>{const auth=()=>{if(owner.current===getStoredUser()?.userId)return;sequence.current += 1;setRoom(null);drafts.current.clear();latestClose.current();};window.addEventListener('auth-changed',auth);return()=>{sequence.current += 1;window.removeEventListener('auth-changed',auth);};},[]);
+@@ -98,14 +114,19 @@ export default function ChatGroups({ characters, groupId, initialMemberId, viewS
+     const timer=window.setInterval(async()=>{const res=await getChatGroup(id);if(alive&&current()&&roomId.current===id&&res.success&&res.data)setRoom(res.data);},2500);
+     return()=>{alive=false;window.clearInterval(timer);};
+   },[activeRoomId,generating,current]);
+-  useLayoutEffect(()=>{if(!scroller.current)return;if(restoreScroll.current!==null){scroller.current.scrollTop=restoreScroll.current;restoreScroll.current=null;}else if(follow.current)scroller.current.scrollTop=scroller.current.scrollHeight;},[room?.id,room?.messages.length,sending,room?.turn?.status]);
+-  const edit=(existing?:ChatGroupView)=> {setError('');setEditing(true);setName(existing?.name||'');setSelected(existing?.memberIds.filter(id=>characters.some(c=>c.id===id))||(initialMemberId&&characters.some(c=>c.id===initialMemberId)?[initialMemberId]:[]));};
++  useLayoutEffect(()=>{if(!scroller.current)return;if(restoreScroll.current!==null){scroller.current.scrollTop=restoreScroll.current;restoreScroll.current=null;}else if(follow.current)scroller.current.scrollTop=scroller.current.scrollHeight;},[room?.id,room?.messages.length,sending,room?.turn?.status,editing,target,compactComposer,viewport.height]);
++  const edit=(existing?:ChatGroupView)=>{
++    const ids=existing?.memberIds.filter(id=>characters.some(c=>c.id===id))||(initialMemberId&&characters.some(c=>c.id===initialMemberId)?[initialMemberId]:[]);
++    editorOriginal.current={name:existing?.name||'',ids};
++    if(scroller.current)restoreScroll.current=scroller.current.scrollTop;
++    setError('');setDiscard(false);setQuery('');setName(existing?.name||'');setSelected(ids);setEditing(true);
++  };
+   const initialEdit = useRef(edit);initialEdit.current=edit;
+   useEffect(()=>{if(groupId)void openRoom(groupId);else if(startCreating)initialEdit.current();},[groupId,startCreating,openRoom]);
+   const save=async()=>{
+     if(saving)return;setSaving(true);setError('');
+     const res=await saveChatGroup(name,selected,room?.id);if(!current())return;
+-    setSaving(false);if(res.success&&res.data){if(!room){setDraft('');setTarget('');}setRoom(res.data);setEditing(false);setFailed(null);setQuotaError(false);follow.current=true;onGroupsChanged();}else setError(errorText(res.code));
++    setSaving(false);if(res.success&&res.data){if(!room)setDraft('');if(!room||!res.data.memberIds.includes(target))setTarget('');setRoom(res.data);setEditing(false);setFailed(null);setQuotaError(false);onGroupsChanged();}else setError(errorText(res.code));
+   };
+   const send=async(retry?:Attempt,sticker?:CharacterSticker)=>{
+     if(!room||gate.current||room.turn?.status==='generating'||chatModelBusy||!chatModelReady)return;
+@@ -150,24 +171,57 @@ export default function ChatGroups({ characters, groupId, initialMemberId, viewS
+         {!editing&&room&&<button type="button" disabled={busy} onClick={()=>edit(room)} aria-label={t('groupSettings')} className="flex h-11 w-11 items-center justify-center rounded-lg disabled:opacity-40"><Settings className="h-5 w-5"/></button>}
+       </div>
+       {room&&!editing&&!compactComposer&&<div className="cg-reading-tools" data-testid="group-header-tools">
+-        <div className="cg-model-info" data-testid="group-model-info"><RoleplayChatModelPicker forecast={forecast.data} forecastEnabled forecastState={forecast} chatMode grok={chatModel!=='deepseek'} provider={chatModel==='deepseek'?'grok':chatModel} thinkingLevel={thinkingLevel} available={chatModels.grok} sta1nAvailable={chatModels.sta1n} sta1nArgonAspAvailable={chatModels.sta1nArgonAsp} sta1nAspModels={chatModels.sta1nAspModels} sta1nUnavailableModels={chatModels.sta1nUnavailableModels} nanoAvailable={chatModels.nanogpt} active={!busy} disabled={!chatModelReady||busy||chatModelBusy} onChange={(model,level)=>void changeChatModel(model,level)} onOpenChange={handleModelPickerOpen} label={t('chatModelLabel')} testId="group-model-picker"/></div>
+-        <button type="button" ref={recordSearchButton} onClick={()=>setRecordSearch(true)} aria-label={chatLayoutCopy().records+' · '+chatRecordsCopy().title} title={chatRecordsCopy().title} data-testid="group-records-open" className="cg-header-action"><span className="chat-dock-copy"><span className="chat-dock-label">{chatLayoutCopy().records}</span><span className="chat-dock-value">{chatLayoutCopy().recordsDetail}</span></span><ChevronRight aria-hidden="true"/></button>
+-        <details className="cg-memory" data-testid="group-memory-info"><summary aria-label={chatLayoutCopy().groupMemory+' · '+t('groupMemoryConnected')} title={t('groupMemoryConnected')}><span className="chat-dock-copy"><span className="chat-dock-label">{chatLayoutCopy().groupMemory}</span><span className="chat-dock-value">{t('groupMemoryConnected')}</span></span><ChevronDown aria-hidden="true"/></summary><p>{t('groupMemoryDesc')}</p></details>
++        <div className="cg-model-info" data-testid="group-model-info"><RoleplayChatModelPicker forecast={forecast.data} forecastEnabled forecastState={forecast} chatMode grok={chatModel!=='deepseek'} provider={chatModel==='deepseek'?'grok':chatModel} thinkingLevel={thinkingLevel} available={chatModels.grok} sta1nAvailable={chatModels.sta1n} sta1nArgonAspAvailable={chatModels.sta1nArgonAsp} sta1nAspModels={chatModels.sta1nAspModels} sta1nUnavailableModels={chatModels.sta1nUnavailableModels} nanoAvailable={chatModels.nanogpt} active={!busy} disabled={!chatModelReady||busy||chatModelBusy} onChange={(model,level)=>void changeChatModel(model,level)} onOpenChange={handleModelPickerOpen} label={en?'Model':t('chatModelLabel')} testId="group-model-picker"/></div>
++        <button type="button" ref={recordSearchButton} onClick={()=>setRecordSearch(true)} aria-label={chatLayoutCopy().records+' · '+chatRecordsCopy().title} title={chatRecordsCopy().title} data-testid="group-records-open" className="cg-header-action"><span className="chat-dock-copy"><span className="chat-dock-label">{en?'History':chatLayoutCopy().records}</span><span className="chat-dock-value">{en?'Search':chatLayoutCopy().recordsDetail}</span></span><ChevronRight aria-hidden="true"/></button>
++        <details onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))event.currentTarget.open=false;}} className="cg-memory" data-testid="group-memory-info"><summary aria-label={chatLayoutCopy().groupMemory+' · '+t('groupMemoryConnected')} title={t('groupMemoryConnected')}><span className="chat-dock-copy"><span className="chat-dock-label">{en?'Memory':chatLayoutCopy().groupMemory}</span><span className="chat-dock-value">{en?'Linked':t('groupMemoryConnected')}</span></span><ChevronDown aria-hidden="true"/></summary><p>{t('groupMemoryDesc')}</p></details>
+       </div>}
+       </header>
+       {chatModelError&&<p role="status" className="px-3 text-xs text-ink-soft">{chatModelError}<button type="button" className="ms-2 min-h-8 underline" onClick={()=>void refreshChatModels()}>{t('sendRetry')}</button></p>}
+-      {editing?<>
+-        <div className="cg-settings min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">
+-          <p className="text-[12px] leading-relaxed text-ink-soft">{t('groupIntro')}</p>
+-          <div><label htmlFor="group-name" className="block text-sm font-medium">{t('groupName')}</label><input id="group-name" autoComplete="off" autoFocus value={name} onChange={e=>setName(e.target.value)} maxLength={30} disabled={saving} placeholder={t('groupNameHint')} className="mt-2 min-h-11 w-full rounded-xl border border-clay-border bg-clay-surface px-3 text-base"/></div>
+-          <fieldset><legend className="text-sm font-medium">{t('groupMembers')} · {selected.length}/{GROUP_MEMBER_LIMIT}</legend><p className="mt-1 text-[12px] text-ink-soft">{t('groupPickHint')}</p>
+-            {characters.length<2&&<p className="mt-4 text-sm text-ink-soft">{t('groupNeedMembers')}</p>}
+-            <div className="mt-3 space-y-2">{characters.map(c=><label key={c.id} className="cg-member-choice flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-clay-surface p-3"><input type="checkbox" checked={selected.includes(c.id)} disabled={saving||(!selected.includes(c.id)&&selected.length>=GROUP_MEMBER_LIMIT)} onChange={()=>setSelected(s=>s.includes(c.id)?s.filter(id=>id!==c.id):[...s,c.id])} className="h-5 w-5 shrink-0 accent-primary"/><Avatar member={c}/><span className="min-w-0 break-words text-sm">{c.name}</span></label>)}</div>
+-          </fieldset>
+-          {error&&<p role="alert" className="text-sm text-ink-soft">{error}</p>}
++      {editing?<div className="cg-editor">
++        <div className="cg-editor-main" hidden={discard}>
++          <div className="cg-editor-name">
++            <label htmlFor="group-name">{t('groupName')}</label>
++            <input id="group-name" autoComplete="off" value={name} onChange={e=>setName(e.target.value)} maxLength={30} disabled={saving} placeholder={t('groupNameHint')}/>
++          </div>
++          {!room&&<p className="cg-editor-intro">{t('groupIntro')}</p>}
++          <div className="cg-member-heading">
++            <h2 id="group-members-title">{t('groupMembers')}</h2>
++            <span role="status">{selected.length} / {GROUP_MEMBER_LIMIT}</span>
++          </div>
++          {characters.length>6&&<div className="cg-editor-search">
++            <Search size={16} aria-hidden="true"/>
++            <input type="text" enterKeyHint="search" value={query} onChange={event=>setQuery(event.target.value)}
++              aria-label={t('groupSearch')} placeholder={t('groupSearch')} disabled={saving}/>
++            {query&&<button type="button" aria-label={t('groupClear')} onClick={()=>setQuery('')}><X size={16} aria-hidden="true"/></button>}
++          </div>}
++          <div className="cg-members" role="group" aria-labelledby="group-members-title">
++            {visibleMembers.map(c=>{
++              const checked=selected.includes(c.id);
++              const disabled=saving||(!checked&&selected.length>=GROUP_MEMBER_LIMIT);
++              return <label key={c.id} className="cg-member-choice" data-selected={checked} data-disabled={disabled}>
++                <Avatar member={c} size={34}/>
++                <span>{c.name}</span>
++                <input type="checkbox" checked={checked} disabled={disabled}
++                  onChange={()=>setSelected(s=>s.includes(c.id)?s.filter(id=>id!==c.id):[...s,c.id])}/>
++              </label>;
++            })}
++            {!visibleMembers.length&&characters.length>=2&&<p role="status">{t('groupNoMatch')}</p>}
++          </div>
+         </div>
+-        <footer className="cg-settings-footer shrink-0 border-t border-clay-border bg-clay-surface p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]"><button type="button" onClick={()=>void save()} disabled={saving||selected.length<2||!name.trim()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-white disabled:opacity-40">{saving&&<Loader2 className="h-4 w-4 animate-spin"/>}{t(room?'groupSave':'groupCreate')}</button></footer>
+-      </>:!room?<div className="min-h-0 flex-1 overflow-y-auto p-4 text-center text-sm text-ink-soft">
++        <footer className="cg-settings-footer">
++          {discard ? <div className="cg-discard" role="alert">
++            <p>{t('groupDiscardPrompt')}</p>
++            <button type="button" onClick={()=>setDiscard(false)}>{t('groupKeepEditing')}</button>
++            <button type="button" onClick={leaveEditor}>{t('groupDiscard')}</button>
++          </div> : <>
++            {error?<p role="alert">{error}</p>:<p>{t(characters.length<2?'groupNeedMembers':'groupPickHint')}</p>}
++            <button type="button" onClick={()=>void save()} disabled={saving||selected.length<2||!name.trim()}>
++              {saving&&<Loader2 className="h-4 w-4 animate-spin"/>}
++              {t(room?'groupSave':'groupCreate')}
++            </button>
++          </>}
++        </footer>
++      </div>:!room?<div className="min-h-0 flex-1 overflow-y-auto p-4 text-center text-sm text-ink-soft">
+         {loading?<Loader2 className="mx-auto my-8 h-5 w-5 animate-spin"/>:<div role="alert" className="py-8">{error||t('groupLoadFailed')}<button type="button" onClick={()=>groupId&&void openRoom(groupId)} className="ms-2 min-h-11 underline">{t('groupRetryLoad')}</button></div>}
+       </div>:<>
+         <div className="relative flex min-h-0 flex-1 flex-col">
+diff --git a/src/components/ChatPage.tsx b/src/components/ChatPage.tsx
+index aac4d535..abf3f50e 100644
+--- a/src/components/ChatPage.tsx
++++ b/src/components/ChatPage.tsx
+@@ -36,6 +36,7 @@ import type { ChatGroupView } from '../lib/chatGroups';
+ import './ChatInbox.css';
+ import './ChatConversation.css';
+ import './chat-story-chrome.css';
++import './chat-private-mobile.css';
+ import './roleplay-composer-tools.css';
+ import ChatEnergyBalance from './ChatEnergyBalance';
+ import {chatLayoutCopy} from '../i18n/chatLayoutCopy';
+@@ -515,6 +516,9 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   const [charSaving, setCharSaving] = useState(false);
+   const [charError, setCharError] = useState<string | null>(null);
+   const [charAvatar, setCharAvatar] = useState('');
++  const charEditorPanel = useRef<HTMLDivElement>(null);
++  const closeCharEditor = () => { if (!charSaving) setCharEditorOpen(false); };
++  useDialogFocus(charEditorOpen, charEditorPanel, closeCharEditor);
+   const charAvatarRef = useRef<HTMLInputElement>(null);
+   // 【观景窗：只读查看角色的成长档案（关系/反思/日记/自画像）】
+   const [growthOpen, setGrowthOpen] = useState(false);
+@@ -818,6 +822,29 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   const locMsgTimer = useRef<number | null>(null);
+   const isMobile = useIsMobile();
+   const { height: vvHeight, offsetTop: vvOffsetTop } = useVisualViewport();
++  useLayoutEffect(() => {
++    const panel = charEditorPanel.current;
++    if (!charEditorOpen || !panel || !vvHeight) return;
++    const overlay = panel.parentElement;
++    if (overlay) {
++      overlay.style.height = vvHeight + 'px';
++      overlay.style.top = (vvOffsetTop || 0) + 'px';
++    }
++    // Let the form finish resizing before revealing the field above the keyboard.
++    const revealField = () => {
++      const focused = document.activeElement;
++      if (focused instanceof HTMLElement && panel.contains(focused) && focused.matches('input,textarea')) {
++        focused.scrollIntoView({ block: 'nearest' });
++      }
++    };
++    if (typeof ResizeObserver === 'undefined') {
++      const frame = requestAnimationFrame(revealField);
++      return () => cancelAnimationFrame(frame);
++    }
++    const observer = new ResizeObserver(revealField);
++    observer.observe(panel);
++    return () => observer.disconnect();
++  }, [charEditorOpen, vvHeight, vvOffsetTop]);
+   // VirtualKeyboard API：覆盖式键盘（IG Android WebView）唯一能拿到键盘高度的信号。
+   // vkInset>0 → 输入栏底边贴键盘上沿；==0 且已聚焦 → 回退「置顶」方案兜底。
+   const vkInset = useVirtualKeyboardInset();
+@@ -1362,7 +1389,12 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+     const identity = charForm.identity.trim();
+     const boundaries = charForm.boundaries.trim();
+     const voice = charForm.voice.trim();
+-    if (!name || !identity || !boundaries || !voice) { setCharError(t('chatCharRequired')); return; }
++    if (!name || !identity || !boundaries || !voice) {
++      setCharError(t('chatCharRequired'));
++      const fields = charEditorPanel.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[required]');
++      Array.from(fields || []).find(field => !field.value.trim())?.focus();
++      return;
++    }
+     setCharSaving(true);
+     setCharError(null);
+     try {
+@@ -1379,6 +1411,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+           // 新建：自动切换到新角色，让它立刻以自己的身份/开场陪聊
+           const created = r.data;
+           await loadCharacters();
++          setListOpen(false);
+           switchCharacter(created);
+         }
+       } else {
+@@ -2796,10 +2829,10 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+   });
+   const directoryContacts = [...visibleContacts].sort((a, b) => a.kind !== b.kind ? (a.kind === 'group' ? -1 : 1) : (a.kind === 'group' ? a.group.name : displayNameForCharacter(a.character)).localeCompare(b.kind === 'group' ? b.group.name : displayNameForCharacter(b.character), getLang()));
+   const inboxNavCopy = getLang() === 'en'
+-    ? { messages: 'Chats', contacts: 'Contacts', moments: 'Moments', home: 'Home', search: 'Search', directory: 'AI friends', create: 'Connect' }
++    ? { messages: 'Chats', contacts: 'Contacts', moments: 'Moments', home: 'Home', search: 'Search', reset: 'Clear search', records: 'History', tone: 'Changes to your chat style take effect immediately.', create: 'Connect' }
+     : getLang() === 'zh-TW'
+-      ? { messages: '消息', contacts: '通訊錄', moments: '朋友圈', home: '首頁', search: '搜尋', directory: 'AI 好友', create: '建立聯繫' }
+-      : { messages: '消息', contacts: '通讯录', moments: '朋友圈', home: '首页', search: '搜索', directory: 'AI 好友', create: '建立联系' };
++      ? { messages: '消息', contacts: '通訊錄', moments: '朋友圈', home: '首頁', search: '搜索好友', reset: '清除搜尋', records: '聊天記錄', tone: '對話風格調整後立即生效。', create: '建立聯繫' }
++      : { messages: '消息', contacts: '通讯录', moments: '朋友圈', home: '首页', search: '搜索好友', reset: '清空搜索', records: '聊天记录', tone: '聊天风格调整后立即生效。', create: '建立联系' };
+   const contactCopy = getLang() === 'en'
+     ? { search: 'Search chats or group members', groups: 'Groups', members: 'members', noMatches: 'No matching chats' }
+     : getLang() === 'zh-TW'
+@@ -2953,7 +2986,9 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+       {/* 自定义角色编辑器（新建/编辑） */}
+       {charEditorOpen && (
+         <Modal
+-          onClose={() => setCharEditorOpen(false)}
++          onClose={closeCharEditor}
++          ariaLabel={editingChar ? editingChar.name : t('chatCharTitle')}
++          panelRef={charEditorPanel} padding="p-0" closeOnOverlayClick={false}
+           showClose={false}
+           overlayClassName="z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/40"
+           width="max-w-lg" radius="rounded-t-2xl sm:rounded-2xl" maxHeight="max-h-[85vh]" overflow="" layout="flex"
+@@ -2961,7 +2996,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+         >
+               <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 flex-shrink-0">
+                 <p className="font-semibold text-gray-800">{editingChar ? editingChar.name : t('chatCharTitle')}</p>
+-                <button onClick={() => setCharEditorOpen(false)} aria-label={t('prefsDone')} className="p-2 -mr-2 text-ink-soft hover:text-gray-600 transition-colors">
++                <button onClick={closeCharEditor} disabled={charSaving} aria-label={t('authClose')} className="p-2 -mr-2 text-ink-soft hover:text-gray-600 transition-colors">
+                   <X className="w-5 h-5" />
+                 </button>
+               </div>
+@@ -2970,7 +3005,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                   <p className="text-[12px] leading-relaxed text-ink-soft">{t('chatCharPurpose')}</p>
+                   {charDraftSeeded && <p className="mt-1 text-[11px] font-medium leading-relaxed text-primary-text">{t('chatCharSeeded')}</p>}
+                 </div>
+-                <label className="block">
++                <div className="chat-avatar-field">
+                   <span className="text-[12px] font-medium text-ink-soft">{t('chatCharAvatar')}</span>
+                   <div className="mt-1 flex items-center gap-3">
+                     {/* 默认头像跟随当前皮肤：取其 hero 的爱心 mark；原版皮肤没有心形图时回退品牌绿圆白心 */}
+@@ -2987,22 +3022,22 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                       )}
+                     </div>
+                   </div>
+-                </label>
++                </div>
+                 <label className="block">
+-                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharName')}</span>
+-                  <input value={charForm.name} onChange={e => setCharForm({ ...charForm, name: e.target.value })} maxLength={40} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary" />
++                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharName')} <span aria-hidden="true" className="text-primary-text">*</span></span>
++                  <input required value={charForm.name} onChange={e => setCharForm({ ...charForm, name: e.target.value })} maxLength={40} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary" />
+                 </label>
+                 <label className="block">
+-                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharIdentity')}</span>
+-                  <textarea value={charForm.identity} onChange={e => setCharForm({ ...charForm, identity: e.target.value })} rows={3} maxLength={2000} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary resize-none" />
++                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharIdentity')} <span aria-hidden="true" className="text-primary-text">*</span></span>
++                  <textarea required value={charForm.identity} onChange={e => setCharForm({ ...charForm, identity: e.target.value })} rows={3} maxLength={2000} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary resize-none" />
+                 </label>
+                 <label className="block">
+-                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharBoundaries')}</span>
+-                  <textarea value={charForm.boundaries} onChange={e => setCharForm({ ...charForm, boundaries: e.target.value })} rows={2} maxLength={2000} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary resize-none" />
++                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharBoundaries')} <span aria-hidden="true" className="text-primary-text">*</span></span>
++                  <textarea required value={charForm.boundaries} onChange={e => setCharForm({ ...charForm, boundaries: e.target.value })} rows={2} maxLength={2000} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary resize-none" />
+                 </label>
+                 <label className="block">
+-                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharVoice')}</span>
+-                  <textarea value={charForm.voice} onChange={e => setCharForm({ ...charForm, voice: e.target.value })} rows={2} maxLength={2000} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary resize-none" />
++                  <span className="text-[12px] font-medium text-ink-soft">{t('chatCharVoice')} <span aria-hidden="true" className="text-primary-text">*</span></span>
++                  <textarea required value={charForm.voice} onChange={e => setCharForm({ ...charForm, voice: e.target.value })} rows={2} maxLength={2000} className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-gray-200 outline-none focus:border-primary resize-none" />
+                 </label>
+                 <div className="block">
+                   <span className="text-[12px] font-medium text-ink-soft" title={getLang()==='en'?'Leave unset to use the default voice':undefined}>{getLang()==='en'?'Voice (optional)':getLang()==='zh-TW'?'角色聲音（不設則跟隨預設）':'角色声音（不设则跟随默认）'}</span>
+@@ -3022,7 +3057,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+               </div>
+               {charError && <p role="alert" className="px-4 pb-2 text-[12px] text-red-500">{charError}</p>}
+               <div className="flex items-center gap-2 px-4 py-3 border-t border-gray-100 flex-shrink-0">
+-                <button onClick={() => setCharEditorOpen(false)} className="flex-1 text-sm font-medium text-ink-soft bg-gray-100 rounded-full py-2.5 hover:bg-gray-200 transition-all">{t('chatCharCancel')}</button>
++                <button onClick={closeCharEditor} disabled={charSaving} className="flex-1 text-sm font-medium text-ink-soft bg-gray-100 rounded-full py-2.5 hover:bg-gray-200 transition-all">{t('chatCharCancel')}</button>
+                 <button onClick={saveChar} disabled={charSaving} className="flex-1 text-sm font-medium text-white bg-primary rounded-full py-2.5 hover:bg-primary-strong transition-all disabled:opacity-60">{charSaving ? '…' : t('chatCharSave')}</button>
+               </div>
+         </Modal>
+@@ -3123,7 +3158,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                   <div className="chat-inbox-menu-group">
+                     <p className="chat-inbox-menu-label">{inboxNavCopy.create}</p>
+                     <button type="button" onClick={() => { if (!getStoredUser()) { onNeedLogin?.(); return; } setGroupOverlay({ create: true }); }} className="chat-inbox-menu-action"><span className="chat-inbox-action-icon"><UsersRound aria-hidden="true" /></span><span>{t('groupNew')}</span></button>
+-                    <button type="button" onClick={() => { setListOpen(false); openNewChar(); }} className="chat-inbox-menu-action"><span className="chat-inbox-action-icon"><UserPlus aria-hidden="true" /></span><span>{t('chatInboxNewChar')}</span></button>
++                    <button type="button" onClick={() => openNewChar()} className="chat-inbox-menu-action"><span className="chat-inbox-action-icon"><UserPlus aria-hidden="true" /></span><span>{t('chatInboxNewChar')}</span></button>
+                     <button type="button" onClick={openRoleplayPicker} className="chat-inbox-menu-action"><span className="chat-inbox-action-icon"><BookOpen aria-hidden="true" /></span><span>{t('chatInboxAddRoleplay')}</span></button>
+                   </div>
+                   <div className="chat-inbox-menu-group">
+@@ -3136,15 +3171,15 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+             {inboxSection !== 'moments' && <div className="shrink-0 px-3 pb-2" data-testid="chat-inbox-tools">
+               <div className="flex items-center gap-2">
+                 <label className="chat-inbox-search flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-ink-soft"><Search className="h-4 w-4 shrink-0" aria-hidden="true"/><input type="search" value={contactQuery} onChange={event => setContactQuery(event.target.value)} placeholder={inboxNavCopy.search} aria-label={contactCopy.search} className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none"/></label>
+-                <button type="button" onClick={()=>setRecordSearch('all')} data-testid="chat-records-global" className="chat-quick-action !flex-none"><BookOpen aria-hidden="true"/><span>{chatRecordsCopy().title}</span></button>
+-                {!pendingGame && groups.length > 0 && <button type="button" aria-pressed={groupsOnly} onClick={() => setGroupsOnly(value => !value)} className={'min-h-11 shrink-0 rounded-lg px-3 text-[12px] font-medium ' + (groupsOnly ? 'bg-primary-lighter text-primary-text' : 'text-ink-soft')}>{contactCopy.groups} {groups.length}</button>}
++                <button type="button" onClick={()=>setRecordSearch('all')} aria-label={chatRecordsCopy().title} data-testid="chat-records-global" className="chat-quick-action !flex-none"><BookOpen aria-hidden="true"/><span>{inboxNavCopy.records}</span></button>
++                {!pendingGame && groups.length > 0 && <button type="button" className="chat-inbox-groups" aria-pressed={groupsOnly} onClick={() => setGroupsOnly(value => !value)}><UsersRound size={15} aria-hidden="true"/><span>{contactCopy.groups}</span><b>{groups.length}</b></button>}
+               </div>
+             </div>}
+             <div ref={inboxScrollPanel} onScroll={event => { if (inboxSection !== 'moments') inboxScrollPosition.current[inboxSection] = event.currentTarget.scrollTop; }} className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-none scroll-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" style={inboxSection === 'moments' ? { display: 'none' } : undefined} data-testid="chat-inbox-scroll" tabIndex={0} role="region" aria-label={t('chatInboxTitle')} aria-describedby="chat-inbox-hint">
+               {inboxSection === 'contacts' && <div className="chat-inbox-contact-tools">
+-                <button ref={inboxNewCharRef} type="button" data-testid="chat-inbox-newchar" onClick={() => { setListOpen(false); openNewChar(); }} className="chat-inbox-directory-action"><UserPlus aria-hidden="true" /><span>{t('chatInboxNewChar')}</span><ArrowRight aria-hidden="true" /></button>
++                <button ref={inboxNewCharRef} type="button" data-testid="chat-inbox-newchar" onClick={() => openNewChar()} className="chat-inbox-directory-action"><UserPlus aria-hidden="true" /><span>{t('chatInboxNewChar')}</span><ArrowRight aria-hidden="true" /></button>
+                 <button type="button" data-testid="chat-inbox-add-from-roleplay" onClick={openRoleplayPicker} className="chat-inbox-directory-action"><BookOpen aria-hidden="true" /><span>{t('chatInboxAddRoleplay')}</span><ArrowRight aria-hidden="true" /></button>
+-                <p className="px-4 py-2 text-xs text-ink-soft">{inboxNavCopy.directory}</p>
++                <p className="px-4 py-2 text-xs text-ink-soft">{groupsOnly ? contactCopy.groups : inboxNavCopy.contacts}<span>{directoryContacts.length}</span></p>
+               </div>}
+               {inboxFailed && <div role="status" className="mb-3 rounded-xl border border-clay-border p-3 text-sm text-ink-soft" data-testid="chat-history-load-error">
+                 {t('errLoad')}<button type="button" onClick={() => void reloadInbox()} className="min-h-11 px-3 text-primary-text">{t('sendRetry')}</button>
+@@ -3187,6 +3222,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                     <MessageSquare className="w-6 h-6 text-ink-soft/70" />
+                   </div>
+                   <p className="mt-3 text-sm font-medium text-ink">{contactItems.length ? contactCopy.noMatches : t('chatInboxNoChat')}</p>
++                  {contactItems.length > 0 && (contactQuery || groupsOnly) && <button type="button" className="chat-search-reset" onClick={()=>{setContactQuery('');setGroupsOnly(false);}}>{inboxNavCopy.reset}</button>}
+                   {!contactItems.length && <p className="mt-1 text-[12px] text-ink-soft">{t('chatHistoryEmpty')}</p>}
+                 </div>
+               ) : (
+@@ -3478,14 +3514,14 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+         <div className="chat-conversation-actions" data-testid="chat-conversation-actions">
+           <RoleplayChatModelPicker ref={forecastModelPicker} forecast={turnForecast.data} forecastEnabled forecastState={turnForecast} chatMode grok={chatModel !== 'deepseek'} provider={chatModel === 'deepseek' ? 'grok' : chatModel}
+             available={chatModels.grok} sta1nAvailable={chatModels.sta1n} sta1nArgonAspAvailable={chatModels.sta1nArgonAsp} sta1nAspModels={chatModels.sta1nAspModels} sta1nUnavailableModels={chatModels.sta1nUnavailableModels} nanoAvailable={chatModels.nanogpt} active={!sending && !streaming} disabled={!chatModelReady || sending || streaming || chatModelBusy}
+-            thinkingLevel={chatThinkingLevel} onChange={(model,level) => void changeChatModel(model,level)} onOpenChange={handleChatModelPickerOpen} label={t('chatModelLabel')} testId="chat-model-picker" />
++            thinkingLevel={chatThinkingLevel} onChange={(model,level) => void changeChatModel(model,level)} onOpenChange={handleChatModelPickerOpen} label={getLang() === 'en' ? 'Model' : t('chatModelLabel')} testId="chat-model-picker" />
+           <div ref={historyGroupRef} className="chat-history-actions">
+             <button type="button" onClick={()=>{if(chatSessionId)setRecordSearch({kind:'private',id:chatSessionId,title:charDisplayName});}} disabled={!chatSessionId} className="chat-quick-action" data-testid="chat-records-open" aria-label={chatLayoutCopy().records+' · '+chatRecordsCopy().title} title={chatRecordsCopy().title}>
+-              <span className="chat-dock-copy"><span className="chat-dock-label">{chatLayoutCopy().records}</span><span className="chat-dock-value">{chatLayoutCopy().recordsDetail}</span></span><ChevronRight aria-hidden="true" />
++              <span className="chat-dock-label">{inboxNavCopy.records}</span><BookOpen aria-hidden="true" />
+             </button>
+           </div>
+           <button type="button" ref={companionStyleBtnRef} onClick={() => setCompanionStyleOpen(true)} aria-label={chatLayoutCopy().settings+' · '+t('companionStyleTitle', { name: charDisplayName })} title={t('companionStyleTitle', { name: charDisplayName })} data-testid="chat-companion-settings-open" className="chat-quick-action chat-quick-action--primary">
+-            <span className="chat-dock-copy"><span className="chat-dock-label">{chatLayoutCopy().settings}</span><span className="chat-dock-value">{chatLayoutCopy().settingsDetail}</span></span><ChevronRight aria-hidden="true" />
++            <span className="chat-dock-label">{getLang() === 'en' ? 'Settings' : chatLayoutCopy().settings}</span><SlidersHorizontal aria-hidden="true" />
+           </button>
+         </div>
+         <div className="chat-model-status" data-testid="chat-model-controls">
+@@ -3698,7 +3734,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                 {m.role === 'assistant' && <ChatSources sources={m.sources} />}
+                 {/* 时间戳 + 助手回复的反馈小标 + **常显的回复/编辑/复制图标**（2026-09 从 ⋯ 弹层里拿出来：
+                     图标不写字，靠 aria-label + title 说话；编辑只对「最后一条用户消息」出现） */}
+-                <div className={`mt-0.5 flex flex-wrap items-center gap-1.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
++                <div className={`chat-message-controls mt-0.5 flex flex-wrap items-center gap-1.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                   <span className="text-[11px] text-ink-soft">{fmtTime(date)}</span>
+                   {m.role === 'assistant' && <EnergyCharge value={m.chargedEnergy} />}
+                   {m.role === 'assistant' && <AiFeedbackMark context={chatFeedbackContext} />}
+@@ -3911,7 +3947,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+         {/* 编辑重发提示条（2026-09）：说明白"重发会按新内容重新回复、这条之后的内容会被清掉"，
+             并给一个明确的取消（把进编辑态前的草稿还回去）。样式沿用引用条那一套实色底（不用变量色+透明度）。 */}
+         {editTarget && (
+-          <div data-testid="chat-edit-banner" className="mb-2 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
++          <div data-testid="chat-edit-banner" className="chat-edit-preview mb-2 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-2 py-1">
+             <Pencil className="w-3.5 h-3.5 text-amber-700 mt-0.5 flex-shrink-0" />
+             <span className="text-[12px] text-amber-900 flex-1 leading-snug min-w-0">{t('chatEditBanner')}</span>
+             <button
+@@ -3926,7 +3962,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+         )}
+         {/* 引用回复预览：正在回复某条消息（与气泡内引用卡同款实色淡薄荷底；⚠️ 不用 `border-primary/20`，变量色 + 透明度不生成 CSS，等于没有描边） */}
+         {replyTo && !editTarget && (
+-          <div className="mb-2 flex items-start gap-2 bg-primary-lighter border border-primary-soft rounded-lg px-3 py-2">
++          <div className="chat-quote-preview mb-2 flex items-start gap-2 bg-primary-lighter border border-primary-soft rounded-lg px-3 py-2">
+             <span className="text-[12px] text-primary-text flex-1 leading-snug min-w-0">
+               <span className="font-medium">{(replyTo.role === 'assistant' ? activeName : t('chatShareMe'))}：</span>
+               {quoteText(replyTo, 60)}
+@@ -4077,9 +4113,9 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+           </div>
+           {/* 附件入口独立保留；草稿不因打开送礼而变化。 */}
+           <div className="relative flex" ref={imageMenuRef}>
+-            <button type="button" ref={imageBtnRef} onClick={handlePlusOrSend} disabled={recording || voicePending} aria-label={t('chatAttachMenu')} aria-expanded={imageMenuOpen} data-testid="chat-attach-menu" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-ink-soft hover:bg-primary-lighter hover:text-primary-text disabled:opacity-40"><Plus className="h-5 w-5"/></button>
++            <button type="button" ref={imageBtnRef} onClick={handlePlusOrSend} disabled={recording || voicePending} aria-label={t('chatAttachMenu')} aria-expanded={imageMenuOpen} data-testid="chat-attach-menu" aria-controls={imageMenuOpen ? "chat-attachment-options" : undefined} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-ink-soft hover:bg-primary-lighter hover:text-primary-text disabled:opacity-40"><Plus className="h-5 w-5"/></button>
+             {imageMenuOpen && (
+-              <div className={`absolute right-0 z-[70] w-48 rounded-xl bg-white border border-gray-200 shadow-lg overflow-hidden ${pinComposerTop ? 'top-full mt-2' : 'bottom-full mb-2'}`}>
++              <div id="chat-attachment-options" className={`chat-attach-options absolute right-0 z-[70] rounded-xl bg-white border border-gray-200 shadow-lg ${pinComposerTop ? 'top-full mt-2' : 'bottom-full mb-2'}`}>
+                 <button
+                   type="button"
+                   onClick={() => openImageFrom('gallery')}
+@@ -4169,7 +4205,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+           onClose={() => setCompanionStyleOpen(false)}
+           icon={<SlidersHorizontal className="h-6 w-6" strokeWidth={2} aria-hidden="true" />}
+           title={t('companionStyleTitle', { name: charDisplayName })}
+-          subtitle={t('rpSettingsInstant')}
++          subtitle={inboxNavCopy.tone}
+           panelTestId="chat-companion-settings-modal"
+         >
+           <div className="space-y-3">
+@@ -4206,7 +4242,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+                 </div>
+               </div>
+             )}
+-            <div className="rounded-[22px] border border-clay-border/80 bg-white/72 p-3.5 shadow-[0_14px_34px_rgb(var(--color-primary-rgb)/0.07)] sm:p-4">
++            <div className="chat-tone-settings rounded-[22px] border border-clay-border/80 bg-white/72 p-3.5 shadow-[0_14px_34px_rgb(var(--color-primary-rgb)/0.07)] sm:p-4">
+               <PreferencePanel
+                 variant="tone"
+                 hideRelation={isStoryChar(activeCharacter)}
+diff --git a/src/components/ChatPersonCard.css b/src/components/ChatPersonCard.css
+index a95c990f..c657befa 100644
+--- a/src/components/ChatPersonCard.css
++++ b/src/components/ChatPersonCard.css
+@@ -1,20 +1,51 @@
+-.chat-person-card { color:var(--color-fg); background:var(--color-surface); }
+-.chat-person-identity { display:flex; align-items:center; gap:16px; padding:12px 0 20px; }
++.chat-person-card[role="dialog"] {
++  color:var(--color-fg);
++  background-color:var(--color-surface);
++  background-image:linear-gradient(154deg, rgb(var(--color-primary-rgb) / .115), transparent 150px);
++  border:1px solid var(--color-border);
++  max-height:calc(100vh - 32px);
++  max-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)));
++}
++.chat-person-card[role="dialog"] > button, .chat-person-viewer[role="dialog"] > button {
++  z-index:1; right:8px; top:8px; margin:0; background:var(--color-surface); color:var(--color-muted-fg);
++}
++.chat-person-card .chat-person-bio {
++  min-height:0; max-height:52vh; max-height:52dvh; padding:20px 18px 0;
++  overflow-y:auto; overscroll-behavior:contain; scrollbar-color:var(--color-muted-fg) transparent;
++}
++.chat-person-identity { display:flex; align-items:center; gap:14px; padding-inline-end:38px; }
+ .chat-person-identity > div { min-width:0; }
+-.chat-person-identity h2 { font-size:21px; font-weight:650; overflow-wrap:anywhere; line-height:1.4; }
+-.chat-person-identity p { margin-top:6px; color:var(--color-muted-fg); font-size:13px; }
+-.chat-person-photo { width:76px; height:76px; flex:none; border-radius:18px; overflow:hidden; display:grid; place-items:center; background:var(--color-primary-lighter); color:var(--color-primary-text); font-size:28px; box-shadow:0 2px 8px rgb(0 0 0 / .06); }
++.chat-person-identity h2 { font-size:20px; font-weight:650; overflow-wrap:anywhere; line-height:1.35; }
++.chat-person-identity p { margin-top:4px; color:var(--color-primary-text); font-size:13px; font-weight:550; }
++.chat-person-photo {
++  position:relative; display:grid; place-items:center; width:68px; height:68px; flex:none;
++  border-radius:19px; overflow:hidden; background:var(--color-primary-lighter); color:var(--color-primary-text);
++  font-size:28px; box-shadow:0 0 0 3px var(--color-surface),0 5px 16px rgb(0 0 0 / .09);
++}
+ .chat-person-photo img { width:100%; height:100%; object-fit:cover; object-position:top; }
+-.chat-person-description { font-size:14px; line-height:1.75; white-space:pre-wrap; overflow-wrap:anywhere; max-height:clamp(140px,30vh,260px); overflow-y:auto; overscroll-behavior:contain; padding:2px 4px 16px 0; margin-bottom:8px; scrollbar-color:var(--color-muted-fg) transparent; }
+-.chat-person-description:focus-visible { outline:2px solid var(--color-ring);outline-offset:2px; }
+-.chat-person-moments { display:flex; align-items:center; gap:12px; width:100%; min-height:76px; padding:14px; border-radius:16px; background:color-mix(in srgb,var(--color-primary) 7%,var(--color-surface)); text-align:start; }
+-.chat-person-moments > span { flex:1; min-width:0; }
+-.chat-person-moments strong,.chat-person-moments small { display:block; overflow-wrap:anywhere; }
+-.chat-person-moments strong { font-size:15px; font-weight:600; }
+-.chat-person-moments small { margin-top:4px; font-size:13px; color:var(--color-muted-fg); }
+-.chat-person-moments svg { width:20px; height:20px; flex:none; color:var(--color-primary-text); }
+-.chat-person-pat { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; margin-top:12px; border:1px solid var(--color-border); border-radius:14px; color:var(--color-primary-text); font-size:14px; font-weight:600; }
+-.chat-person-pat svg { width:18px; }
++.chat-person-photo svg { position:absolute; right:4px; bottom:4px; color:white; background:#0008; padding:4px; border-radius:7px; }
++.chat-person-viewer[role="dialog"] { background:var(--color-surface); }
++.chat-person-viewer img { display:block; margin:auto; width:100%; max-height:84vh; max-height:84dvh; object-fit:contain; }
++.chat-person-description { font-size:14px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; margin:14px 0 0; padding-bottom:4px; }
++.chat-person-description:focus-visible { outline:2px solid var(--color-ring); outline-offset:-2px; }
++.chat-person-actions { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:9px; padding:16px; flex:none; }
++.chat-person-actions > button {
++  border-radius:14px; display:flex; align-items:center; justify-content:center; gap:7px;
++  padding:8px 5px; min-height:48px; color:var(--color-primary-text); line-height:1.4;
++  font-size:14px; font-weight:600; overflow-wrap:anywhere;
++}
++.chat-person-moments { background:var(--color-primary-lighter); }
++.chat-person-moments small { display:block; font-size:12px; font-weight:400; }
++.chat-person-actions svg { flex:none; width:18px; height:18px; }
++.chat-person-actions .chat-person-moments svg:last-child { width:14px; }
++.chat-person-pat { border:1px solid var(--color-border); }
++@media(max-width:350px),(max-height:420px) {
++  .chat-person-card .chat-person-bio { padding:14px 14px 0; }
++  .chat-person-actions { padding:12px; gap:7px; }
++  .chat-person-actions > button { gap:5px; font-size:13px; }
++  .chat-person-photo { width:58px; height:58px; border-radius:15px; }
++  .chat-person-identity h2 { font-size:18px; }
++}
+ .chat-person-avatar { width:44px; height:44px; flex:none; display:grid; place-items:center; border-radius:11px; touch-action:manipulation; color:var(--color-primary-text); }
+ .chat-person-avatar > img,.chat-person-avatar > span { width:36px; height:36px; border-radius:10px; object-fit:cover; object-position:top; background:var(--color-primary-lighter); overflow:hidden; }
+ .chat-person-avatar > span { display:grid; place-items:center; }
+diff --git a/src/components/ChatRecordSearch.css b/src/components/ChatRecordSearch.css
+index 84c2f3a1..ee088605 100644
+--- a/src/components/ChatRecordSearch.css
++++ b/src/components/ChatRecordSearch.css
+@@ -22,10 +22,10 @@
+ .chat-record-filters>label:last-child:nth-child(odd){grid-column:1 / -1}
+ 
+ /* Search, original text and provenance share a readable, stable hierarchy. */
+-.chat-record-header { padding-block: 12px; }
++.chat-record-header { padding: max(9px,env(safe-area-inset-top)) 12px 9px 16px; }
+ .chat-record-header h2 { font-size: 18px; line-height: 1.5; }
+ .chat-record-header p, .chat-record-panel time, .chat-record-result > span { font-size: 12px; line-height: 1.6; }
+-.chat-record-form { max-height: 45vh; flex-shrink: 0; overflow-y: auto; scroll-padding-block: 8px; }
++.chat-record-form { max-height: 55vh; max-height: 55dvh; flex-shrink: 0; overflow-y: auto; scroll-padding-block: 8px; }
+ .chat-record-form summary, .chat-record-filters label, .chat-record-date-note, .chat-record-status { font-size: 13px; line-height: 1.65; }
+ .chat-record-filters { gap: 12px; padding-bottom: 8px; }
+ .chat-record-result { padding-block: 16px; }
+@@ -33,3 +33,35 @@
+ .chat-record-result p, .chat-record-original p { font-size: 15px; line-height: 1.8; }
+ .chat-record-original { padding: 16px; margin-block: 12px; }
+ .chat-record-original .chat-record-match { font-size: 12px; font-weight: 600; color: var(--color-primary-text); }
++
++.chat-record-header p { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
++.chat-record-query label:focus-within { outline:2px solid var(--color-ring); outline-offset:1px; }
++.chat-record-panel .chat-record-query input:focus-visible { outline:none; }
++.chat-record-shortcuts { float:right; display:flex; align-items:center; gap:4px; min-height:52px; }
++.chat-record-shortcuts button, .chat-record-form summary {
++  min-height:40px; padding:5px 10px; border-radius:11px; font-weight:550;
++  color:var(--color-primary-text); font-size:13px; white-space:nowrap;
++}
++.chat-record-shortcuts button { background:color-mix(in srgb,var(--color-primary) 7%,var(--color-surface)); }
++.chat-record-shortcuts button[aria-pressed=true], .chat-record-form summary span {
++  background:var(--color-primary-strong); color:white;
++}
++.chat-record-form summary { padding-inline:0 5px; min-height:52px; gap:4px; }
++.chat-record-form summary span { padding-inline:5px; line-height:18px; border-radius:8px; }
++.chat-record-form .chat-record-filter-chevron { width:14px; margin:0; }
++.chat-record-filters { clear:both; }
++.chat-record-date-note { display:flex; align-items:center; justify-content:space-between; min-height:42px; padding:0; }
++.chat-record-date-note button { min-height:42px; font-weight:600; color:var(--color-primary-text); }
++.chat-record-result { position:relative; padding-block:12px; padding-inline-end:24px; }
++.chat-record-result > span svg { position:absolute; right:1px; width:16px; top:calc(50% - 9px); color:var(--color-primary-text); }
++.chat-record-result:active { background:var(--color-primary-lighter); }
++.chat-record-original[data-record-hit=true] { box-shadow:inset 3px 0 var(--color-primary-text); }
++.chat-record-panel footer button { width:100%; }
++@media(max-width:379px){
++  .chat-record-form { padding-inline:10px; }
++  .chat-record-shortcuts button, .chat-record-form summary { font-size:12px; padding-inline:6px; }
++  .chat-record-form summary { gap:3px; padding-inline:0; }
++  .chat-record-form summary span + svg { display:none; }
++  .chat-record-filters { gap:6px; }
++  .chat-record-filters input { font-size:14px; padding-inline:3px; }
++}
+diff --git a/src/components/ChatRecordSearch.tsx b/src/components/ChatRecordSearch.tsx
+index 5eebe001..1143f9f8 100644
+--- a/src/components/ChatRecordSearch.tsx
++++ b/src/components/ChatRecordSearch.tsx
+@@ -27,6 +27,11 @@ export default function ChatRecordSearch({scope,members,onClose,onResume}:Props)
+   const [q,setQ]=useState(''),[kind,setKind]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[speaker,setSpeaker]=useState('');
+   const [results,setResults]=useState<ChatRecordResults|null>(null),[searched,setSearched]=useState<ChatRecordQuery|null>(null);
+   const [selected,setSelected]=useState<ChatRecord|null>(null),[context,setContext]=useState<ChatRecordContext|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
++  const filters=useRef<HTMLDetailsElement>(null), retry=useRef<()=>void>(()=>{});
++  const filterCount=Number(!!(from||to))+Number(!!speaker)+Number(!!kind);
++  // Search dates follow the records service's calendar, including on devices abroad.
++  const today=Date.now()+8*3600000;
++  const dateKey=(days:number)=>new Date(today-(days-1)*86400000).toISOString().slice(0,10);
+   const selectedRef=useRef(selected);selectedRef.current=selected;
+   const close=()=>{if(selectedRef.current){controller.current?.abort();seq.current += 1;setSelected(null);setContext(null);setError('');setBusy(false);requestAnimationFrame(()=>{if(list.current)list.current.scrollTop=scroll.current;resultTrigger.current?.focus({preventScroll:true});});}else onClose();};
+   useDialogFocus(true,panel,close);useModalBack(true,close);
+@@ -35,14 +40,20 @@ export default function ChatRecordSearch({scope,members,onClose,onResume}:Props)
+   const latestClose=useRef(onClose);latestClose.current=onClose;
+   useEffect(()=>{const changed=()=>{if(owner.current!==getStoredUser()?.userId)latestClose.current();};window.addEventListener('auth-changed',changed);return()=>{controller.current?.abort();seq.current += 1;window.removeEventListener('auth-changed',changed);};},[]);
+   const begin=()=>{controller.current?.abort();controller.current=new AbortController();setBusy(true);setError('');return ++seq.current;};
+-  const search=async(offset=0)=>{
+-    const query:ChatRecordQuery=offset&&searched?{...searched,offset}:{q:q.trim(),kind:scope?.kind||kind as ChatRecordQuery['kind']||undefined,id:scope?.id,from,to,speaker};
++  const search=async(offset=0,dates?:{from:string;to:string})=>{
++    const query:ChatRecordQuery=offset&&searched?{...searched,offset}:{q:q.trim(),kind:scope?.kind||kind as ChatRecordQuery['kind']||undefined,id:scope?.id,from,to,speaker,...dates};
+     if(!query.q&&!query.from&&!query.to)return;
++    if(!offset){
++      if(filters.current)filters.current.open=false;
++      panel.current?.querySelector<HTMLInputElement>('input:focus')?.blur();
++    }
++    retry.current=()=>void search(offset,dates);
+     const n=begin();const res=await readChatRecords<ChatRecordResults>('search',query,controller.current!.signal);
+     if(n!==seq.current)return;setBusy(false);
+     if(res.success&&res.data){setSearched(query);setResults(prev=>offset?{...res.data!,items:[...(prev?.items||[]),...res.data!.items].filter((r,i,a)=>a.findIndex(x=>x.id===r.id&&x.index===r.index)===i)}:res.data!);if(!offset&&list.current)list.current.scrollTop=0;}else setError(c.failed);
+   };
+   const read=async(row:ChatRecord,index=row.index)=>{
++    retry.current=()=>void read(row,index);
+     const n=begin();const res=await readChatRecords<ChatRecordContext>('context',{kind:row.kind,id:row.id,index,...(index===row.index?{anchor:row.anchor}: {})},controller.current!.signal);
+     if(n!==seq.current)return;setBusy(false);
+     if(res.success&&res.data){setSelected(row);setContext(res.data);}else setError(c.failed);
+@@ -53,27 +64,39 @@ export default function ChatRecordSearch({scope,members,onClose,onResume}:Props)
+     <div className="chat-record-backdrop" onClick={onClose}/>
+     <div ref={panel} className="chat-record-panel" data-testid="chat-record-search">
+       <header className="chat-record-header">
+-        {selected?<button type="button" onClick={close} aria-label={c.back}><ArrowLeft aria-hidden="true"/></button>:<Search aria-hidden="true"/>}
++        {selected?<button type="button" onClick={close} aria-label={c.back}><ArrowLeft aria-hidden="true"/></button>:null}
+         <div><h2 id="chat-record-title">{selected?c.context:c.title}</h2><p>{selected?selected.title:scope?.title||c.note}</p></div>
+         <button type="button" onClick={onClose} aria-label={c.close}><X aria-hidden="true"/></button>
+       </header>
+       {!selected&&<form className="chat-record-form" onSubmit={e=>{e.preventDefault();void search();}}>
+         <div className="chat-record-query"><label><Search aria-hidden="true"/><input type="search" aria-label={c.keyword} placeholder={c.keyword} value={q} onChange={e=>setQ(e.target.value)} maxLength={100}/></label><button className="chat-record-submit" disabled={busy||(!q.trim()&&!from&&!to)}>{c.search}</button></div>
+-        <details><summary><SlidersHorizontal aria-hidden="true"/>{c.filters}{(from||to||speaker||kind)&&<span aria-hidden="true"> ·</span>}<ChevronDown className="chat-record-filter-chevron" aria-hidden="true"/></summary><div className="chat-record-filters">
++        <div className="chat-record-shortcuts">
++          {([1,7,30] as const).map(days=><button key={days} type="button" disabled={busy}
++            aria-pressed={from===dateKey(days)&&to===dateKey(1)}
++            onClick={()=>{
++              const range={from:dateKey(days),to:dateKey(1)};
++              setFrom(range.from);setTo(range.to);void search(0,range);
++            }}>{days===1?c.today:days===7?c.week:c.month}</button>)}
++        </div>
++        <details ref={filters}><summary><SlidersHorizontal aria-hidden="true"/>{c.filters}{filterCount>0&&<span>{filterCount}</span>}<ChevronDown className="chat-record-filter-chevron" aria-hidden="true"/></summary><div className="chat-record-filters">
+           {!scope&&<label>{c.all}<select value={kind} onChange={e=>setKind(e.target.value)}><option value="">{c.all}</option><option value="private">{c.private}</option><option value="group">{c.group}</option></select></label>}
+           <label>{c.from}<input type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
+           <label>{c.to}<input type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
+           <label>{c.speaker}<select value={speaker} onChange={e=>setSpeaker(e.target.value)}><option value="">{c.anyone}</option><option value="user">{c.me}</option>{members?.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+-        </div><p className="chat-record-date-note">{c.dateNote}</p></details>
++        </div><p className="chat-record-date-note">{c.dateNote}
++          {filterCount>0&&<button type="button" disabled={busy} onClick={()=>{
++            setFrom('');setTo('');setSpeaker('');setKind('');setResults(null);setSearched(null);setError('');
++          }}>{c.reset}</button>}
++        </p></details>
+       </form>}
+-      <div className="chat-record-status" aria-live="polite">{busy?c.loading:error?<span role="alert">{error} <button type="button" onClick={()=>void(selected?read(selected):search())}>{c.search}</button></span>:null}</div>
++      <div className="chat-record-status" aria-live="polite">{busy?c.loading:error?<span role="alert">{error} <button type="button" onClick={()=>retry.current()}>{c.retry}</button></span>:null}</div>
+       <div ref={list} className="chat-record-list" tabIndex={0} aria-label={selected?c.context:c.title} aria-busy={busy}>
+         {selected&&context?<>
+           {context.from>0&&<button className="chat-record-page" type="button" disabled={busy} onClick={()=>void read(selected,Math.max(0,context.from-11))}>{c.earlier}</button>}
+           {context.items.map(row=><article key={row.index} tabIndex={-1} data-record-hit={row.index===selected.index} className={'chat-record-original'+(row.speakerId==='user'?' chat-record-original--me':'')}><div><strong>{row.speaker||c.me}</strong><time dateTime={row.at}>{time(row.at)}</time></div><p>{highlighted(row.text,searched?.q||'')}</p>{row.index===selected.index&&<p className="chat-record-match">{c.selected}</p>}</article>)}
+           {context.to<context.total&&<button className="chat-record-page" type="button" disabled={busy} onClick={()=>void read(selected,Math.min(context.total-1,context.to+10))}>{c.later}</button>}
+         </>:results?.items.length?<>
+-          {results.items.map(row=><button ref={node=>{if(node&&resultKey.current===row.kind+row.id+row.index)resultTrigger.current=node;}} className="chat-record-result" type="button" key={row.kind+row.id+row.index} disabled={busy} onClick={e=>{scroll.current=list.current?.scrollTop||0;resultTrigger.current=e.currentTarget;resultKey.current=row.kind+row.id+row.index;void read(row);}}><div><strong>{scope?row.speaker||c.me:row.title}</strong><time dateTime={row.at}>{time(row.at)}</time></div><p>{highlighted(row.text,searched?.q||'')}</p><span>{row.kind==='group'?c.group:c.private} · {row.speaker||c.me}<ArrowRight aria-hidden="true"/></span></button>)}
++          {results.items.map(row=><button ref={node=>{if(node&&resultKey.current===row.kind+row.id+row.index)resultTrigger.current=node;}} className="chat-record-result" type="button" key={row.kind+row.id+row.index} disabled={busy} onClick={e=>{scroll.current=list.current?.scrollTop||0;resultTrigger.current=e.currentTarget;resultKey.current=row.kind+row.id+row.index;void read(row);}}><div><strong>{scope?row.speaker||c.me:row.title}</strong><time dateTime={row.at}>{time(row.at)}</time></div><p>{highlighted(row.text,searched?.q||'')}</p><span>{!scope&&<>{row.kind==='group'?c.group:c.private} · {row.speaker||c.me}</>}<ArrowRight aria-hidden="true"/></span></button>)}
+           {results.next!==undefined&&<button className="chat-record-page" type="button" disabled={busy} onClick={()=>void search(results.next)}>{c.more}</button>}
+         </>:!busy&&<p className="chat-record-empty">{results?c.empty:c.hint}</p>}
+       </div>
+diff --git a/src/components/ChatToolsMenu.tsx b/src/components/ChatToolsMenu.tsx
+index a8bab770..f6d54052 100644
+--- a/src/components/ChatToolsMenu.tsx
++++ b/src/components/ChatToolsMenu.tsx
+@@ -36,12 +36,26 @@ export default function ChatToolsMenu({ items, onOpen }: {
+     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+     const keys = (event: KeyboardEvent) => {
+       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+-      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || !root.current?.contains(document.activeElement)) return;
++      if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || !root.current?.contains(document.activeElement)) return;
+       event.preventDefault();
+       const buttons = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
+       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+-      buttons[next]?.focus();
++      if (event.key === 'Home' || event.key === 'End') {
++        buttons[event.key === 'Home' ? 0 : buttons.length - 1]?.focus();
++        return;
++      }
++      const current = buttons[index];
++      const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
++      const adjacent = buttons[(index + step + buttons.length) % buttons.length];
++      if (!current || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
++        adjacent?.focus();
++        return;
++      }
++      // A disabled item or a full-width final row can break a fixed grid stride.
++      const rows = buttons.filter(b => step * (b.offsetTop - current.offsetTop) > 0);
++      const row = step > 0 ? rows[0] : rows[rows.length - 1];
++      const column = rows.find(b => b.offsetTop === row.offsetTop && b.offsetLeft === current.offsetLeft);
++      (column || row || adjacent)?.focus();
+     };
+     document.addEventListener('pointerdown', outside);
+     document.addEventListener('keydown', keys);
+diff --git a/src/components/MomentComments.tsx b/src/components/MomentComments.tsx
+index 54788a6d..c51fc318 100644
+--- a/src/components/MomentComments.tsx
++++ b/src/components/MomentComments.tsx
+@@ -10,7 +10,15 @@ const EmojiPicker=lazy(()=>import('./EmojiPicker'));
+ 
+ export function MomentCommentList({comments,onReply,onDelete,onRetry,onOlder,hasOlder,busy,highlightId}:{comments:MomentCommentView[];onReply:(comment:MomentCommentView)=>void;onDelete:(id:string)=>void;onRetry:(id:string)=>void;onOlder:()=>void;hasOlder?:boolean;busy?:boolean;highlightId?:string}){
+  const [menu,setMenu]=useState<string|null>(null),me=t('momentYouLiked');
++ const menuActions=useRef<HTMLDivElement>(null);
++ useLayoutEffect(()=>{if(menu)menuActions.current?.scrollIntoView({block:'nearest',inline:'nearest'});},[menu]);
+  const name=(c:MomentCommentView)=>c.author==='user'?me:c.authorName;
++ useEffect(()=>{
++  if(!menu)return;
++  const dismiss=(e:Event)=>{if(e.target instanceof Element&&e.target.closest('[data-comment-id]')?.getAttribute('data-comment-id')!==menu)setMenu(null);};
++  document.addEventListener('pointerdown',dismiss);document.addEventListener('focusin',dismiss);
++  return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('focusin',dismiss);};
++ },[menu]);
+  return <div className="px-2 py-0.5" data-testid="moment-comments">
+   {hasOlder&&<button type="button" disabled={busy} onClick={onOlder} className="min-h-11 text-[12px] text-primary-text">{t('momentCommentLoadOlder')}</button>}
+   {comments.map(c=><div key={c.id} tabIndex={highlightId===c.id?-1:undefined} className={'relative break-words text-[13px] leading-5 '+(highlightId===c.id?'rounded bg-primary/10 outline-none ring-1 ring-primary/30':'')} data-comment-id={c.id} onKeyDown={e=>{if(e.key==='Escape'&&menu){e.preventDefault();e.stopPropagation();setMenu(null);}}}>
+@@ -18,7 +26,7 @@ export function MomentCommentList({comments,onReply,onDelete,onRetry,onOlder,has
+     <button type="button" onClick={()=>onReply(c)} aria-label={t('momentReplyTo').replace('{name}',name(c))+(c.text?'：'+c.text:'')} className="min-h-9 min-w-0 flex-1 rounded-sm py-1 text-start focus-visible:outline-2 focus-visible:outline-primary"><span className="font-semibold text-primary-text">{name(c)}</span>{c.replyToId&&<><span className="mx-1 text-ink">{t('momentReply')}</span><span className="font-semibold text-primary-text">{comments.find(p=>p.id===c.replyToId)?.author==='user'?me:c.replyToName}</span></>}<span className="text-ink">：{c.text}</span></button>
+     {c.author==='user'&&<button type="button" data-comment-menu-toggle aria-label={t('momentCommentMore')} aria-expanded={menu===c.id} onClick={()=>setMenu(menu===c.id?null:c.id)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-soft"><MoreHorizontal className="h-4 w-4"/></button>}
+    </div>
+-   {menu===c.id&&<div className="absolute end-0 top-9 z-10 rounded-lg bg-ink px-2 text-white shadow-lift"><button type="button" disabled={busy} className="min-h-11 px-3 text-[13px]" onClick={()=>{setMenu(null);onDelete(c.id);}}>{t('momentCommentDelete')}</button></div>}
++   {menu===c.id&&<div ref={menuActions} className="moment-comment-actions"><button type="button" disabled={busy} className="min-h-11 px-3 text-[13px]" onClick={()=>{setMenu(null);onDelete(c.id);}}>{t('momentCommentDelete')}</button><button type="button" onClick={()=>setMenu(null)}>{t('momentCommentCancel')}</button></div>}
+    {c.sticker&&<div className="ps-1"><CharacterStickerImage key={c.sticker.id} sticker={c.sticker}/></div>}
+    {c.author==='user'&&c.replyState==='failed'&&<div role="status" className="flex flex-wrap items-center gap-1 text-[11px] text-ink-soft"><span>{t('momentReplyFailed')}</span><button type="button" disabled={busy} onClick={()=>onRetry(c.id)} className="min-h-11 px-2 text-primary-text">{t('momentCommentRetry')}</button></div>}
+   </div>)}
+@@ -34,10 +42,10 @@ export function MomentCommentComposer({target,onSend,onClose,onDismissChange}:{t
+  useEffect(()=>{owner.current=target.postId+':'+(target.replyToId||'');input.current?.focus();},[target.postId,target.replyToId]);
+  const send=async(sticker?:CharacterSticker)=>{
+   if(busy||!text.trim()&&!sticker)return;if(text.length>500){setError(t('momentCommentTooLong'));return;}
+-  setBusy(true);setError('');const key=owner.current,result=await onSend(text,sticker);if(!alive.current)return;setBusy(false);if(key!==owner.current)return;
++  setBusy(true);setError('');const key=owner.current,result=await onSend(text,sticker).catch(()=>({success:false,error:t('momentCommentFailed')}));if(!alive.current)return;setBusy(false);if(key!==owner.current)return;
+   if(result.success){setText('');setPicker(false);onClose();}else setError(result.error||t('momentCommentFailed'));
+  };
+- return <div className="moment-comment-dock shrink-0 border-t border-clay-border pb-[env(safe-area-inset-bottom)]" data-testid="moment-comment-composer" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(picker)setPicker(false);else onClose();}}}>
++ return <div className="moment-comment-dock shrink-0 border-t border-clay-border pb-[env(safe-area-inset-bottom)]" data-testid="moment-comment-composer" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(picker)setPicker(false);else if(!busy)onClose();}}}>
+   <form onSubmit={e=>{e.preventDefault();void send();}} className="flex items-end gap-2 px-3 pb-2">
+    <button type="button" disabled={busy} aria-label={t('momentCommentCancel')} onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-soft"><X className="h-4 w-4"/></button>
+    <textarea ref={input} value={text} onChange={e=>setText(e.target.value)} disabled={busy} rows={1} maxLength={500} placeholder={target.replyToId?t('momentReplyTo').replace('{name}',target.name):t('momentCommentPlaceholder')} aria-label={t('momentReplyTo').replace('{name}',target.name)} onFocus={()=>setPicker(false)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}} className="max-h-24 min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-clay-border bg-clay-bg px-3 py-2.5 text-[16px] leading-6 text-ink"/>
+@@ -45,6 +53,6 @@ export function MomentCommentComposer({target,onSend,onClose,onDismissChange}:{t
+    <button type="submit" disabled={busy||!text.trim()} aria-label={t('momentCommentSend')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-white disabled:opacity-40"><Send className="h-5 w-5"/></button>
+   </form>
+   {error&&<p role="alert" className="px-3 pb-2 text-[12px] text-red-600">{error}</p>}
+-  {picker&&<Suspense fallback={<div className="loading-inline-slot"><LoadingIndicator /></div>}><EmojiPicker docked height={Math.min(280,Math.max(180,window.innerHeight*.32))} lang={getLang()} onClose={()=>setPicker(false)} onPick={emoji=>setText(t=>t+emoji)} onPickLocalSticker={a=>void send(a)}/></Suspense>}
++  {picker&&<Suspense fallback={<div className="loading-inline-slot"><LoadingIndicator /></div>}><EmojiPicker docked height={Math.min(280,Math.max(180,window.innerHeight*.32))} lang={getLang()} onClose={()=>setPicker(false)} onPick={emoji=>setText(t=>t.length+emoji.length<=500?t+emoji:t)} onPickLocalSticker={a=>void send(a)}/></Suspense>}
+  </div>;
+ }
+diff --git a/src/components/MomentPhotos.tsx b/src/components/MomentPhotos.tsx
+index 4a6755b8..ad861cd2 100644
+--- a/src/components/MomentPhotos.tsx
++++ b/src/components/MomentPhotos.tsx
+@@ -52,7 +52,7 @@ export default function MomentPhotos({sources,onRemove,onAdd,disabled=false}:{so
+         <button type="button" className="moment-photo-open" aria-label={copy.previewPhoto.replace('{n}',String(index+1))} onClick={()=>setSelected(index)} style={count===1&&source.width&&source.height?{aspectRatio:Math.min(1.6,Math.max(.7,source.width/source.height))}:undefined}><PhotoImage source={source} alt={copy.previewPhoto.replace('{n}',String(index+1))}/></button>
+         {onRemove&&<button type="button" className="moment-photo-remove" disabled={disabled} aria-label={copy.removePhoto.replace('{n}',String(index+1))} onClick={()=>onRemove(index)}><span><X size={14} aria-hidden="true"/></span></button>}
+       </div>)}
+-      {onAdd&&<button type="button" className="moment-photo-add" disabled={disabled} onClick={onAdd} aria-label={copy.addPhotos}><Plus aria-hidden="true"/></button>}
++      {onAdd&&<button type="button" className="moment-photo-add" disabled={disabled} onClick={onAdd} aria-label={copy.addPhotos}><Plus aria-hidden="true"/><span>{copy.addPhotos}</span></button>}
+     </div>
+     {selected!==null&&sources[selected]&&<PhotoViewer sources={sources} index={selected} onChange={setSelected} onClose={()=>setSelected(null)}/>}
+   </>;
+diff --git a/src/components/MomentPostComposer.tsx b/src/components/MomentPostComposer.tsx
+index f99787aa..bb119abe 100644
+--- a/src/components/MomentPostComposer.tsx
++++ b/src/components/MomentPostComposer.tsx
+@@ -38,10 +38,10 @@ export default function MomentPostComposer({open,ownerId,onClose,onPublish,onDis
+   <div className="moment-compose-body"><textarea ref={input} rows={3} aria-label={copy.placeholder} placeholder={copy.placeholder} value={text} maxLength={MOMENT_POST_TEXT_LIMIT} disabled={busy||photoBusy} onChange={e=>setText(e.target.value)} onFocus={()=>setPicker(false)} className="moment-compose-text"/>
+    {photosEnabled&&<><input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" aria-label={copy.addPhotos} disabled={busy||photoBusy} onChange={e=>{void addPhotos(e.target.files);e.target.value='';}}/><MomentPhotos sources={photos.map((src,index)=>({id:'local-'+index,src}))} onRemove={index=>setPhotos(prev=>prev.filter((_,i)=>i!==index))} onAdd={photos.length<MOMENT_PHOTO_LIMIT?()=>fileInput.current?.click():undefined} disabled={busy||photoBusy}/></>}
+    {sticker&&<div className="relative mt-3 w-fit"><CharacterStickerImage sticker={sticker}/><button type="button" disabled={busy||photoBusy} aria-label={copy.removeSticker} onClick={()=>setSticker(undefined)} className="absolute -end-2 -top-2 flex h-11 w-11 items-center justify-center rounded-full bg-clay-surface text-ink-soft shadow-lift"><X className="h-4 w-4"/></button></div>}
+-   <div className="moment-compose-tools"><button type="button" aria-label={t('chatEmoji')} aria-expanded={picker} disabled={busy||photoBusy} onClick={()=>{input.current?.blur();setPicker(v=>!v);}}><Smile aria-hidden="true"/></button><span className="moment-compose-counts">{photos.length>0&&<span>{photos.length} / {MOMENT_PHOTO_LIMIT}</span>}{text.length>=800&&<span>{text.length} / {MOMENT_POST_TEXT_LIMIT}</span>}</span></div>
++   <div className="moment-compose-tools"><button type="button" aria-label={t('chatEmoji')} aria-expanded={picker} disabled={busy||photoBusy} onClick={()=>{input.current?.blur();setPicker(v=>!v);}}><Smile aria-hidden="true"/></button><span className="moment-compose-counts">{photos.length>0&&<span>{photos.length} / {MOMENT_PHOTO_LIMIT}</span>}<span>{text.length} / {MOMENT_POST_TEXT_LIMIT}</span></span></div>
+    <p className="moment-compose-visibility"><Eye aria-hidden="true"/><span>{copy.visibility}</span></p>
+    <div role="status" aria-live="polite" className="moment-compose-status">{photoBusy?copy.photoLoading:''}</div>{error&&<p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+   </div>
+-  {picker&&<Suspense fallback={<div className="loading-inline-slot"><LoadingIndicator /></div>}><EmojiPicker docked height={Math.min(300,window.innerHeight*.35)} lang={getLang()} onClose={()=>setPicker(false)} onPick={emoji=>setText(v=>(v+emoji).slice(0,MOMENT_POST_TEXT_LIMIT))} onPickLocalSticker={value=>{setSticker(value);setPicker(false);}}/></Suspense>}
++  {picker&&<Suspense fallback={<div className="loading-inline-slot"><LoadingIndicator /></div>}><EmojiPicker docked height={Math.min(300,window.innerHeight*.35)} lang={getLang()} onClose={()=>setPicker(false)} onPick={emoji=>setText(v=>v.length+emoji.length<=MOMENT_POST_TEXT_LIMIT?v+emoji:v)} onPickLocalSticker={value=>{setSticker(value);setPicker(false);}}/></Suspense>}
+  </div></div>;
+ }
+diff --git a/src/components/MomentRhythmSettings.tsx b/src/components/MomentRhythmSettings.tsx
+index 8b920c17..2aab687d 100644
+--- a/src/components/MomentRhythmSettings.tsx
++++ b/src/components/MomentRhythmSettings.tsx
+@@ -45,7 +45,7 @@ export default function MomentRhythmSettings({settings,characters,billing,activi
+    <fieldset disabled={busy} className="moment-rhythm-body">
+     <header className="moment-rhythm-head">
+      <span className="moment-rhythm-emblem" aria-hidden="true"><SlidersHorizontal size={17} strokeWidth={1.7}/></span>
+-     <div className="min-w-0"><h2>{c.title}</h2><p>{c.compactIntro}</p></div>
++     <div className="min-w-0"><h2 className="sr-only">{c.title}</h2><p>{c.compactIntro}</p></div>
+      {saved&&<span className="moment-rhythm-saved" aria-hidden="true"><Check size={11}/>{c.savedShort}</span>}
+     </header>
+     {activity&&<div className="moment-rhythm-card moment-rhythm-toggles moment-rhythm-activity">
+diff --git a/src/components/PreferencePanel.tsx b/src/components/PreferencePanel.tsx
+index 18f4b210..1016a1b5 100644
+--- a/src/components/PreferencePanel.tsx
++++ b/src/components/PreferencePanel.tsx
+@@ -448,7 +448,7 @@ export default function PreferencePanel({ onFeedback, showStoryStyle = false, va
+       {showTone && !hideRelation && (
+       <section>
+         <GroupLabel>{t('profileRelationTitle')}</GroupLabel>
+-        <p className="reading-copy text-[11px] text-ink-soft mb-1.5 leading-snug">{t('profileRelationSub')}</p>
++        {variant !== 'tone' && <p className="reading-copy text-[11px] text-ink-soft mb-1.5 leading-snug">{t('profileRelationSub')}</p>}
+         {/* 2026-09-23：换成全站统一的胶囊语言（原来它是面板里唯一还在用「深色填充」的一组） */}
+         <OptionGroup
+           cols={2}
+@@ -462,7 +462,7 @@ export default function PreferencePanel({ onFeedback, showStoryStyle = false, va
+       {showTone && (
+       <section className="border-t border-clay-border/60 pt-3.5">
+         <GroupLabel>{t('profileRegionTitle')}</GroupLabel>
+-        <p className="reading-copy text-[11px] text-ink-soft mb-1.5 leading-snug">{t('profileRegionSub', { name: panelName })}</p>
++        {variant !== 'tone' && <p className="reading-copy text-[11px] text-ink-soft mb-1.5 leading-snug">{t('profileRegionSub', { name: panelName })}</p>}
+         {/* 10 个地区原来 2 列铺 5 行、白占半个面板；改 5 列 × 2 行（英文 4 风格 → 一行 3 列） */}
+         <div className={CHIP.track + ' ' + (isEn ? 'grid-cols-3' : 'grid-cols-5')}>
+           {(isEn ? REGIONS_EN : REGIONS_ZH).map(([v, key]) => (
+@@ -493,7 +493,7 @@ className={CHIP.base + ' ' + (intensity === v ? CHIP.on : CHIP.off)}>{t(key)}</b
+       {showTone && (
+       <section className="border-t border-clay-border/60 pt-3.5">
+         <GroupLabel>{t('profileInnerTitle')}</GroupLabel>
+-        <p className="reading-copy text-[11px] text-ink-soft mb-1.5 leading-snug">{t('profileInnerSub')}</p>
++        {variant !== 'tone' && <p className="reading-copy text-[11px] text-ink-soft mb-1.5 leading-snug">{t('profileInnerSub')}</p>}
+         <div className="space-y-2">
+           {showTone && (
+           <ToggleRow title={t('profileInnerChat')} desc={t('profileInnerChatDesc')} checked={chatInner} onChange={(v) => changeChatInner(v)} />
+diff --git a/src/components/RoleplayCharacterPicker.tsx b/src/components/RoleplayCharacterPicker.tsx
+index 2852a532..dc0addd9 100644
+--- a/src/components/RoleplayCharacterPicker.tsx
++++ b/src/components/RoleplayCharacterPicker.tsx
+@@ -123,13 +123,13 @@ export default function RoleplayCharacterPicker({ open, onClose, onAdded, addedS
+         <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" aria-hidden="true" />
+         <input
+           value={query}
+-          onChange={event => setQuery(event.target.value)}
++          onChange={event => { setNotice(''); setQuery(event.target.value); }}
+           placeholder={t('rpAddSearch')}
+           aria-label={t('rpAddSearch')}
+           type="search"
+           className="min-h-11 w-full rounded-2xl border border-clay-border bg-white/90 ps-9 pe-11 text-base text-ink outline-none transition-colors placeholder:text-ink-soft focus:border-primary/60 focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
+         />
+-        {query && <button type="button" onClick={event => { setQuery(''); event.currentTarget.parentElement?.querySelector('input')?.focus(); }} aria-label={clearSearch} className="absolute end-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-ink-soft hover:bg-clay-muted/60"><X className="h-4 w-4" /></button>}
++        {query && <button type="button" onClick={event => { setNotice(''); setQuery(''); event.currentTarget.parentElement?.querySelector('input')?.focus(); }} aria-label={clearSearch} className="absolute end-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-ink-soft hover:bg-clay-muted/60"><X className="h-4 w-4" /></button>}
+       </div>
+ 
+       {notice && <p role="status" className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">{notice}</p>}
+@@ -146,7 +146,7 @@ export default function RoleplayCharacterPicker({ open, onClose, onAdded, addedS
+               return <div key={item.id} className="relative" data-testid={`rp-add-card-${item.id}`}>
+                 <button
+                   type="button"
+-                  onClick={() => setPreview(item)}
++                  onClick={() => { setNotice(''); setPreview(item); }}
+                   disabled={!!busyId}
+                   aria-label={`${t('rpViewStory')}：${item.ai?.name || item.title} · ${item.title}`}
+                   title={t('rpViewStory')}
+diff --git a/src/components/ShopMoments.tsx b/src/components/ShopMoments.tsx
+index e615ae84..69f21af2 100644
+--- a/src/components/ShopMoments.tsx
++++ b/src/components/ShopMoments.tsx
+@@ -1,5 +1,5 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+-import { ChevronLeft, ChevronRight, Loader2, Heart, RefreshCw, MoreHorizontal,MessageCircle,Camera,Settings2 } from "lucide-react";
++import { ChevronLeft, ChevronRight, Loader2, Heart, RefreshCw, MessageCircle,Camera,Settings2 } from "lucide-react";
+ import { t, getLang } from "../i18n";
+ import {
+   getShopMoments,addMomentComment,deleteMomentComment,retryMomentComment,getMomentComments,
+@@ -44,6 +44,7 @@ import type {MomentRhythmSettings as RhythmSettings} from '../lib/momentRhythm';
+ import { ChatPersonAvatar, type ChatPerson } from './ChatPersonCard';
+ import { useChatPersonCard } from './useChatPersonCard';
+ import './MomentsPolish.css';
++import './moment-mobile.css';
+ import { matchesMomentAuthor, personFeedReceiptIds } from '../lib/personMoments';
+ 
+ interface Props {
+@@ -124,7 +125,7 @@ export default function ShopMoments({ open, onClose, authorFilter, embedded = fa
+   const cancelLoad=useCallback(()=>{loadEpoch.current++;},[]);
+   const owner = useRef(getStoredUser()?.userId);
+   const loaded = useRef(false);
+-  const dismiss = () => {if(energyDetailsOpen){setEnergyDetailsOpen(false);return;}if(interactionsOpen){setInteractionsOpen(false);return;}if(actions){panel.current?.querySelector<HTMLButtonElement>(`[data-moment-post="${CSS.escape(actions)}"] .moment-action-toggle`)?.focus({preventScroll:true});setActions(null);return;}if(settingsOpen){setSettingsOpen(false);return;}const menu=panel.current?.querySelector<HTMLButtonElement>('[data-comment-menu-toggle][aria-expanded=true]');if(menu){menu.click();return;}if(composerDismiss.current?.())return;if(posting){setPosting(false);return;}if(commentTarget)setCommentTarget(null);else onClose();};
++  const dismiss = () => {if(energyDetailsOpen){setEnergyDetailsOpen(false);return;}if(interactionsOpen){setInteractionsOpen(false);return;}if(actions){panel.current?.querySelector<HTMLButtonElement>(`[data-moment-post="${CSS.escape(actions)}"] .moment-action-toggle`)?.focus({preventScroll:true});setActions(null);return;}if(settingsOpen){setSettingsOpen(false);return;}const menu=panel.current?.querySelector<HTMLButtonElement>('[data-comment-menu-toggle][aria-expanded=true]');if(menu){menu.click();return;}if(composerDismiss.current?.())return;if(posting){setPosting(false);return;}if(commentTarget)closeComment();else onClose();};
+   useDialogFocus(open&&!embedded&&!posting&&!deleteTarget&&!energyDetailsOpen&&!personCard.isOpen, panel, dismiss);
+   useModalBack(open&&!personCard.isOpen&&(!embedded||posting||!!commentTarget||!!actions||settingsOpen||interactionsOpen||energyDetailsOpen), dismiss);
+   useEffect(() => {
+@@ -312,25 +313,25 @@ export default function ShopMoments({ open, onClose, authorFilter, embedded = fa
+         className={embedded ? 'moments-panel moments-panel--embedded flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-clay-surface text-ink' : 'moments-panel flex h-full w-full max-w-2xl flex-col overflow-hidden bg-clay-surface text-ink sm:h-[92dvh] sm:rounded-[20px] sm:shadow-lift'}
+       >
+         <header className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-clay-border bg-clay-surface px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
+-          <button type="button" onClick={()=>interactionsOpen?setInteractionsOpen(false):onClose()} aria-label={t(embedded?'chatBackToList':'shopClose')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-soft"><ChevronLeft className="h-5 w-5"/></button>
+-          <div className="moments-header-title flex-1"><h1 ref={interactionHeading} tabIndex={-1} className="truncate text-[17px] font-semibold outline-none">{interactionsOpen?interactionCopy.title:authorFilter?authorFilter.name:t('shopMoments')}</h1>{authorFilter&&<p className="text-xs text-ink-soft">{t('shopMoments')}</p>}</div>
+-          {!interactionsOpen&&<>
+-          {!authorFilter&&<button type="button" aria-label={billingCopy.settings} title={billingCopy.settings} aria-expanded={settingsOpen} aria-controls="moment-rhythm-settings" onClick={()=>{setActions(null);setSettingsOpen(v=>!v);}} className="moments-settings-entry flex h-11 shrink-0 flex-col items-center justify-center rounded-lg text-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><Settings2 className="h-4 w-4" aria-hidden="true"/><span>{getLang()==='en'?'Activity':billingCopy.settings}</span></button>}
+-          {(!authorFilter||authorFilter.self)&&<button type="button" aria-label={publishCopy.compose} onClick={()=>{setActions(null);setCommentTarget(null);setPosting(true);}} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-primary-text"><Camera className="h-5 w-5"/></button>}
++          <button type="button" onClick={dismiss} aria-label={settingsOpen||interactionsOpen?t('shopClose'):t(embedded?'chatBackToList':'shopClose')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-soft"><ChevronLeft className="h-5 w-5"/></button>
++          <div className="moments-header-title flex-1"><h1 ref={interactionHeading} tabIndex={-1} className="truncate text-[17px] font-semibold outline-none">{settingsOpen?billingCopy.settings:interactionsOpen?interactionCopy.title:authorFilter?authorFilter.name:t('shopMoments')}</h1>{authorFilter&&<p className="text-xs text-ink-soft">{t('shopMoments')}</p>}</div>
++          {!interactionsOpen&&!settingsOpen&&<>
++          {!authorFilter&&<button type="button" aria-label={billingCopy.settings} title={billingCopy.settings} aria-expanded={settingsOpen} aria-controls="moment-rhythm-settings" onClick={()=>{setActions(null);setCommentTarget(null);setSettingsOpen(true);}} className="moments-settings-entry flex h-11 shrink-0 flex-col items-center justify-center rounded-lg text-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><Settings2 className="h-4 w-4" aria-hidden="true"/><span>{getLang()==='en'?'Activity':billingCopy.settings}</span></button>}
++          {(!authorFilter||authorFilter.self)&&<button type="button" aria-label={publishCopy.compose} onClick={()=>{setActions(null);setCommentTarget(null);setPosting(true);}} className="moments-write-entry flex h-11 shrink-0 items-center justify-center rounded-lg text-primary-text"><Camera className="h-4 w-4"/><span>{publishCopy.publish}</span></button>}
+           <button type="button" onClick={()=>void load(!authorFilter)} disabled={refreshing||loading} aria-label={t('shopMomentsRefresh')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-soft disabled:opacity-40"><RefreshCw className={'h-5 w-5 '+(refreshing?'animate-spin':'')}/></button>
+           </>}
+         </header>
+-        {energy&&!interactionsOpen&&!authorFilter&&<MomentsEnergyBar energy={energy} detailsOpen={energyDetailsOpen} onDetailsOpenChange={setEnergyDetailsOpen}/>}
++        {energy&&!interactionsOpen&&!settingsOpen&&!authorFilter&&<MomentsEnergyBar energy={energy} detailsOpen={energyDetailsOpen} onDetailsOpenChange={setEnergyDetailsOpen}/>}
+         {settingsOpen&&!rhythmSettings&&<div id="moment-rhythm-settings" className="moment-settings-unavailable" role="status" aria-live="polite" aria-busy={loading||refreshing}>
+           <p>{getLang()==='en'?'Activity settings are not available yet. Reload to try again.':getLang()==='zh-TW'?'互動設定尚未取得，請重新載入。':'互动设置尚未获取，请重新加载。'}</p>
+           <button type="button" disabled={loading||refreshing} onClick={()=>void load(false)}>{t('shopRetry')}</button>
+         </div>}
+         {settingsOpen&&rhythmSettings&&<MomentRhythmSettings settings={rhythmSettings} characters={rhythmCharacters} activity={energy?{enabled:energy.enabled,busy:aiBusy,error:aiError,onToggle:()=>void toggleAi()}:undefined} onSaved={setRhythmSettings} onClose={()=>setSettingsOpen(false)} billing={<p>{billingCopy.notice}</p>}/>}
+-        <div ref={feedScroller} data-testid="moments-feed-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+24px)]" style={{WebkitOverflowScrolling:'touch'}}>
++        <div ref={feedScroller} hidden={settingsOpen} data-testid="moments-feed-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+24px)]" style={{WebkitOverflowScrolling:'touch'}}>
+           {interactionsOpen?<MomentInteractionInbox onRead={()=>{cancelLoad();setLoading(false);setRefreshing(false);}} onOpen={openInteraction} avatar={item=><Avatar name={item.characterName} avatar={item.avatar} isCompanion={item.characterId==='xiaoyu'}/>}/>:<>
+           <div className="moments-cover relative mb-10 bg-primary-lighter">
+             {meta.hero && <img src={meta.hero} alt="" className="absolute inset-0 h-full w-full object-cover"/>}
+-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent to-ink/25"/>
++            <div className="moments-cover-shade pointer-events-none absolute inset-0"/>
+             <div className="absolute -bottom-6 end-5 flex max-w-[90%] items-center gap-3">
+               <p className="min-w-0 break-words pb-8 text-[16px] font-semibold text-white [text-shadow:0_1px_4px_rgb(0_0_0/0.6)]">{authorFilter?coverPerson.name:t('momentCover')}</p>
+               <ChatPersonAvatar person={coverPerson} onOpen={personCard.open} className="moments-cover-avatar"/>
+@@ -338,8 +339,8 @@ export default function ShopMoments({ open, onClose, authorFilter, embedded = fa
+           </div>
+           <div className="moments-feed">
+           {feedReadFailed&&<p role="status" className="flex items-center justify-center gap-2 text-[11px] text-ink-soft">{interactionCopy.readFailed}<button type="button" className="min-h-11 px-2 text-primary-text" onClick={()=>setFeedReceipt(current=>current?{...current}:current)}>{interactionCopy.retry}</button></p>}
+-          {!authorFilter&&interactionCount>0&&<div className="-mt-2 mb-1 flex justify-center"><button type="button" data-testid="moment-interaction-pill" onClick={()=>{setActions(null);setSettingsOpen(false);setCommentTarget(null);setInteractionsOpen(true);}} className="flex min-h-11 items-center rounded-full px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><span className={'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-medium '+(interactionUnread?'border border-primary/20 bg-primary/10 text-primary-text':'text-ink-soft')}><MessageCircle className="h-3.5 w-3.5"/>{interactionUnread?interactionCopy.unread(interactionUnread):interactionCopy.history}<ChevronRight className="h-3.5 w-3.5"/></span></button></div>}
+-          {(loading || refreshing) && (
++          {!authorFilter&&interactionCount>0&&<div className="moments-interaction-entry"><button type="button" data-testid="moment-interaction-pill" onClick={()=>{setActions(null);setSettingsOpen(false);setCommentTarget(null);setInteractionsOpen(true);}} className="flex min-h-11 items-center rounded-full px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><span className={'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-medium '+(interactionUnread?'border border-primary/20 bg-primary/10 text-primary-text':'text-ink-soft')}><MessageCircle className="h-3.5 w-3.5"/>{interactionUnread?interactionCopy.unread(interactionUnread):interactionCopy.history}<ChevronRight className="h-3.5 w-3.5"/></span></button></div>}
++          {(loading || refreshing) && !visiblePosts.length && (
+             <div className="py-10 flex justify-center text-ink-soft">
+               <Loader2 className="h-6 w-6 animate-spin" />
+             </div>
+@@ -385,7 +386,7 @@ export default function ShopMoments({ open, onClose, authorFilter, embedded = fa
+                     <div data-moment-action-scope className="moments-post-meta">
+                       <time dateTime={new Date(post.at).toISOString()}>{timeAgo(post.at)}</time>
+                       {post.author==='user'&&<button type="button" disabled={commentBusy} aria-label={publishCopy.delete} onClick={()=>{setActions(null);setDeleteTarget(post);}} className="moment-delete-entry">{feedCopy.delete}</button>}
+-                      <button type="button" aria-label={t('momentActions')+' · '+post.characterName} aria-expanded={actions===post.id} aria-controls={'moment-actions-'+post.id} onClick={()=>setActions(actions===post.id?null:post.id)} className="moment-action-toggle"><MoreHorizontal aria-hidden="true"/></button>
++                      <button type="button" aria-label={t('momentActions')+' · '+post.characterName} aria-expanded={actions===post.id} aria-controls={'moment-actions-'+post.id} onClick={()=>setActions(actions===post.id?null:post.id)} className="moment-action-toggle"><Heart size={15} aria-hidden="true" fill={post.likedByMe?"currentColor":"none"}/><MessageCircle size={15} aria-hidden="true"/></button>
+                       {actions===post.id&&<div id={'moment-actions-'+post.id} className="moment-actions" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setActions(null);}}}>
+                         <button type="button" disabled={likeBusy.has(post.id)} onClick={()=>void toggleLike(post)} aria-pressed={post.likedByMe} className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-[13px] disabled:opacity-50"><Heart className={'h-4 w-4 '+(post.likedByMe?'fill-current':'')}/>{t(post.likedByMe?'momentUnlike':'shopMomentsLike')}</button>
+                         <button type="button" onClick={()=>openComment(post)} className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-[13px]"><MessageCircle className="h-4 w-4"/>{t('momentComment')}</button>
+diff --git a/src/components/VoiceSettingsModal.tsx b/src/components/VoiceSettingsModal.tsx
+index b3bede06..d1a08884 100644
+--- a/src/components/VoiceSettingsModal.tsx
++++ b/src/components/VoiceSettingsModal.tsx
+@@ -48,10 +48,10 @@ export function VoiceConfigPicker({ value, onChange, lang: _lang, region: _regio
+     <VoiceSummary value={value} />
+     <details className="voice-presets voice-picker-details">
+       <summary className="voice-presets-toggle">
+-        <span>{en() ? 'Choose a voice' : '更换音色'}</span>
++        <span>{en() ? 'Choose a voice' : getLang()==='zh-TW' ? '更換音色' : '更换音色'}</span>
+         <SlidersHorizontal size={16} aria-hidden="true" />
+       </summary>
+-      <VoiceChoices value={localizedVoiceConfig(value,getLang()).voiceId} onChange={voiceId => onChange(selectVoiceConfig(value,voiceId))} />
++      <VoiceChoices story value={localizedVoiceConfig(value,getLang()).voiceId} onChange={voiceId => onChange(selectVoiceConfig(value,voiceId))} />
+     </details>
+   </div>;
+ }
+@@ -132,7 +132,7 @@ export function VoiceSettingsModal({ open, onClose, name = companionShortName(ge
+           <VoiceSummary value={cfg} />
+           <details className="voice-presets">
+             <summary className="voice-presets-toggle"><span>{en() ? 'Choose a voice' : '更换音色'}</span><SlidersHorizontal size={16} aria-hidden="true" /></summary>
+-            <VoiceChoices value={cfg.voiceId} onChange={voiceId => onChange(selectVoiceConfig(config,voiceId))} />
++            <VoiceChoices story value={cfg.voiceId} onChange={voiceId => onChange(selectVoiceConfig(config,voiceId))} />
+           </details>
+         </div>
+         <div>
+diff --git a/src/components/chat-private-mobile.css b/src/components/chat-private-mobile.css
+new file mode 100644
+index 00000000..813b4471
+--- /dev/null
++++ b/src/components/chat-private-mobile.css
+@@ -0,0 +1,167 @@
++/* Small WeChat · scoped to the inbox and private conversation. */
++.chat-inbox-shell .chat-inbox-header {
++  min-height: 54px;
++  padding: 4px 12px;
++}
++.chat-inbox-header h1 { font-size: 19px; font-weight: 650; letter-spacing: .01em; }
++.chat-inbox-shell [data-testid="chat-inbox-tools"] { padding-bottom: 8px; }
++.chat-inbox-shell [data-testid="chat-inbox-tools"] > div { gap: 6px; }
++.chat-inbox-shell .chat-inbox-search { padding-inline: 10px; gap: 6px; }
++.chat-inbox-search input::placeholder { font-size: 14px; }
++.chat-inbox-shell [data-testid="chat-records-global"],
++.chat-inbox-groups {
++  display: inline-flex;
++  align-items:center; justify-content:center;
++  min-height:44px; padding: 6px 10px; gap: 5px;
++  border:1px solid var(--inbox-line);
++  color:var(--color-primary-text); background:var(--color-surface);
++  border-radius:13px; font-weight:600; font-size:13px; line-height:1.3;
++}
++.chat-inbox-groups b { font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
++.chat-inbox-groups[aria-pressed="true"] { color:white; background:var(--color-primary-strong); border-color:transparent; }
++.chat-inbox-shell [data-testid="chat-records-global"] svg { width:16px; height:16px; }
++.chat-search-reset { min-height:44px; margin-top:10px; background:var(--inbox-tint); padding:6px 15px; color:var(--color-primary-text); border-radius:14px; }
++.chat-inbox-shell .chat-inbox-contact-tools {
++  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
++  background:var(--color-surface); padding:2px 12px 0;
++}
++.chat-inbox-shell .chat-inbox-contact-tools > button {
++  border-radius:16px; min-height:58px; min-width:0;
++  border:1px solid var(--inbox-line); background:var(--inbox-tint);
++  padding:7px 10px; gap:8px; font-size:14px; font-weight:600; line-height:1.35;
++}
++.chat-inbox-contact-tools .chat-inbox-directory-action > svg:first-child {
++  width:19px; height:19px; padding:7px; border-radius:11px; background:var(--color-surface);
++}
++.chat-inbox-contact-tools .chat-inbox-directory-action > svg:last-child { display:none; }
++.chat-inbox-contact-tools > p { grid-column:1/-1; padding: 6px 4px; display:flex; gap:6px; align-items:center; }
++.chat-inbox-contact-tools > p span { font-variant-numeric: tabular-nums; font-weight:500; }
++.chat-inbox-shell[data-section="contacts"] .chat-inbox-list > div > button { min-height:58px; padding-block:8px; }
++.chat-inbox-shell[data-section="contacts"] .chat-inbox-list :is(.chat-inbox-avatar,.cg-contact-avatar) { width:40px; height:40px; }
++.chat-inbox-shell .chat-inbox-list > div > button:active { background:var(--color-primary-lighter); }
++.chat-inbox-shell .chat-inbox-list .truncate.text-ink { font-weight:600; line-height:1.45; }
++.chat-inbox-shell .chat-inbox-list .truncate.text-ink-soft { color:var(--color-muted-fg); font-size:13px; line-height:1.55; }
++.chat-inbox-shell .chat-inbox-list .tabular-nums:not(.chat-inbox-unread) { font-size:11.5px; color:var(--color-muted-fg); }
++.chat-inbox-shell .chat-inbox-list .chat-inbox-row-pinned { box-shadow:inset 3px 0 var(--color-primary); }
++.chat-inbox-shell .chat-inbox-list .chat-inbox-unread { min-width:21px; height:21px; line-height:20px; }
++.chat-inbox-shell .chat-inbox-nav-button { font-weight: 550; }
++.chat-inbox-shell .chat-inbox-nav-button[aria-current="page"] { font-weight: 650; color:var(--color-primary-text); }
++@media(max-width:359px) {
++  .chat-inbox-shell [data-testid="chat-inbox-tools"] { padding-inline:8px; }
++  .chat-inbox-shell [data-testid="chat-records-global"], .chat-inbox-groups { padding-inline:7px; font-size:12px; }
++  .chat-inbox-groups svg { display:none; }
++  .chat-inbox-shell .chat-inbox-contact-tools > button { padding-inline:6px; gap:5px; font-size:13px; }
++  .chat-inbox-shell .chat-inbox-search { padding-inline:7px; gap:4px; }
++}
++
++/* Keep conversation shortcuts in one row even with an English model name. */
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions {
++  grid-template-columns: minmax(0,1.45fr) repeat(2,minmax(0,1fr));
++  min-height:0; padding:1px 10px 6px; gap:6px;
++}
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions :is(.chat-quick-action,.rp-model-chip) {
++  display:flex; grid-row:auto; align-items:center; min-height:46px; padding:4px 8px; border-radius:12px; box-shadow:none;
++}
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions .chat-quick-action {
++  display:flex; align-items:center; justify-content:center; flex-direction:row;
++  gap:6px; padding:5px 4px; font-weight:600;
++}
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions .chat-dock-label { padding:0; font-size:13px; line-height:1.35; }
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions .chat-quick-action > svg:last-child {
++  position:static; width:16px; height:16px; flex:none; order:-1;
++}
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions .rp-model-chip-label { font-weight:600; line-height:1.3; }
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions .rp-model-chip-name {
++  display:block; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:100%; font-size:12px;
++}
++.chat-conversation-shell .chat-conversation-header .chat-conversation-actions .rp-model-chip-copy { display:flex; flex-direction:column; min-width:0; max-width:100%; padding-inline-end:10px; gap:1px; }
++.chat-conversation-header .chat-memory-trigger { background:none; border-color:transparent; }
++.chat-conversation-header .chat-tools-trigger[aria-expanded="true"],
++.chat-conversation-header .chat-person-header button[aria-expanded="true"] { background:var(--color-primary-lighter); border-radius:12px; }
++.chat-conversation-header .chat-tools-panel {
++  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
++  width:364px; border-radius:20px; padding:8px;
++}
++.chat-conversation-header .chat-tools-panel button { min-width:0; min-height:52px; gap:7px; font-size:13px; font-weight:550; padding:7px; }
++.chat-conversation-header .chat-tools-panel button > span:first-child { width:30px; height:30px; }
++.chat-conversation-header .chat-tools-panel button:last-child:nth-child(odd) { grid-column:1/-1; border-top:1px solid var(--color-border); border-radius:0 0 12px 12px; }
++.chat-conversation-header #chat-character-actions {
++  background:var(--color-surface); border-radius:18px; max-height:58vh; overflow:auto; padding:6px;
++}
++.chat-conversation-header #chat-character-actions button { min-height:46px; border-radius:12px; }
++.chat-conversation-shell .chat-message-controls {
++  flex: none; width:fit-content; max-width:100%; gap:0;
++  margin-top:3px; padding:0 3px 0 9px; border-radius:15px;
++  background:rgb(var(--color-surface-rgb) / .92); color:var(--color-muted-fg);
++  box-shadow:0 1px 3px #0000000a;
++}
++.chat-message-controls > span:first-child { margin-inline-end:5px; font-variant-numeric:tabular-nums; }
++.chat-message-scroll [data-role=user] .chat-message-controls { margin-inline-start:auto; }
++.chat-message-scroll [data-role] .chat-message-controls button:not(:disabled) {
++  min-width:34px; min-height:32px; border-radius:12px;
++  border:none; background:transparent; box-shadow:none; color:var(--color-primary-text);
++}
++.chat-message-scroll [data-role] .chat-message-controls button:active { background:var(--color-primary-lighter); }
++.chat-compose-input .chat-attach-options {
++  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
++  width:min(300px,calc(100vw - 26px)); gap:5px; padding:8px;
++  background:var(--color-surface); box-shadow:0 8px 34px #0002; border:1px solid var(--color-border);
++  border-radius:18px; max-height:48vh; overflow:auto; overscroll-behavior:contain;
++}
++.chat-compose-input .chat-attach-options button {
++  display:flex; flex-direction:column; justify-content:center; gap:6px;
++  min-height:68px; padding:9px 5px; text-align:center; border:none;
++  background:rgb(var(--color-primary-rgb) / .06); color:var(--color-fg); font-size:13px; font-weight:550; border-radius:12px;
++}
++.chat-compose-input .chat-attach-options button svg { width:20px; height:20px; }
++.chat-conversation-shell .chat-composer .chat-gift-history > svg { display:block; width:15px; height:15px; flex-shrink:0; }
++.chat-conversation-shell .chat-composer .chat-gift-history { font-size:12px; gap:4px; }
++.chat-conversation-shell .chat-composer .chat-energy-guide { min-height:42px; }
++.chat-game-picker [data-testid="chat-game-more"] { width:100%; height:auto; min-height:44px; }
++.chat-game-picker .chat-game-note { font-size:12px; }
++.chat-game-picker .chat-game-options > button { grid-template-columns: minmax(0, 58px) minmax(0,1fr); }
++.chat-game-picker .chat-game-options .chat-game-icon { width:58px; height:58px; }
++.chat-tone-settings .reading-copy { line-height:1.6; }
++.chat-tone-settings button[aria-pressed] { min-height:42px; }
++@media (max-width:379px) {
++  .chat-conversation-shell .chat-conversation-header .chat-conversation-actions { gap:4px; padding-inline:7px; }
++  .chat-conversation-shell .chat-conversation-header .chat-conversation-actions .chat-quick-action { gap:3px; }
++  .chat-conversation-shell .chat-conversation-header .chat-conversation-actions .chat-dock-label { font-size:12px; }
++  .chat-conversation-header .chat-tools-panel button { gap:5px; padding-inline:3px; }
++  .chat-conversation-shell .chat-composer .chat-gift-history > svg { display:none; }
++}
++.chat-conversation-header:lang(en) .chat-conversation-actions .chat-quick-action { flex-direction:column; gap:2px; }
++.chat-conversation-header:lang(en) .chat-conversation-actions .chat-dock-label { font-size:12px; }
++@media (max-width:360px) {
++  .chat-conversation-header:lang(en) .chat-conversation-actions { grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)); }
++}
++@media (forced-colors:active) {
++  .chat-attach-options button,.chat-conversation-header .chat-quick-action,.chat-message-controls { border:1px solid ButtonText; }
++}
++
++
++.chat-character-editor[role=dialog] { max-height:92%; padding:0; color:var(--color-fg); background:var(--color-surface); }
++.chat-character-editor[role=dialog] > div:first-child { padding-block:5px; }
++.chat-character-editor[role=dialog] > div:first-child p { color:inherit; font-size:17px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
++.chat-character-editor[role=dialog] > div:first-child button { flex:none; }
++.chat-character-editor[role=dialog] .overflow-y-auto { min-height:0; padding-block:12px; overflow-anchor:none; scroll-padding-block:12px; overscroll-behavior:contain; }
++.chat-character-editor[role=dialog] .space-y-3 > * + * { margin-top:12px; }
++.chat-character-editor .chat-avatar-field { display:flex; align-items:center; gap:14px; }
++.chat-character-editor .chat-avatar-field > div { margin:0; }
++.chat-character-editor .chat-avatar-field label { display:flex; align-items:center; min-height:44px; }
++.chat-character-editor[role=dialog] label :is(input:not([type=file]),textarea) {
++  margin-top:4px; border-radius:12px; background:var(--color-surface);
++  color:var(--color-fg); border-color:var(--color-border);
++}
++.chat-character-editor[role=dialog] label :is(input,textarea):focus { border-color:var(--color-primary-text); box-shadow:0 0 0 2px rgb(var(--color-primary-rgb) / .14); }
++.chat-character-editor[role=dialog] > div:last-child { padding-block:9px max(env(safe-area-inset-bottom),9px); }
++.chat-character-editor[role=dialog] > div:last-child button { border-radius:13px; font-weight:600; }
++.chat-character-editor[role=dialog] > div:last-child button:first-child { color:var(--color-primary-text); background:var(--color-primary-lighter); }
++.chat-character-editor[role=dialog] > div:last-child button:last-child { background:var(--color-primary-strong); }
++
++.chat-conversation-shell .chat-quote-preview { align-items:center; border-inline-start:3px solid var(--color-primary); border-radius:12px; padding:4px 4px 4px 10px; }
++.chat-quote-preview > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
++.chat-conversation-shell :is(.chat-edit-preview, .chat-quote-preview) button {
++  min-width:40px; min-height:40px; display:grid; place-items:center; font-size:12px; border-radius:10px;
++}
++.chat-conversation-shell .chat-quote-preview svg { width:17px; height:17px; }
+diff --git a/src/components/chatPersonCopy.ts b/src/components/chatPersonCopy.ts
+index 344a0c5d..cad74536 100644
+--- a/src/components/chatPersonCopy.ts
++++ b/src/components/chatPersonCopy.ts
+@@ -2,7 +2,7 @@ import { getLang } from '../i18n';
+ 
+ export function personCopy() {
+   const lang=getLang();
+-  return lang==='en'?{profile:'Profile',me:'Me',own:'My private profile',friend:'AI friend',moments:'Moments',photos:'Posts and photos',pat:'Nudge',hint:'Click for profile · double-click to nudge',notice:(name:string,self?:boolean)=>self?'You nudged yourself':`You nudged ${name}`}:
+-    lang==='zh-TW'?{profile:'個人卡片',me:'我',own:'我的私人主頁',friend:'AI 好友',moments:'朋友圈',photos:'查看動態與照片',pat:'拍一拍',hint:'點擊看資料 · 雙擊拍一拍',notice:(name:string,self?:boolean)=>self?'你拍了拍自己':`你拍了拍「${name}」`}:
+-    {profile:'个人卡片',me:'我',own:'我的私人主页',friend:'AI 好友',moments:'朋友圈',photos:'查看动态与照片',pat:'拍一拍',hint:'点击看资料 · 双击拍一拍',notice:(name:string,self?:boolean)=>self?'你拍了拍自己':`你拍了拍「${name}」`};
++  return lang==='en'?{profile:'Profile',me:'Me',own:'My private profile',friend:'AI friend',moments:'Moments',enlarge:'View profile picture',pat:'Nudge',hint:'Click for profile · double-click to nudge',notice:(name:string,self?:boolean)=>self?'You nudged yourself':`You nudged ${name}`}:
++    lang==='zh-TW'?{profile:'個人卡片',me:'我',own:'我的私人主頁',friend:'AI 好友',moments:'朋友圈',enlarge:'放大頭像',pat:'拍一拍',hint:'點擊看資料 · 雙擊拍一拍',notice:(name:string,self?:boolean)=>self?'你拍了拍自己':`你拍了拍「${name}」`}:
++    {profile:'个人卡片',me:'我',own:'我的私人主页',friend:'AI 好友',moments:'朋友圈',enlarge:'放大头像',pat:'拍一拍',hint:'点击看资料 · 双击拍一拍',notice:(name:string,self?:boolean)=>self?'你拍了拍自己':`你拍了拍「${name}」`};
+ }
+diff --git a/src/components/moment-mobile.css b/src/components/moment-mobile.css
+new file mode 100644
+index 00000000..75b5b5fd
+--- /dev/null
++++ b/src/components/moment-mobile.css
+@@ -0,0 +1,70 @@
++/* Keep Moments controls in one row, including 320px English screens. */
++.moments-panel > header { padding-inline:8px; gap:4px; padding-bottom:4px; }
++.moments-panel--embedded > header { padding-top:4px; }
++.moments-panel .moments-header-title h1 { font-size:17px; }
++.moments-panel .moments-settings-entry { width:auto; flex-direction:row; padding-inline:7px; }
++.moments-panel .moments-write-entry { gap:5px; font-weight:600; font-size:13px; padding-inline:10px; background:var(--color-primary-lighter); }
++.moments-panel .moments-energy-overview { border-radius:11px; background:var(--moments-tint); }
++.moments-panel .moments-energy-stat > span { font-size:12px; }
++.moments-panel .moments-cover { height:148px; height:clamp(120px,37cqi,216px); margin-bottom:26px; }
++.moments-cover-shade { background:linear-gradient(to top,rgba(8,12,21,.46),transparent 60%); }
++.moments-panel .moments-cover-avatar { width:64px; height:64px; padding:3px; border-radius:17px; }
++.moments-panel .moments-cover-avatar > :is(img,span) { width:58px; height:58px; border-radius:14px; }
++.moments-cover > div:last-child { bottom:-19px; }
++.moments-cover > div:last-child > p { padding-bottom:19px; max-height:116px; overflow:auto; }
++.moments-interaction-entry { display:flex; margin-top:-18px; margin-inline-end:80px; }
++.moments-interaction-entry button { min-width:0; padding-inline:0; }
++.moments-interaction-entry button > span { padding-inline:10px; }
++.moments-panel .moments-feed { padding-inline:16px; }
++.moments-panel .moments-post { padding-block:13px; }
++.moments-panel .moment-post-text { color:var(--color-fg); line-height:1.68; }
++.moments-panel .moments-post-meta { margin-top:1px; gap:7px; }
++.moments-panel .moment-action-toggle { width:66px; display:flex; justify-content:center; align-items:center; position:relative; gap:10px; color:var(--color-primary-text); }
++.moments-panel .moment-action-toggle::before { content:""; position:absolute; inset:6px 0; background:rgb(var(--color-primary-rgb) / .08); border-radius:10px; }
++.moments-panel .moment-action-toggle > svg { background:none; padding:0; width:16px; height:16px; }
++.moments-panel .moment-actions { inset-inline-end:66px; max-width:calc(100% - 36px); }
++.moments-panel .moment-actions button { padding-inline:9px; gap:5px; }
++.moments-panel .moments-reactions { border-radius:12px; }
++.moments-panel .moments-reactions [data-comment-id] button { min-height:44px; }
++.moments-panel .moments-reactions [data-comment-menu-toggle] { width:44px; margin-inline-end:-8px; }
++.moment-comment-actions { display:flex; justify-content:flex-end; gap:6px; padding-bottom:4px; }
++.moment-comment-actions button { border-radius:10px; padding-inline:12px; background:var(--color-surface); color:var(--color-fg); font-weight:600; }
++.moment-comment-actions button:first-child { color:#b91c1c; }
++[data-color-mode="dark"] .moment-comment-actions button:first-child { color:#fda4af; }
++.moment-comment-dock form { padding-top:8px; padding-inline:8px; gap:5px; }
++.moment-comment-dock form :is(textarea,button) { border-radius:13px; }
++.moment-comment-dock textarea { padding-inline:10px; }
++.moments-panel .moment-rhythm { flex:1; min-height:0; max-height:none; }
++.moments-panel .moment-rhythm form { min-height:100%; display:flex; flex-direction:column; }
++.moments-panel .moment-rhythm-body { flex:1 0 auto; }
++.moments-panel .moment-rhythm-footer { flex-shrink:0; }
++.moments-panel .moment-rhythm :is(.moment-rhythm-hint,.moment-rhythm-toggle-hint,.moment-rhythm-guide-content,.moment-rhythm-reset,.moment-rhythm-head p) { font-size:12px; }
++.moments-panel .moment-rhythm :is(.moment-rhythm-toggle-title,.moment-rhythm-actions button,.moment-rhythm-disclosure summary) { font-size:14px; }
++.moments-panel .moment-rhythm-save { background:var(--color-primary-strong); }
++.moments-panel [data-testid="moment-interaction-inbox"] [data-interaction-id] { padding-block:14px; }
++.moments-panel [data-interaction-id] > span.min-w-0 > span:nth-child(3) { font-size:15px; line-height:1.65; }
++.moments-panel [data-interaction-id] > span.min-w-0 > span:last-child { font-size:13px; padding:8px 10px; line-height:1.55; margin-top:6px; }
++.moments-panel [data-interaction-id] time { font-size:12px; }
++.moments-panel .moment-compose-header { padding-inline:12px; border-bottom:1px solid var(--moments-line); }
++.moments-panel .moment-compose-publish { border-radius:12px; }
++.moments-panel .moment-compose-text { padding:10px 12px; background:var(--moments-tint); border-radius:14px; }
++.moments-panel .moment-compose-body { padding-top:12px; }
++.moments-panel .moment-compose-tools { margin-top:8px; }
++.moments-panel .moment-compose-tools > button { border-radius:12px; background:var(--moments-tint); margin-inline-start:0; color:var(--color-primary-text); }
++.moments-panel .moment-compose-visibility { margin-top:10px; padding-block:14px; }
++.moments-panel .moment-photo-add { flex-direction:column; gap:4px; background:var(--moments-tint); border:1px dashed var(--color-border); color:var(--color-primary-text); font-size:12px; }
++.moments-panel .moment-photo-add svg { width:22px; height:22px; }
++.moments-panel :is(.moment-photo-add,.moment-photo-open) { border-radius:12px; }
++.moments-panel .moment-delete-dialog { border-radius:20px; }
++.moments-energy-dialog .moments-energy-details .moments-energy-note { font-size:13px; }
++.moments-energy-dialog .moments-energy-balance-group { background:rgb(var(--color-primary-rgb) / .055); padding:10px; border-radius:12px; }
++@media(max-width:359px) {
++  .moments-panel > header { padding-inline:4px; gap:2px; }
++  .moments-panel .moments-header-title h1 { font-size:16px; }
++  .moments-panel .moments-settings-entry { padding-inline:4px; flex-direction:column; gap:1px; }
++  .moments-panel .moments-write-entry { padding-inline:8px; }
++  .moments-panel .moments-feed { padding-inline:12px; }
++  .moments-panel .moment-actions { inset-inline-end:0; max-width:100%; bottom:40px; }
++  .moments-panel .moment-rhythm-body { padding-inline:10px; }
++  .moments-panel .moment-rhythm-actions button { font-size:13px; }
++}
+diff --git a/src/components/useChatPersonCard.tsx b/src/components/useChatPersonCard.tsx
+index 939b71f8..8b86f18f 100644
+--- a/src/components/useChatPersonCard.tsx
++++ b/src/components/useChatPersonCard.tsx
+@@ -1,5 +1,5 @@
+ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+-import { Camera, ChevronRight, Hand } from 'lucide-react';
++import { Camera, ChevronRight, Hand, Maximize2 } from 'lucide-react';
+ import { getLang } from '../i18n';
+ import { getStoredUser } from '../services/api';
+ import { useSkin } from './skinContext';
+@@ -14,21 +14,60 @@ const ShopMoments = lazy(() => import('./ShopMoments'));
+ /** These are transient UI gestures, never business messages or model context. */
+ export function useChatPersonCard(onNeedLogin?:()=>void) {
+   const [person,setPerson]=useState<ChatPerson|null>(null),[moments,setMoments]=useState(false);
++  const [zoom,setZoom]=useState(false);
++  const [failedSrc,setFailedSrc]=useState<string>();
++  const photoPanel=useRef<HTMLDivElement>(null);
+   const [notice,setNotice]=useState<{text:string;id:number}|null>(null);
+   const panel=useRef<HTMLDivElement>(null);
+   const {userAvatar}=useSkin(),copy=personCopy(),user=getStoredUser();
+   const self:ChatPerson={id:'self',name:user?.username||copy.me,avatar:userAvatar(user?.avatarUrl||undefined),self:true};
+   const pat=(target:ChatPerson)=>setNotice({text:copy.notice(target.name,target.self),id:Date.now()});
+-  useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(null),4000);return()=>window.clearTimeout(timer);},[notice]);
+-  useEffect(()=>{const clear=()=>{setPerson(null);setMoments(false);setNotice(null);};window.addEventListener('auth-changed',clear);return()=>window.removeEventListener('auth-changed',clear);},[]);
+-  const close=()=>{setMoments(false);setPerson(null);};
+-  useDialogFocus(!!person&&!moments,panel,close);
++  useEffect(()=>{
++    if(!notice)return;
++    const dismiss=()=>setNotice(null);
++    const timer=window.setTimeout(dismiss,2800);
++    window.addEventListener('pointerdown',dismiss,true);
++    window.addEventListener('keydown',dismiss,true);
++    return ()=>{
++      window.clearTimeout(timer);
++      window.removeEventListener('pointerdown',dismiss,true);
++      window.removeEventListener('keydown',dismiss,true);
++    };
++  },[notice]);
++  useEffect(()=>{const clear=()=>{setPerson(null);setMoments(false);setZoom(false);setNotice(null);};window.addEventListener('auth-changed',clear);return()=>window.removeEventListener('auth-changed',clear);},[]);
++  const close=()=>{setMoments(false);setZoom(false);setPerson(null);};
++  const image=person?.avatar&&/^(\/|https?:|data:image\/)/.test(person.avatar)&&failedSrc!==person.avatar?person.avatar:undefined;
++  const viewingPhoto=!!image&&zoom;
++  useDialogFocus(!!person&&!moments&&!viewingPhoto,panel,close);
++  useDialogFocus(viewingPhoto,photoPanel,()=>setZoom(false));
+   return {self,open:setPerson,pat,isOpen:!!person,view:<>
+-    {person&&<Modal title={copy.profile} ariaLabel={copy.profile} panelRef={panel} onClose={close} suspended={moments} zClass="z-[110]" panelClassName="chat-person-card" width="max-w-md">
+-      <div className="chat-person-identity"><span className="chat-person-photo"><PersonPicture person={person}/></span><div><h2>{person.name}</h2><p>{person.self?copy.own:copy.friend}</p></div></div>
+-      {person.description&&<p tabIndex={0} className="chat-person-description">{person.description}</p>}
+-      <button type="button" className="chat-person-moments" data-testid="person-open-moments" disabled={!user&&!onNeedLogin} onClick={()=>{if(!getStoredUser()){close();onNeedLogin?.();return;}setMoments(true);}}><Camera aria-hidden="true"/><span><strong>{copy.moments}</strong><small>{user?copy.photos:(getLang()==='en'?'Sign in to view':getLang()==='zh-TW'?'登入後查看':'登录后查看')}</small></span><ChevronRight aria-hidden="true"/></button>
+-      <button type="button" className="chat-person-pat" data-testid="person-pat" onClick={()=>{pat(person);close();}}><Hand aria-hidden="true"/>{copy.pat}</button>
++    {person&&<Modal ariaLabel={copy.profile+' · '+person.name} panelRef={panel} onClose={close}
++      suspended={moments||viewingPhoto} zClass="z-[110]" panelClassName="chat-person-card" width="max-w-md"
++      radius="rounded-[24px]" layout="flex" padding="p-0" overflow="overflow-hidden">
++      <div className="chat-person-bio">
++        <div className="chat-person-identity">
++          {image ? <button className="chat-person-photo" type="button" aria-label={copy.enlarge} aria-haspopup="dialog"
++            onClick={()=>setZoom(true)}>
++            <img src={image} alt="" onError={()=>setFailedSrc(image)} />
++            <Maximize2 size={20} aria-hidden="true"/>
++          </button> : <span className="chat-person-photo"><PersonPicture person={failedSrc && failedSrc===person.avatar?{...person,avatar:undefined}:person}/></span>}
++          <div><h2>{person.name}</h2><p>{person.self?copy.own:copy.friend}</p></div>
++        </div>
++        {person.description&&<p tabIndex={0} className="chat-person-description">{person.description}</p>}
++      </div>
++      <div className="chat-person-actions">
++        <button type="button" className="chat-person-moments" data-testid="person-open-moments"
++          disabled={!user&&!onNeedLogin} aria-haspopup="dialog" onClick={()=>{if(!getStoredUser()){close();onNeedLogin?.();return;}setMoments(true);}}>
++          <Camera aria-hidden="true"/><span>{copy.moments}{!user&&<small>{getLang()==='en'?'Sign in to view':getLang()==='zh-TW'?'登入後查看':'登录后查看'}</small>}</span><ChevronRight size={16} aria-hidden="true"/>
++        </button>
++        <button type="button" className="chat-person-pat" data-testid="person-pat" onClick={()=>{pat(person);close();}}>
++          <Hand aria-hidden="true"/>{copy.pat}
++        </button>
++      </div>
++    </Modal>}
++    {person&&viewingPhoto&&<Modal ariaLabel={copy.enlarge} panelRef={photoPanel} onClose={()=>setZoom(false)}
++      zClass="z-[120]" panelClassName="chat-person-viewer" width="max-w-md" padding="p-0" overflow="overflow-hidden">
++      <img src={image} alt={person.name} onError={()=>{setZoom(false);setFailedSrc(image);}}/>
+     </Modal>}
+     {person&&moments&&<div className="chat-person-moments-layer"><Suspense fallback={<LazyDialogLoading onClose={()=>setMoments(false)} />}><ShopMoments open onClose={()=>setMoments(false)} authorFilter={person}/></Suspense></div>}
+     {notice&&<div key={notice.id} className="chat-pat-notice" role="status" data-testid="chat-pat-notice">{notice.text}</div>}
+diff --git a/src/i18n/chatRecords.ts b/src/i18n/chatRecords.ts
+index 5f9118ce..aa484288 100644
+--- a/src/i18n/chatRecords.ts
++++ b/src/i18n/chatRecords.ts
+@@ -1,6 +1,7 @@
+ import { getLang } from './index';
+ export function chatRecordsCopy() {
+   const en = {
++    today:'Today', week:'7 days', month:'30 days', reset:'Reset filters', retry:'Retry',
+     title:'Search chats', all:'All chats', private:'Private chats', group:'Groups', keyword:'Search messages',
+     from:'From date', to:'To date', filters:'Filters', speaker:'Sender', anyone:'Everyone', me:'You', other:'Friend',
+     search:'Search', close:'Close', back:'Back to results', empty:'No matching messages', hint:'Search saved messages, including older conversations.',
+@@ -10,11 +11,13 @@ export function chatRecordsCopy() {
+   };
+   if (getLang() === 'en') return en;
+   if (getLang() === 'zh-TW') return {
++    today:'今天', week:'近 7 天', month:'近 30 天', reset:'清除篩選', retry:'重試',
+     title:'查找聊天記錄', all:'全部聊天', private:'私聊', group:'群聊', keyword:'搜索聊天原文', from:'開始日期', to:'結束日期', filters:'篩選', speaker:'發言人', anyone:'所有人', me:'你', other:'好友',
+     search:'查找', close:'關閉', back:'返回結果', empty:'沒有找到符合的記錄', hint:'查找已保存的原話，包含以前的對話。', note:'聊天原文 · 查找免費', failed:'記錄暫時無法讀取，請重試。', more:'更多結果', loading:'讀取中…',
+     earlier:'更早的消息', later:'後面的消息', context:'聊天原文', resume:'繼續聊天', selected:'選中的消息', histories:'舊對話管理', current:'本次對話', dateNote:'日期按 UTC+8 查找。', noDate:'時間未記錄',
+   };
+   return {
++    today:'今天', week:'近 7 天', month:'近 30 天', reset:'清除筛选', retry:'重试',
+     title:'查找聊天记录', all:'全部聊天', private:'私聊', group:'群聊', keyword:'搜索聊天原文', from:'开始日期', to:'结束日期', filters:'筛选', speaker:'发言人', anyone:'所有人', me:'你', other:'好友',
+     search:'查找', close:'关闭', back:'返回结果', empty:'没有找到符合的记录', hint:'查找已保存的原话，包含以前的对话。', note:'聊天原文 · 查找免费', failed:'记录暂时无法读取，请重试。', more:'更多结果', loading:'读取中…',
+     earlier:'更早的消息', later:'后面的消息', context:'聊天原文', resume:'继续聊天', selected:'选中的消息', histories:'旧会话管理', current:'本次对话', dateNote:'日期按 UTC+8 查找。', noDate:'时间未记录',
+diff --git a/src/i18n/groupCopy.ts b/src/i18n/groupCopy.ts
+index ae0f517e..c2534da0 100644
+--- a/src/i18n/groupCopy.ts
++++ b/src/i18n/groupCopy.ts
+@@ -1,8 +1,9 @@
+ const zh = {
++  groupSearch:'搜索群成员',groupClear:'清空搜索',groupNoMatch:'没有匹配的角色',groupDiscardPrompt:'放弃刚才的修改？',groupKeepEditing:'继续编辑',groupDiscard:'放弃修改',
+   groupModelInfo:'群聊当前使用 DeepSeek V4.1，按实际用量结算元气。自然接话或指定成员可在加号里调整。',
+   groupTitle:'角色群聊', groupNew:'发起群聊', groupEmpty:'把熟悉的角色拉进一个群，聊聊今天发生的事。',
+   groupIntro:'只有你和所选 AI 角色参加，聊天记录独立保存。', groupName:'群名', groupNameHint:'给这个群取个名字',
+-  groupMembers:'选择群成员', groupPickHint:'从已有角色中选 2 至 8 位，之后还可以调整。', groupNeedMembers:'先在小微信添加至少 2 位角色，再来建群。',
++  groupMembers:'选择群成员', groupPickHint:'选择 2 至 8 位角色，之后可调整。', groupNeedMembers:'先在小微信添加至少 2 位角色，再来建群。',
+   groupCreate:'创建并开始聊天', groupSave:'保存设置', groupSettings:'群设置', groupCancel:'取消', groupBack:'返回',
+   groupSend:'发送', groupInput:'群消息', groupPlaceholder:'说点什么，大家都在这里…', groupAuto:'自然接话', groupTarget:'谁来接话',
+   groupThinking:'正在接话…', groupWelcome:'群已经建好，说句话和大家打个招呼吧。', groupRetry:'重试这一轮',
+@@ -17,9 +18,10 @@ const zh = {
+   momentActions:'动态操作', momentUnlike:'取消赞', momentYouLiked:'你', momentCover:'我的朋友圈',
+ };
+ const tw: typeof zh = {
++  groupSearch:'搜尋群成員',groupClear:'清除搜尋',groupNoMatch:'沒有符合的角色',groupDiscardPrompt:'放棄剛才的修改？',groupKeepEditing:'繼續編輯',groupDiscard:'放棄修改',
+   groupModelInfo:'群聊目前使用 DeepSeek V4.1，按實際用量結算元氣。自然接話或指定成員可在加號裡調整。',
+   groupTitle:'角色群聊',groupNew:'發起群聊',groupEmpty:'把熟悉的角色拉進一個群，聊聊今天發生的事。',groupIntro:'只有你和所選 AI 角色參加，聊天記錄獨立保存。',
+-  groupName:'群名',groupNameHint:'給這個群取個名字',groupMembers:'選擇群成員',groupPickHint:'從已有角色中選 2 至 8 位，之後還可以調整。',groupNeedMembers:'先在小微信添加至少 2 位角色，再來建群。',
++  groupName:'群名',groupNameHint:'給這個群取個名字',groupMembers:'選擇群成員',groupPickHint:'選擇 2 至 8 位角色，之後可調整。',groupNeedMembers:'先在小微信添加至少 2 位角色，再來建群。',
+   groupCreate:'建立並開始聊天',groupSave:'儲存設定',groupSettings:'群設定',groupCancel:'取消',groupBack:'返回',groupSend:'傳送',groupInput:'群訊息',groupPlaceholder:'說點甚麼，大家都在這裡…',
+   groupAuto:'自然接話',groupTarget:'誰來接話',groupThinking:'正在接話…',groupWelcome:'群已經建好，說句話和大家打個招呼吧。',groupRetry:'重試這一輪',
+   groupMemoryConnected:'記憶相連',groupMemoryDesc:'角色帶着各自與你的相處來聊天。在場時的群聊亦可在之後私聊中回憶，各自的私聊記憶分開使用。',groupAutoHint:'可能一人，亦可能幾人',groupTargetHint:'只請這位角色接話',
+@@ -29,9 +31,10 @@ const tw: typeof zh = {
+   groupRejected:'這段內容不適合傳送，請換一種表達。',groupYou:'你',groupRemoved:'已離開群的角色',groupRetryLoad:'重新載入',groupMention:'請這位角色接話',momentActions:'動態操作',momentUnlike:'取消讚',momentYouLiked:'你',momentCover:'我的朋友圈',
+ };
+ const en: typeof zh = {
++  groupSearch:'Search members',groupClear:'Clear search',groupNoMatch:'No matching characters',groupDiscardPrompt:'Discard your changes?',groupKeepEditing:'Keep editing',groupDiscard:'Discard',
+   groupModelInfo:'Groups currently use DeepSeek V4.1 with energy settled by actual usage. Use + to choose natural replies or a specific member.',
+   groupTitle:'Character groups',groupNew:'New group',groupEmpty:'Bring familiar characters into one group and talk about your day.',groupIntro:'A private chat with you and your chosen AI characters, with its own saved history.',
+-  groupName:'Group name',groupNameHint:'Give this group a name',groupMembers:'Choose members',groupPickHint:'Choose 2 to 8 existing characters. You can change members later.',groupNeedMembers:'Add at least 2 characters in Small WeChat before making a group.',
++  groupName:'Group name',groupNameHint:'Give this group a name',groupMembers:'Choose members',groupPickHint:'Pick 2 to 8 characters. You can edit this later.',groupNeedMembers:'Add at least 2 characters in Small WeChat before making a group.',
+   groupCreate:'Create and chat',groupSave:'Save settings',groupSettings:'Group settings',groupCancel:'Cancel',groupBack:'Back',groupSend:'Send',groupInput:'Group message',groupPlaceholder:'Say something to the group…',
+   groupAuto:'Natural replies',groupTarget:'Who should reply?',groupThinking:'Composing a reply…',groupWelcome:'Your group is ready. Say hello to everyone.',groupRetry:'Retry this turn',
+   groupMemoryConnected:'Linked memories',groupMemoryDesc:'Each character keeps their own history with you. Group conversations they witnessed can also be recalled in later private chats. Their private memories remain separate.',groupAutoHint:'One or several, as the conversation flows',groupTargetHint:'Only this character will reply',
+diff --git a/src/i18n/index.ts b/src/i18n/index.ts
+index 16fdb6ba..e2a6bcc6 100644
+--- a/src/i18n/index.ts
++++ b/src/i18n/index.ts
+@@ -497,7 +497,7 @@ const DICT: Record<Lang, Record<string, string>> = {
+     chatGrowthExpandAll: '展开全部',
+     chatGrowthCollapseAll: '收起全部',
+     chatCharTitle: '创建聊天伙伴',
+-    chatCharPurpose: '这是长期聊天伙伴：TA 会记得你们的相处，但不会建立场景或自动推进剧情。',
++    chatCharPurpose: 'TA 会记住相处中的点滴，聊天不会自动推进剧情。',
+     chatCharSeeded: '已把你刚才的设定带进来，可以继续整理后再保存。',
+     chatCharAvatar: '头像',
+     chatCharUploadAvatar: '上传头像',
+@@ -578,7 +578,7 @@ const DICT: Record<Lang, Record<string, string>> = {
+     chatMoreActions: '更多操作',
+     // 编辑重发（2026-09）：改了刚发的那句再发一次（聊一聊走服务端按时间戳截断重发）
+     chatEdit: '编辑',
+-    chatEditBanner: '正在编辑这条消息，重发后会按新内容重新回复（这条之后的内容会被清掉）。',
++    chatEditBanner: '重发后会清除后续消息，并生成新回复。',
+     chatEditCancel: '取消编辑',
+     chatShareTitle: '和小愈的一段对话',
+     chatShareSave: '保存图片',
+@@ -3996,7 +3996,7 @@ regionTaiwan: '台湾腔',
+     chatGrowthExpandAll: '展開全部',
+     chatGrowthCollapseAll: '收起全部',
+     chatCharTitle: '建立聊天夥伴',
+-    chatCharPurpose: '這是長期聊天夥伴：TA 會記得你們的相處，但不會建立場景或自動推進劇情。',
++    chatCharPurpose: 'TA 會記住相處中的點滴，聊天不會自動推進劇情。',
+     chatCharSeeded: '已把你剛才的設定帶進來，可以繼續整理後再儲存。',
+     chatCharAvatar: '頭像',
+     chatCharUploadAvatar: '上傳頭像',
+@@ -4077,7 +4077,7 @@ regionTaiwan: '台湾腔',
+     chatMoreActions: '更多操作',
+     // 編輯重發（2026-09）：改了剛發的那句再送一次（聊一聊走服務端按時間戳截斷重發）
+     chatEdit: '編輯',
+-    chatEditBanner: '正在編輯這則訊息，重發後會依新內容重新回覆（這則之後的內容會被清掉）。',
++    chatEditBanner: '重發後會清除後續訊息，並產生新回覆。',
+     chatEditCancel: '取消編輯',
+     chatShareTitle: '和小愈的一段對話',
+     chatShareSave: '儲存圖片',
+@@ -7430,7 +7430,7 @@ regionTaiwan: '台灣腔',
+     chatGrowthExpandAll: 'Expand all',
+     chatGrowthCollapseAll: 'Collapse all',
+     chatCharTitle: 'Create a chat companion',
+-    chatCharPurpose: 'This is a long-term chat companion. They remember your time together, but do not create scenes or advance a story automatically.',
++    chatCharPurpose: 'Your companion can remember shared moments. Chats don’t advance the story.',
+     chatCharSeeded: 'Your earlier description is already here. Review it, then save when it feels right.',
+     chatCharName: 'Name',
+     chatCharAvatar: 'Avatar',
+@@ -7511,7 +7511,7 @@ regionTaiwan: '台灣腔',
+     chatMoreActions: 'More actions',
+     // Edit & resend (2026-09): change the message you just sent and send it again
+     chatEdit: 'Edit',
+-    chatEditBanner: 'Editing this message — sending again replies to the new text (anything after it is cleared).',
++    chatEditBanner: 'Resending clears later messages and generates a new reply.',
+     chatEditCancel: 'Cancel edit',
+     chatShareTitle: 'A chat with Xiaoyu',
+     chatShareSave: 'Save image',
+diff --git a/src/i18n/momentRhythmCopy.ts b/src/i18n/momentRhythmCopy.ts
+index 5c12422c..3ca8104f 100644
+--- a/src/i18n/momentRhythmCopy.ts
++++ b/src/i18n/momentRhythmCopy.ts
+@@ -1,7 +1,7 @@
+ export const momentRhythmCopy={
+  'zh-CN':{
+-  compactIntro:'开关、快慢和作息，一处安排；聊天、通知照常。',compactHint:'速度不提高每日上限；AI 互动按实际用量消耗元气。',lateShort:'偶尔熬夜或通宵',lateShortHint:'晚些睡，也会晚些起',nightShort:'夜间暂停',nightShortHint:'在指定时段暂停发布与互动',guide:'开工小贴士',savedShort:'已保存',restoreShort:'恢复角色默认',restoreAllShort:'恢复全部默认',
+-  routineGuide:'角色也要睡美容觉；夜间暂停一开，熬夜安排也得让路。',title:'互动设置',intro:'每位角色有自己的作息和浏览习惯，偶尔秒赞、晚回或保持安静。这里只调整私人 AI 朋友圈，不影响聊天。',
++  compactIntro:'仅影响朋友圈，聊天与通知照常。',compactHint:'速度不提高每日上限；AI 互动按实际用量消耗元气。',lateShort:'偶尔熬夜或通宵',lateShortHint:'晚些睡，也会晚些起',nightShort:'夜间暂停',nightShortHint:'在指定时段暂停发布与互动',guide:'互动与计费说明',savedShort:'已保存',restoreShort:'恢复角色默认',restoreAllShort:'恢复全部默认',
++  routineGuide:'夜间暂停优先于角色作息。',title:'互动设置',intro:'每位角色有自己的作息和浏览习惯，偶尔秒赞、晚回或保持安静。这里只调整私人 AI 朋友圈，不影响聊天。',
+   volume:'互动量',quiet:'安静',natural:'自然',warm:'热络',volumeHint:'热闹程度随你调，每日上限不变；AI 互动按实际用量扣元气。',
+   speed:'反应速度',slow:'偏慢',mixed:'有快有慢',fast:'偏快',speedHint:'秒赞还是慢半拍，看角色当时忙不忙，不保证秒回。',
+   late:'允许偶尔熬夜或通宵',lateHint:'跟随各自作息，熬夜后会晚些休息和起床。',
+@@ -12,8 +12,8 @@ export const momentRhythmCopy={
+   invalid:'请检查时区和时间。暂停起止时间不能相同；角色通常休息需为 3～16 小时。',failed:'设置未能保存，修改仍保留，请重试。',future:'保存只改接下来的安排，旧动态和记录都好好留着。',empty:'添加角色后，可在这里单独设置作息。',
+  },
+  'zh-TW':{
+-  compactIntro:'開關、快慢和作息，一處安排；聊天、通知照常。',compactHint:'速度不提高每日上限；AI 互動按實際用量消耗元氣。',lateShort:'偶爾熬夜或通宵',lateShortHint:'晚些睡，也會晚些起',nightShort:'夜間暫停',nightShortHint:'在指定時段暫停發佈與互動',guide:'開工小提示',savedShort:'已儲存',restoreShort:'恢復角色預設',restoreAllShort:'恢復全部預設',
+-  routineGuide:'角色也要睡美容覺；夜間暫停一開，熬夜安排也得讓路。',title:'互動設定',intro:'每位角色有自己的作息和瀏覽習慣，偶爾秒讚、晚回或保持安靜。這裡只調整私人 AI 朋友圈，不影響聊天。',
++  compactIntro:'只影響朋友圈，聊天與通知照常。',compactHint:'速度不提高每日上限；AI 互動按實際用量消耗元氣。',lateShort:'偶爾熬夜或通宵',lateShortHint:'晚些睡，也會晚些起',nightShort:'夜間暫停',nightShortHint:'在指定時段暫停發佈與互動',guide:'互動與計費說明',savedShort:'已儲存',restoreShort:'恢復角色預設',restoreAllShort:'恢復全部預設',
++  routineGuide:'夜間暫停優先於角色作息。',title:'互動設定',intro:'每位角色有自己的作息和瀏覽習慣，偶爾秒讚、晚回或保持安靜。這裡只調整私人 AI 朋友圈，不影響聊天。',
+   volume:'互動量',quiet:'安靜',natural:'自然',warm:'熱絡',volumeHint:'熱鬧程度隨你調，每日上限不變；AI 互動按實際用量扣元氣。',
+   speed:'反應速度',slow:'偏慢',mixed:'有快有慢',fast:'偏快',speedHint:'秒讚還是慢半拍，看角色當時忙不忙，不保證秒回。',
+   late:'允許偶爾熬夜或通宵',lateHint:'跟隨各自作息，熬夜後會晚些休息和起床。',
+@@ -24,8 +24,8 @@ export const momentRhythmCopy={
+   invalid:'請檢查時區和時間。暫停起止時間不能相同；角色通常休息需為 3～16 小時。',failed:'設定未能儲存，修改仍保留，請重試。',future:'儲存後調整尚未完成的安排，已發表的內容和歷史保持不變。',empty:'加入角色後，可在這裡單獨設定作息。',
+  },
+  en:{
+-  compactIntro:'Adjust how often your AI friends post and respond. Chats and notifications are unaffected.',compactHint:'Changing the response speed does not change daily limits. AI interactions use energy based on actual usage.',lateShort:'Occasional late nights',lateShortHint:'May stay up all night, then rest later',nightShort:'Pause during set hours',nightShortHint:'Pause new posts, likes and replies',guide:'How these settings work',savedShort:'Saved',restoreShort:'Reset character',restoreAllShort:'Reset all defaults',
+-  routineGuide:'Beauty sleep matters. Quiet hours come first, even for night owls.',title:'Activity settings',intro:'Each character has their own sleep and browsing habits. Reactions may be quick, arrive later, or stay quiet. These settings affect private AI Moments only.',
++  compactIntro:'Only affects Moments. Chats and notifications stay the same.',compactHint:'Changing the response speed does not change daily limits. AI interactions use energy based on actual usage.',lateShort:'Occasional late nights',lateShortHint:'May stay up all night, then rest later',nightShort:'Pause during set hours',nightShortHint:'Pause new posts, likes and replies',guide:'How these settings work',savedShort:'Saved',restoreShort:'Reset character',restoreAllShort:'Reset all defaults',
++  routineGuide:'Quiet hours take priority over individual schedules.',title:'Activity settings',intro:'Each character has their own sleep and browsing habits. Reactions may be quick, arrive later, or stay quiet. These settings affect private AI Moments only.',
+   volume:'Interaction level',quiet:'Quiet',natural:'Natural',warm:'Chatty',volumeHint:'Set the buzz, keep the same daily limits. AI activity uses energy based on actual usage.',
+   speed:'Reaction speed',slow:'Slower',mixed:'Varied',fast:'Faster',speedHint:'Quick like or a little wait? It depends on what the character is up to. Instant replies are not guaranteed.',
+   late:'Allow occasional late nights and all-nighters',lateHint:'Characters may stay up and rest later the following day.',
