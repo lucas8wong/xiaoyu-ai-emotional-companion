@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 17, 00:53 | **Older apps** can still open saved stories and use basic models. For other models, save your work and sign in to the website. |
 | Dec 17, 00:33 | **Model selection on the web** uses consistent public names. Existing choices, saved stories and older app versions remain supported. |
 | Dec 16, 23:41 | [**Xiaoyu API Station dialogs**](deploy/patches/station-review-20261216/) keep model search usable with the keyboard open, show the selected model on return and simplify the energy sheet. |
 | Dec 16, 22:41 | [**Xiaoyu API Station**](deploy/patches/station-mobile-20261216/) brings connection settings together, masks keys, and makes it easier to filter usage and compare estimates on a phone. |
@@ -51,6 +52,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 17 日 00:53 | **旧版使用提示** 旧版可继续读档和使用基础模型。其他模型请先保存，再用原账号登录网页版。 |
 | 12 月 17 日 00:33 | **网页版模型选择** 统一使用公开名称，保留原有偏好、剧情存档和旧版应用兼容性。 |
 | 12 月 16 日 23:41 | [**小愈API站弹窗**](deploy/patches/station-review-20261216/) 适配小屏键盘，重新打开模型列表时定位当前选择，简化元气补给和登录操作。 |
 | 12 月 16 日 22:41 | [**小愈API站**](deploy/patches/station-mobile-20261216/) 在手机上集中展示接入参数，默认遮住密钥，支持筛选用量、切换模型试算。 |
