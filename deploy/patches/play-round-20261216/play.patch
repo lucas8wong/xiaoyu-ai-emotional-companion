@@ -1,0 +1,2660 @@
+diff --git a/src/components/GomokuDialog.tsx b/src/components/GomokuDialog.tsx
+index 2e71e8c6..5ec7a551 100644
+--- a/src/components/GomokuDialog.tsx
++++ b/src/components/GomokuDialog.tsx
+@@ -1,3 +1,4 @@
++import { GomokuGrid } from './tableGames/GomokuGrid';
+ import { useEffect, useMemo, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
+ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, MessageCircle, RefreshCw, X, Info, Check } from 'lucide-react';
+@@ -48,14 +49,7 @@ export function GomokuTable({ room, busy, onAction }: TableGameTableProps) {
+       winner={typeof result === 'number' && room.phase!=='ended'}
+       marker={game && <span aria-hidden="true" className={'gomoku-mini ' + (stone===1?'black':'white')}/>}
+       summary={game ? `${stone === 1 ? c.black : c.white} · ${tableCount(moves!.length, 'move')}` : v.blackFirst}/>
+-    <div className="gomoku-board-frame">
+-      <div aria-hidden="true" className="gomoku-columns">{Array.from('ABCDEFGHIJKLMNO', (label,i)=><span key={label} data-selected={selected%15===i}>{label}</span>)}</div>
+-      <div aria-hidden="true" className="gomoku-rows">{Array.from({length:15},(_,i)=><span key={i} data-selected={Math.floor(selected/15)===i}>{i+1}</span>)}</div>
+-      <div className="gomoku-board" ref={boardRef} role="group" aria-label={c.title} dir="ltr" data-testid="gomoku-board">
+-        <svg className="gomoku-lines" viewBox="0 0 450 450" aria-hidden="true">
+-          {Array.from({ length: 15 }, (_, i) => <g key={i}><line x1={15 + i * 30} x2={15 + i * 30} y1="15" y2="435" /><line x1="15" x2="435" y1={15 + i * 30} y2={15 + i * 30} /></g>)}
+-          {[[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]].map(([r, col]) => <circle key={`${r}-${col}`} cx={15 + col * 30} cy={15 + r * 30} r="3" />)}
+-        </svg>
++    <GomokuGrid selected={selected} label={c.title} boardRef={boardRef}>
+         {board.map((piece, index) => {
+           const row = Math.floor(index / 15), col = index % 15;
+           const isLast = last?.row === row && last.col === col;
+@@ -74,8 +68,7 @@ export function GomokuTable({ room, busy, onAction }: TableGameTableProps) {
+             {myTurn && selected === index && !piece && <span className={'gomoku-preview ' + (stone === 1 ? 'black' : 'white')} />}
+           </button>;
+         })}
+-      </div>
+-    </div>
++    </GomokuGrid>
+     {game && room.phase === 'playing' ? <div className="gomoku-remote-controls">
+       <div className="gomoku-cursor" role="group" aria-label={controls.adjust}>
+         <span className="gomoku-cursor-coordinate">{controls.selected}<strong>{coordinate}</strong></span>
+diff --git a/src/components/LudoDialog.css b/src/components/LudoDialog.css
+index 332bce7c..00e17527 100644
+--- a/src/components/LudoDialog.css
++++ b/src/components/LudoDialog.css
+@@ -152,7 +152,17 @@
+ .ludo-table-surface .ludo-roll { font-size:15px; min-height:48px; }
+ 
+ .ludo-table-surface { max-width:440px; margin-inline:auto; }
++.ludo-table-surface .ludo-pick-on-board {
++  position:absolute; width:9%; height:9%; margin:-4.5% 0 0 -4.5%; padding:0; border:0;
++  display:grid; place-items:center; background:none; border-radius:50%; cursor:pointer;
++}
++.ludo-table-surface .ludo-pick-on-board::after {
++  content:""; width:72%; height:72%; border-radius:50%;
++  box-shadow:0 0 0 1.5px #fff9de,0 0 0 3px #205637b5,0 0 6px 3px #ffe4a377;
++}
++.ludo-table-surface .ludo-pick-on-board:active::after { background:#e0fff148; }
+ .ludo-table-surface .ludo-cross-board {
++  position:relative;
+   max-inline-size:440px; background:#fcf5df; border-color:#b9955e;
+   box-shadow:0 3px #a57c4c,0 6px 16px #2d200d18;
+ }
+diff --git a/src/components/LudoDialog.tsx b/src/components/LudoDialog.tsx
+index aec01c44..1b9af540 100644
+--- a/src/components/LudoDialog.tsx
++++ b/src/components/LudoDialog.tsx
+@@ -4,6 +4,7 @@ import { Check, ChevronDown, Flag, Info, MessageCircle, Plane, RotateCcw, X } fr
+ import Modal from './ui/Modal';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { ludoChatDraft, ludoCopy, ludoEventText, ludoPlaneLabel, ludoPositionLabel } from '../i18n/ludo';
++import { tableGameRoomCopy } from '../i18n/tableGameRoom';
+ import { tableGameControls } from '../i18n/tableGameControls';
+ import {
+   LUDO_FINISH, chooseLudoPlane, legalLudoPlanes, ludoMovePath,
+@@ -53,7 +54,7 @@ export function LudoTable({ room, busy, onAction }: TableGameTableProps) {
+   const current = room.seats[board.turn];
+   const status = room.phase === 'ended' ? v.ended : !game ? v.lobby : game.winner !== null ? `${names[game.winner]} · ${v.winner}`
+     : diceMoving || requestedRoll && busy ? v.rolling : moving ? v.moving : busy ? v.syncing : !myTurn
+-      ? `${current?.name} · ${current?.kind === 'ai' ? c.waiting : v.waitingPlayer}` : game.phase === 'move' ? c.choose : c.yourTurn;
++      ? `${current?.name} · ${current?.kind === 'ai' ? c.waiting : v.waitingPlayer}` : game.phase === 'move' ? tableGameRoomCopy().planeSelected : c.yourTurn;
+   const takeTurn = () => {
+     if (!myTurn || disabled || !game) return;
+     if (game.phase === 'roll') { setRequestedRoll(true); onAction({type:'ludo-roll'}); }
+@@ -68,7 +69,7 @@ export function LudoTable({ room, busy, onAction }: TableGameTableProps) {
+       winner={!!game && game.winner !== null && room.phase!=='ended'}
+       marker={game && <Plane size={17} fill="currentColor" color={COLORS[playerSeat]} aria-hidden="true"/>}
+       summary={game ? `${c.colors[playerSeat]} · ${game.planes[playerSeat].filter(position => position === LUDO_FINISH).length}/4 ${v.finished}` : v.diceReady}/>
+-    <Board game={board} names={names} playerSeat={playerSeat} selected={selectedPlane} preview={!disabled ? preview : null} onMoving={setMoving} onRoll={showRoll} sequenceScope={`${room.id}:${room.round}`} animate={room.phase !== 'lobby' && room.phase !== 'ended'} />
++    <Board game={board} names={names} playerSeat={playerSeat} selected={selectedPlane} selectable={legal} onSelect={myTurn && !disabled && game.phase === 'move' ? setSelected : undefined} preview={!disabled ? preview : null} onMoving={setMoving} onRoll={showRoll} sequenceScope={`${room.id}:${room.round}`} animate={room.phase !== 'lobby' && room.phase !== 'ended'} />
+     {!playing && <div className="ludo-remote-dice-tray">{dice}<div><strong>{rollLabel}</strong><span>{last ? ludoEventText(last,names) : v.diceReady}</span></div></div>}
+     {playing && <div className="ludo-controls">
+       {myTurn && game.phase === 'move' && <div className="ludo-plane-options" role="group" aria-label={c.choose}>
+diff --git a/src/components/RoomHistoryPanel.tsx b/src/components/RoomHistoryPanel.tsx
+new file mode 100644
+index 00000000..76c81857
+--- /dev/null
++++ b/src/components/RoomHistoryPanel.tsx
+@@ -0,0 +1,92 @@
++import { useMemo, useRef, useState } from 'react';
++import { BookOpen, ChevronRight, Loader2, MessageCircle, Search, X } from 'lucide-react';
++import { getLang } from '../i18n';
++import { roomCopy as c } from '../i18n/roleplayRooms';
++import { roomChatEntries } from '../lib/roleplayRoomChat';
++import type { RoomMessage, RoomSnapshot } from '../lib/roleplayRooms';
++
++export function RoomTextSearch({ label, value, onChange }: {
++  label: string;
++  value: string;
++  onChange: (next: string) => void;
++}) {
++  const input = useRef<HTMLInputElement>(null);
++  return <div className="room-find">
++    <Search size={16} aria-hidden="true" />
++    <input ref={input} type="search" aria-label={label} placeholder={label} value={value}
++      autoComplete="off" spellCheck={false} onChange={event => onChange(event.target.value)} />
++    {value && <button type="button" className="room-find-clear" aria-label={c('clearSearch')}
++      onClick={() => { onChange(''); input.current?.focus(); }}>
++      <X size={16} aria-hidden="true" />
++    </button>}
++  </div>;
++}
++
++type HistoryProps = Pick<RoomSnapshot, 'messages' | 'members' | 'totalMessages'> & {
++  roles: RoomSnapshot['scenario']['roles'];
++  initialChannel: RoomMessage['channel'];
++  hasEarlier: boolean;
++  busy: boolean;
++  onLoad: () => void;
++  onLocate: (channel: RoomMessage['channel'], id: string, term: string) => void;
++};
++
++export function RoomMatch({ text, term, excerpt = false }: { text: string; term: string; excerpt?: boolean }) {
++  const index = term ? text.toLowerCase().indexOf(term) : -1;
++  if (index === -1) return <>{excerpt && text.length > 108 ? text.slice(0, 108) + '…' : text}</>;
++  const start = excerpt ? Math.max(0, index - 16) : 0, end = index + term.length;
++  const last = excerpt ? end + 72 : text.length;
++  return <>{start > 0 && '…'}{text.slice(start, index)}<mark>{text.slice(index, end)}</mark>{text.slice(end, last)}{last < text.length && '…'}</>;
++}
++
++// Only the public, already-loaded transcript can be queried. Loading older pages is explicit.
++export default function RoomHistoryPanel({ messages, roles, members, totalMessages, initialChannel, hasEarlier, busy, onLoad, onLocate }: HistoryProps) {
++  const [query, setQuery] = useState('');
++  const [channel, setChannel] = useState(initialChannel);
++  const [limit, setLimit] = useState(24);
++  const term = query.trim().toLowerCase();
++  const items = useMemo(() => roomChatEntries(messages.filter(message => message.channel === channel), roles)
++    .map(entry => {
++      const member = members.find(person => person.userId === entry.userId);
++      const role = roles.find(person => person.id === entry.roleId);
++      const speaker = entry.speaker === 'narrator' ? c('narrator')
++        : channel === 'discussion' ? member?.displayName : role?.name || member?.displayName;
++      const detail = entry.speaker === 'character' ? c(entry.isSubstitute ? 'substitute' : 'aiLabel')
++        : entry.speaker === 'human' ? channel === 'discussion' ? role?.name : role && member?.displayName : '';
++      return { entry, speaker, detail };
++    }).reverse(), [messages, channel, roles, members]);
++  const results = useMemo(() => !term ? items : items.filter(({entry, speaker, detail}) =>
++    entry.text.toLowerCase().includes(term) || speaker?.toLowerCase().includes(term) || detail?.toLowerCase().includes(term)
++  ), [items, term]);
++  const dates = useMemo(() => new Intl.DateTimeFormat(getLang(), {
++    year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
++  }), []);
++  return <section className="room-history" aria-label={c('findMessages')}>
++    <div className="room-history-tabs" role="group" aria-label={c('channel')}>
++      {(['story', 'discussion'] as const).map(key =>
++        <button type="button" key={key} aria-pressed={key === channel} onClick={() => { setChannel(key); setLimit(24); }}>
++          {key === 'story' ? <BookOpen size={15} aria-hidden="true" /> : <MessageCircle size={15} aria-hidden="true" />}
++          {c(key)}
++        </button>)}
++    </div>
++    <RoomTextSearch label={c('historyPlaceholder')} value={query} onChange={next => { setLimit(24); setQuery(next); }} />
++    <div className="room-history-count">
++      <span role="status">{term ? c('matches') + ' · ' + results.length : c('recentMessages')}</span>
++      {hasEarlier && <span>{c('loadedMessages')} {messages.length}/{totalMessages}</span>}
++    </div>
++    {hasEarlier && <button type="button" className="room-button room-history-load" onClick={onLoad} disabled={busy}>
++      {busy && <Loader2 size={15} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}{c('older')}
++    </button>}
++    {results.length ? <ol className="room-history-results">
++      {results.slice(0,limit).map(({entry, speaker, detail}) => <li key={entry.id}>
++        <button type="button" className="room-history-row" disabled={busy} onClick={() => onLocate(channel, entry.id, term)}>
++          <span className="room-history-by"><strong><RoomMatch text={speaker || ''} term={term} /></strong>{detail && <span><RoomMatch text={detail} term={term} /></span>}</span>
++          <time dateTime={new Date(entry.at).toISOString()}>{dates.format(entry.at)}</time>
++          <span className="room-history-text"><RoomMatch text={entry.text} term={term} excerpt /></span>
++          <ChevronRight size={17} aria-hidden="true" />
++        </button>
++      </li>)}
++    </ol> : <p className="room-history-empty">{c(term ? hasEarlier ? 'noLoadedMatch' : 'noMatch' : 'noMessages')}</p>}
++    {results.length > limit && <button type="button" className="room-button" onClick={() => setLimit(limit + 24)}>{c('showMoreMessages')}</button>}
++  </section>;
++}
+diff --git a/src/components/RoomMysteryPanel.tsx b/src/components/RoomMysteryPanel.tsx
+index d19391b3..342fa2b3 100644
+--- a/src/components/RoomMysteryPanel.tsx
++++ b/src/components/RoomMysteryPanel.tsx
+@@ -1,5 +1,7 @@
++import { useState } from 'react';
+ import { Check, ChevronDown, LockKeyhole } from 'lucide-react';
+ import type { RoomMysteryAnswer, RoomSnapshot } from '../lib/roleplayRooms';
++import { RoomMatch, RoomTextSearch } from './RoomHistoryPanel';
+ 
+ interface MysteryProps {
+   room: RoomSnapshot;
+@@ -54,10 +56,14 @@ export default function RoomMysteryPanel({room, identity, disabled, draft, onDra
+   const round = (n: number) => en ? 'Round ' + n : '第' + (n === 1 ? '一' : '二') + (tw ? '輪' : '轮');
+   const clueCount = (count: number) => en ? count + (count === 1 ? ' clue' : ' clues') : count + (tw ? ' 條線索' : ' 条线索');
+   const clues = t('公开线索', 'Public clues', '公開線索');
+-  const clueList = (n: number) => m.clues.filter(clue => clue.round === n).map(clue =>
+-    <details key={clue.id} className="room-evidence">
+-      <summary><span>{clue.id}</span><strong>{clue.title}</strong><ChevronDown size={16} aria-hidden="true" /></summary>
+-      <p className="room-muted">{clue.location}</p><p>{clue.text}</p>
++  const [query, setQuery] = useState('');
++  const term = query.trim().toLowerCase();
++  const filtered = !term ? m.clues : m.clues.filter(clue =>
++    [clue.id, clue.title, clue.location, clue.text].some(text => text.toLowerCase().includes(term)));
++  const clueList = (n?: number) => filtered.filter(clue => !n || clue.round === n).map(clue =>
++    <details key={clue.id} className="room-evidence" open={term && filtered.length === 1 ? true : undefined}>
++      <summary><span>{clue.id}</span><strong><RoomMatch text={clue.title} term={term} /></strong><ChevronDown size={16} aria-hidden="true" /></summary>
++      <p className="room-muted">{term && round(clue.round) + ' · '}<RoomMatch text={clue.location} term={term} /></p><p><RoomMatch text={clue.text} term={term} /></p>
+     </details>);
+   const deduction = t('我的推理', 'My deduction');
+   return <div className="room-mystery">
+@@ -85,12 +91,22 @@ export default function RoomMysteryPanel({room, identity, disabled, draft, onDra
+       {m.ownBook && <details className="room-mystery-book">
+         <summary><LockKeyhole size={15} aria-hidden="true" />{t('我的角色本 · 仅本人可见', 'My role book · private', '我的角色本 · 僅本人可見')}</summary>
+         <p className="room-muted">{t('AI 和其他玩家都看不到这份角色本。', 'Neither AI nor other players can see this book.', 'AI 和其他玩家都看不到這份角色本。')}</p>
+-        <p>{m.ownBook}</p>
++        <p className="room-book-text">{m.ownBook}</p>
++        {m.ownBook.length > 200 && <button type="button" className="room-button room-collapse-book" onClick={event => {
++          const book = event.currentTarget.closest('details');
++          if (book) { book.open = false; book.querySelector('summary')?.focus(); }
++        }}>{t('收起角色本', 'Close role book')}</button>}
+       </details>}
+       <section aria-label={clues} className="room-mystery-clues">
+         <h3>{clues}</h3>
+         <p className="room-muted">{t('以公开线索为准，AI 插画仅作氛围。', 'Use the clues as evidence. AI images are decorative.', '以公開線索為準，AI 插畫僅作氛圍。')}</p>
+-        {m.stage === 1 ? clueList(1) : [2, 1].map(n => <details key={n} className="room-evidence-round">
++        {m.stage > 1 && <RoomTextSearch label={t('搜索公开线索', 'Search public clues', '搜尋公開線索')} value={query} onChange={setQuery} />}
++        {term ? <>
++          <p className={filtered.length ? 'room-muted' : 'room-evidence-empty'} role="status">
++            {filtered.length ? clueCount(filtered.length) : t('没有找到相关线索', 'No matching clues', '沒有找到相關線索')}
++          </p>
++          {clueList()}
++        </> : m.stage === 1 ? clueList(1) : [2, 1].map(n => <details key={n} className="room-evidence-round">
+           <summary>{round(n)} · {clueCount(m.clues.filter(clue => clue.round === n).length)}</summary>
+           {clueList(n)}
+         </details>)}
+diff --git a/src/components/TableGameLobby.tsx b/src/components/TableGameLobby.tsx
+index 53dea2fa..46eda86d 100644
+--- a/src/components/TableGameLobby.tsx
++++ b/src/components/TableGameLobby.tsx
+@@ -1,11 +1,15 @@
+ import { useRef, useState, type ReactNode } from 'react';
+-import { ArrowLeft, Check, Crown, History, LockKeyhole, Plus, Sparkles, UserRound, UsersRound, X, Zap } from 'lucide-react';
++import { ArrowLeft, Check, ChevronRight, Crown, History, LockKeyhole, Plus, Sparkles, UserRound, UsersRound, X, Zap } from 'lucide-react';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { useModalBack } from '../lib/modalBack';
+ import type { TableGameKind, TableRoomView } from '../lib/tableGameRoomTypes';
+ import { tableGameRoomCopy } from '../i18n/tableGameRoom';
+ import { gomokuCopy } from '../i18n/gomoku';
++import { landlordCopy } from '../i18n/landlord';
+ import { ludoCopy } from '../i18n/ludo';
++import { tableCount } from '../i18n/tableGameControls';
++import { gomokuResult, gomokuTurn } from '../lib/gomoku';
++import { LUDO_FINISH } from '../lib/ludo';
+ import { PlayCover } from './PlayCover';
+ import { tableVisualCopy } from './tableGames/tableGameVisuals';
+ 
+@@ -63,8 +67,39 @@ export function TablePortrait({ avatar, ai }: { avatar?: string; ai: boolean })
+   </span>;
+ }
+ 
+-export function TableSeats({ table, disabled, onChoose, onRemove }: {
++function playerProgress(table: TableRoomView, seat: number) {
++  const game = table.gameState;
++  if (!game) return null;
++  if (game.kind === 'gomoku') {
++    const { moves } = game.state;
++    const stone = seat + 1;
++    return {
++      turn: gomokuTurn(moves) === stone, won: gomokuResult(moves) === stone,
++      role: seat === 0 ? gomokuCopy().black : gomokuCopy().white,
++      progress: tableCount(moves.filter(m => m.stone === stone).length, 'move'),
++    };
++  }
++  if (game.kind === 'landlord') {
++    const { landlord, turn, handCounts, winner, bids } = game.state, c = landlordCopy();
++    const bid = bids[seat];
++    return {
++      turn: turn === seat,
++      won: winner !== null && (winner === landlord) === (seat === landlord),
++      role: landlord !== null ? (seat === landlord ? c.landlord : c.farmer)
++        : bid === null ? c.bidWait : bid ? c.bid + ' ' + bid : c.noBid,
++      progress: tableCount(handCounts[seat], 'card'),
++    };
++  }
++  const { turn, planes, winner } = game.state, c = ludoCopy();
++  return {
++    turn: turn === seat, won: winner === seat, role: c.colors[seat],
++    progress: planes[seat].filter(p => p === LUDO_FINISH).length + '/4 ' + c.done,
++  };
++}
++
++export function TableSeats({ table, disabled, onChoose, onRemove, onPlayer }: {
+   table: TableRoomView; disabled: boolean; onChoose: (seat: number) => void; onRemove: (seat: number) => void;
++  onPlayer: (seat: number) => void;
+ }) {
+   const c = tableGameRoomCopy();
+   const roster = table.phase !== 'lobby', hosting = table.selfSeat === table.hostSeat;
+@@ -73,6 +108,22 @@ export function TableSeats({ table, disabled, onChoose, onRemove }: {
+       const ai = seat.kind === 'ai', empty = seat.kind === 'empty', host = seat.seat === table.hostSeat;
+       const name = seat.seat === table.selfSeat ? c.you : seat.name;
+       const role = host ? c.host : ai ? c.ai : c.human;
++      const info = roster && playerProgress(table, seat.seat);
++      if (info) {
++        const marker = table.phase === 'playing' && info.turn ? c.currentTurn
++          : table.phase === 'finished' && info.won ? c.winner : '';
++        return <div className="table-room-seat" data-seat={seat.seat} key={seat.seat}>
++          <button type="button" className="table-room-seat-person" data-active={!!marker} onClick={() => onPlayer(seat.seat)}>
++            <TablePortrait avatar={seat.avatar} ai={ai}/>
++            <span className="table-room-name">
++              <strong><bdi>{name}</bdi></strong>
++              <small>{role} · {info.role}{!ai && !seat.online && ' · ' + c.offline}</small>
++            </span>
++            <span className="table-player-progress">{marker && <b>{marker}</b>}{info.progress}</span>
++            <ChevronRight size={17} aria-hidden="true"/><span className="sr-only">{c.viewMoves}</span>
++          </button>
++        </div>;
++      }
+       const ready = seat.ready && (ai || seat.online);
+       const status = !ai && !seat.online ? c.offline : c.notReady;
+       return <div className={'table-room-seat' + (empty ? ' is-empty' : '')} data-seat={seat.seat} data-kind={seat.kind} key={seat.seat}>
+diff --git a/src/components/TableGameRoomPage.css b/src/components/TableGameRoomPage.css
+index a8abfd27..e1eeae2f 100644
+--- a/src/components/TableGameRoomPage.css
++++ b/src/components/TableGameRoomPage.css
+@@ -37,7 +37,7 @@
+ .table-room-page:has(.table-room-sheet) { overflow:hidden; }
+ .table-room-page button { touch-action:manipulation; cursor:pointer; }
+ .table-room-page button:disabled { cursor:default; }
+-.table-room-page :is(button,summary,input):focus-visible { outline:3px solid var(--color-ring,var(--room-accent)); outline-offset:2px; }
++.table-room-page :is(button,summary,input,select):focus-visible { outline:3px solid var(--color-ring,var(--room-accent)); outline-offset:2px; }
+ .table-room-page button > svg, .table-room-page summary > svg { flex:none; }
+ .table-room-page input {
+   width:100%; min-width:0; min-height:46px; padding:9px 12px;
+@@ -140,7 +140,16 @@
+ .table-room-seat-edit::after { content:' ›'; }
+ .table-room-seats.is-playing { display:flex; flex-direction:column; margin:0; }
+ .is-playing .table-room-seat-person { flex-direction:row; text-align:start; gap:12px; min-height:64px; }
+-.is-playing .table-room-name { width:auto; }
++.is-playing .table-room-name { width:auto; flex:1; }
++.is-playing button.table-room-seat-person {
++  padding:11px 9px; gap:10px; border-radius:16px; background:var(--table-paper);
++  border:1px solid var(--table-line); color:var(--table-ink);
++}
++.is-playing button.table-room-seat-person[data-active=true] { background:var(--room-tint); border-color:var(--room-accent); }
++.is-playing .table-room-seat-avatar { width:40px; height:40px; }
++.is-playing .table-room-seat-person>svg { color:var(--room-accent); }
++.table-player-progress { font-size:13px; text-align:end; font-variant-numeric:tabular-nums; max-width:34%; overflow-wrap:anywhere; }
++.table-player-progress b { display:block; font-size:12px; font-weight:650; color:var(--room-accent); }
+ .is-playing .table-room-name strong { white-space:normal; }
+ .table-room-page[data-game="ludo"] .table-room-seat { --flight-color:#3366dc; }
+ .table-room-page[data-game="ludo"] .table-room-seat[data-seat="1"] { --flight-color:#ce8311; }
+@@ -266,6 +275,63 @@
+ .table-room-info p { display:flex; gap:10px; margin:0; padding:10px 0; color:var(--table-ink); }
+ .table-room-info svg { flex:none; margin-top:3px; color:var(--room-accent); }
+ .table-moves { font-variant-numeric:tabular-nums; }
++.table-log-filters {
++  display:flex; align-items:stretch; gap:8px; margin-bottom:9px; padding-bottom:5px;
++  position:sticky; top:66px; background:var(--table-paper); z-index:1;
++}
++.table-log-filters label { flex:1; position:relative; min-width:0; display:flex; align-items:center; }
++.table-log-filters svg { position:absolute; pointer-events:none; color:var(--room-accent); }
++.table-log-filters svg:first-child { inset-inline-start:12px; }
++.table-log-filters svg:last-child { inset-inline-end:10px; }
++.table-log-filters select,.table-log-filters button {
++  border:1px solid var(--table-line); border-radius:12px; background:var(--table-paper); color:var(--table-ink);
++  min-height:44px; font-size:14px; font-weight:550;
++}
++.table-log-filters select { padding:7px 28px 7px 36px; width:100%; text-overflow:ellipsis; appearance:none; cursor:pointer; }
++.table-log-filters button { display:flex; gap:6px; align-items:center; padding:7px 10px; font-size:13px; }
++.table-log-filters button[aria-pressed=true] { color:var(--room-accent); background:var(--room-tint); border-color:currentColor; }
++.table-log-filters button span { width:24px; height:15px; border-radius:20px; padding:2px; background:var(--table-muted); }
++.table-log-filters button span::before { content:""; display:block; width:11px; height:11px; background:var(--table-paper); border-radius:50%; }
++.table-log-filters button[aria-pressed=true] span { background:var(--room-accent); }
++.table-log-filters button[aria-pressed=true] span::before { margin-inline-start:auto; }
++.table-log-bids { margin:-6px 0 8px; font-size:13px; }
++.table-log-bids summary,.table-log-flight summary {
++  display:flex; align-items:center; gap:9px; cursor:pointer; list-style:none; min-height:44px;
++}
++.table-moves summary::-webkit-details-marker { display:none; }
++.table-moves summary svg { color:var(--room-accent); flex:none; margin-inline-start:auto; }
++.table-moves details[open]>summary svg { transform:rotate(180deg); }
++.table-moves .table-log-bids li { padding:5px 2px; }
++.table-moves ol>li.table-log-position,.table-moves ol>li.table-log-flight { padding-block:0; }
++.table-log-position button {
++  width:100%; display:flex; gap:10px; align-items:center; text-align:start; min-height:46px; padding-block:6px; scroll-margin-block:112px 16px;
++}
++.table-log-position button strong { margin-inline-start:auto; }
++.table-log-position button strong,.table-log-position button svg { flex:none; color:var(--room-accent); }
++.table-log-position button small { flex:none; }
++.table-log-flight details { width:100%; min-width:0; }
++.table-log-flight summary { padding-block:10px; }
++.table-log-flight summary>span { flex:1; min-width:0; }
++.table-log-flight summary>span>span { display:block; font-size:13px; font-weight:500; }
++.table-flight-detail { font-size:13px; padding:0 0 12px; }
++.table-flight-detail p { padding-top:6px; }
++.table-flight-path,.table-flight-path span { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
++.table-flight-path b { color:var(--room-accent); }
++.table-replay-step,.table-replay-controls { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; }
++.table-replay-step { margin-bottom:12px; padding:8px 12px; border-radius:12px; background:var(--room-tint); }
++.table-replay-step bdi { overflow-wrap:anywhere; }
++.table-replay-step strong { color:var(--room-accent); font-size:16px; }
++.table-replay-step>span:last-child { margin-inline-start:auto; flex:none; font-size:13px; }
++.table-replay .gomoku-board-frame { max-width:min(100%,53vh); margin:auto; }
++.table-replay-controls { margin-top:15px; }
++.table-replay-controls button { width:44px; height:44px; flex:none; background:var(--room-tint); color:var(--room-accent); display:grid; place-items:center; border-radius:14px; }
++.table-replay-controls button:disabled { opacity:.42; }
++.table-replay-controls input[type=range] { padding:0; border:none; cursor:pointer; accent-color:var(--room-accent); }
++.table-room-page .table-replay .gomoku-point { pointer-events:none; }
++@media(max-height:490px) {
++  .table-replay .gomoku-board-frame { max-width:280px; }
++  .table-replay-controls { position:sticky; bottom:0; z-index:1; padding-block:5px; background:var(--table-paper); }
++}
+ .table-moves ol+h3 { margin-top:16px; }
+ .table-moves li { display:flex; align-items:center; gap:10px; padding:11px 4px; flex-wrap:wrap; overflow-wrap:anywhere; }
+ .table-moves li+li { border-top:1px solid var(--table-line); }
+diff --git a/src/components/TableGameRoomPage.tsx b/src/components/TableGameRoomPage.tsx
+index c23c6132..7c3724c8 100644
+--- a/src/components/TableGameRoomPage.tsx
++++ b/src/components/TableGameRoomPage.tsx
+@@ -16,6 +16,7 @@ import { tableGameDraft } from '../lib/tableGameDraft';
+ import { GomokuTable } from './GomokuDialog';
+ import { PlayCover } from './PlayCover';
+ import { RoomSheet, TableGuide, TablePortrait, TableRoomInfo, TableSeats } from './TableGameLobby';
++import { GomokuReplay } from './tableGames/GomokuReplay';
+ import { TableMoveLog } from './tableGames/TableMoveLog';
+ import { LandlordTable } from './LandlordDialog';
+ import { LudoTable } from './LudoDialog';
+@@ -27,7 +28,7 @@ interface Props {
+   onRoomReady?: (room: TableRoomView) => void; suspended?: boolean;
+   onDiscuss?: (draft: string) => void; discussDisabled?: boolean;
+ }
+-type Sheet = { kind: 'seat' | 'characters'; seat: number } | { kind: 'invite' | 'renew'; seat: number; direct: boolean } | { kind: 'guide' | 'players' | 'log' | 'info' } | { kind: 'leave' | 'end' } | { kind: 'remove'; seat: number };
++type Sheet = { kind: 'seat' | 'characters'; seat: number } | { kind: 'invite' | 'renew'; seat: number; direct: boolean } | { kind: 'guide' | 'players' | 'info' } | { kind: 'log'; player?: number; fromPlayers?: boolean; restoreMove?: number } | { kind: 'replay'; move: number; player?: number; fromPlayers?: boolean } | { kind: 'leave' | 'end' } | { kind: 'remove'; seat: number };
+ const capacity = { gomoku: 2, landlord: 3, ludo: 4 };
+ const owner = () => getStoredUser()?.userId || '';
+ const roomLanguage = () => getLang() === 'en' ? 'en' as const : getLang() === 'zh-TW' ? 'zh-TW' as const : 'zh' as const;
+@@ -88,8 +89,11 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+     if (code.startsWith('TABLE_') && !unknownOutcome(code)) return c.invalidMove;
+     return c.error;
+   }, [c]);
+-  useDialogFocus(!suspended, panel, () => sheet ? closeSheet() : onBack());
+-  useModalBack(!suspended, () => sheet ? closeSheet() : onBack());
++  // An action may disable the focused button, leaving focus on the document.
++  // In that case the outer dialog also receives Escape. Give both layers the same destination.
++  const stepBack = () => sheet ? (sheetBack ?? closeSheet)() : onBack();
++  useDialogFocus(!suspended, panel, stepBack);
++  useModalBack(!suspended, stepBack);
+   useEffect(() => {
+     alive.current = true;
+     // StrictMode may run cleanup and setup without remounting refs.
+@@ -283,18 +287,20 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+   const selectedIds = new Set(table.seats.filter(s => s.kind === 'ai').map(s => s.characterId));
+   const title = c[table.game], Surface = table.game === 'gomoku' ? GomokuTable : table.game === 'landlord' ? LandlordTable : LudoTable;
+   const sheetTitle = sheet?.kind === 'leave' ? c.leaveTitle : sheet?.kind === 'end' ? c.endTitle
+-    : sheet?.kind === 'renew' ? c.renewTitle : sheet?.kind === 'log' ? c.logTitle : sheet?.kind === 'info' ? c.rules
++    : sheet?.kind === 'renew' ? c.renewTitle : sheet?.kind === 'replay' ? c.replay : sheet?.kind === 'log' ? c.logTitle : sheet?.kind === 'info' ? c.rules
+     : sheet?.kind === 'remove' ? c.removeTitle : sheet?.kind === 'invite' ? c.inviteTitle
+     : sheet?.kind === 'characters' ? c.chooseAI : sheet?.kind === 'guide' ? title + ' · ' + c.guide
+     : sheet?.kind === 'players' ? c.companyTitle : c.choose;
+   const invited = !!invite && !room;
+   const firstEmpty = table.seats.find(s => s.kind === 'empty');
+-  const roster = <TableSeats table={table} disabled={disabled} onChoose={openSeat} onRemove={seat => setSheet({ kind: 'remove', seat })}/>;
++  const roster = <TableSeats table={table} disabled={disabled} onPlayer={player => setSheet({ kind:'log', player, fromPlayers:true })} onChoose={openSeat} onRemove={seat => setSheet({ kind: 'remove', seat })}/>;
+   const selectedSeat = sheet && 'seat' in sheet ? table.seats[sheet.seat] : undefined;
+   const generalInvite = (sheet?.kind === 'invite' || sheet?.kind === 'renew') && sheet.direct;
+   const expired = !!room?.inviteExpiresAt && room.inviteExpiresAt <= room.serverTime;
+   const seatTaken = generalInvite ? !openSeats : selectedSeat?.kind === 'human' && sheet?.kind !== 'remove';
+   const sheetBack = !sheet || seatTaken ? undefined
++    : sheet.kind === 'replay' ? () => setSheet({ kind:'log', player:sheet.player, fromPlayers:sheet.fromPlayers, restoreMove:sheet.move })
++    : sheet.kind === 'log' && sheet.fromPlayers ? () => setSheet({ kind:'players' })
+     : sheet.kind === 'renew' ? () => setSheet({ ...sheet, kind:'invite' })
+     : sheet.kind === 'characters' || (sheet.kind === 'invite' && !sheet.direct) || (sheet.kind === 'remove' && selectedSeat?.kind === 'ai')
+       ? () => setSheet({ kind:'seat', seat:sheet.seat }) : undefined;
+@@ -412,11 +418,13 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+       </footer>}
+     </main>
+     {sheet && !suspended && <RoomSheet key={sheet.kind} title={sheetTitle} onClose={closeSheet}
+-      back={sheetBack} backLabel={sheet.kind === 'renew' ? c.back : undefined}>
++      back={sheetBack} backLabel={sheet.kind === 'replay' ? c.backToLog : sheet.kind === 'log' ? c.companyTitle : sheet.kind === 'renew' ? c.back : undefined}>
+       {retryError}
+       {sheet.kind === 'guide' && <TableGuide game={table.game}/>}
+       {sheet.kind === 'info' && <TableRoomInfo/>}
+-      {sheet.kind === 'log' && <TableMoveLog table={table}/>}
++      {sheet.kind === 'log' && <TableMoveLog table={table} initialPlayer={sheet.player} restoreMove={sheet.restoreMove}
++        onReview={(move, player) => setSheet({ kind:'replay', move, player, fromPlayers:sheet.fromPlayers })}/>}
++      {sheet.kind === 'replay' && <GomokuReplay table={table} initialMove={sheet.move}/>}
+       {sheet.kind === 'players' && roster}
+       {seatTaken ? <p className="table-room-status" role="status"><Check size={17}/>{generalInvite ? c.randomDone : selectedSeat?.name + ' · ' + c.takingSeat}</p> : <>
+         {sheet.kind === 'seat' && <div className="table-room-invite-options">
+diff --git a/src/components/tableGames/GomokuGrid.tsx b/src/components/tableGames/GomokuGrid.tsx
+new file mode 100644
+index 00000000..2d86db6e
+--- /dev/null
++++ b/src/components/tableGames/GomokuGrid.tsx
+@@ -0,0 +1,19 @@
++import type { ReactNode, RefObject } from 'react';
++
++export function GomokuGrid({ selected, label, boardRef, children }: {
++  selected: number; label: string; boardRef?: RefObject<HTMLDivElement>; children: ReactNode;
++}) {
++  return (
++    <div className="gomoku-board-frame">
++      <div aria-hidden="true" className="gomoku-columns">{Array.from('ABCDEFGHIJKLMNO', (label,i)=><span key={label} data-selected={selected%15===i}>{label}</span>)}</div>
++      <div aria-hidden="true" className="gomoku-rows">{Array.from({length:15},(_,i)=><span key={i} data-selected={Math.floor(selected/15)===i}>{i+1}</span>)}</div>
++      <div className="gomoku-board" ref={boardRef} role={boardRef ? "group" : "img"} aria-label={label} dir="ltr" data-testid={boardRef ? "gomoku-board" : "replay-board"}>
++        <svg className="gomoku-lines" viewBox="0 0 450 450" aria-hidden="true">
++          {Array.from({ length: 15 }, (_, i) => <g key={i}><line x1={15 + i * 30} x2={15 + i * 30} y1="15" y2="435" /><line x1="15" x2="435" y1={15 + i * 30} y2={15 + i * 30} /></g>)}
++          {[[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]].map(([r, col]) => <circle key={`${r}-${col}`} cx={15 + col * 30} cy={15 + r * 30} r="3" />)}
++        </svg>
++        {children}
++      </div>
++    </div>
++  );
++}
+diff --git a/src/components/tableGames/GomokuReplay.tsx b/src/components/tableGames/GomokuReplay.tsx
+new file mode 100644
+index 00000000..fe33f293
+--- /dev/null
++++ b/src/components/tableGames/GomokuReplay.tsx
+@@ -0,0 +1,44 @@
++import { useState } from 'react';
++import { ChevronLeft, ChevronRight, SkipForward } from 'lucide-react';
++import { gomokuCopy } from '../../i18n/gomoku';
++import { tableGameRoomCopy } from '../../i18n/tableGameRoom';
++import { GOMOKU_SIZE, gomokuBoard, gomokuCoordinate, gomokuWinningLine } from '../../lib/gomoku';
++import type { TableRoomView } from '../../lib/tableGameRoomTypes';
++import { GomokuGrid } from './GomokuGrid';
++
++/** A read-only position. Live polling may extend the range without moving the reader. */
++export function GomokuReplay({ table, initialMove }: { table: TableRoomView; initialMove: number }) {
++  const [step, setStep] = useState(initialMove);
++  const moves = table.gameState?.kind === 'gomoku' ? table.gameState.state.moves : [];
++  const c = tableGameRoomCopy(), copy = gomokuCopy();
++  const count = Math.min(moves.length, Math.max(1, step));
++  const last = moves[count - 1];
++  if (!last) return <p role="status">{c.noMoves}</p>;
++  const position = moves.slice(0, count);
++  const selected = last.row * GOMOKU_SIZE + last.col;
++  const winning = new Set(gomokuWinningLine(position));
++  const color = last.stone === 1 ? copy.black : copy.white;
++  const name = table.selfSeat === last.stone - 1 ? c.you : table.seats[last.stone - 1].name;
++  const point = gomokuCoordinate(last.row, last.col);
++  return <div className="table-game-surface gomoku-table-surface table-replay">
++    <div className="table-replay-step" role="status">
++      <span className={'gomoku-mini ' + (last.stone === 1 ? 'black' : 'white')}/>
++      <bdi>{name} · {color}</bdi><strong>{point}</strong>
++      <span>{count} / {moves.length}</span>
++    </div>
++    <GomokuGrid selected={selected} label={color + ' · ' + point}>
++      {gomokuBoard(position).map((stone, i) => <span className="gomoku-point" key={i}>
++        {!!stone && <span className={'gomoku-stone ' + (stone === 1 ? 'black' : 'white') + (winning.has(i) ? ' winning' : '')}>
++          {i === selected && <span className="gomoku-last"/>}
++        </span>}
++      </span>)}
++    </GomokuGrid>
++    <div className="table-replay-controls">
++      <button type="button" aria-label={c.previousMove} disabled={count <= 1} onClick={() => setStep(count - 1)}><ChevronLeft size={20}/></button>
++      <input type="range" aria-label={c.replay} aria-valuetext={count + ' / ' + moves.length + ' · ' + point}
++        min={1} max={moves.length} value={count} disabled={moves.length === 1} onChange={e => setStep(e.currentTarget.valueAsNumber)}/>
++      <button type="button" aria-label={c.nextMove} disabled={count === moves.length} onClick={() => setStep(count + 1)}><ChevronRight size={20}/></button>
++      <button type="button" aria-label={c.latestMove} disabled={count === moves.length} onClick={() => setStep(moves.length)}><SkipForward size={18}/></button>
++    </div>
++  </div>;
++}
+diff --git a/src/components/tableGames/LudoBoard.tsx b/src/components/tableGames/LudoBoard.tsx
+index 537d7c75..6931f1ed 100644
+--- a/src/components/tableGames/LudoBoard.tsx
++++ b/src/components/tableGames/LudoBoard.tsx
+@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { LUDO_FINISH, LUDO_SEATS, ludoMovePath, ludoSquareColour, type LudoDie, type LudoEvent, type LudoGame, type LudoSeat } from '../../lib/ludo';
+ import { ludoCopy, ludoPlaneLabel, ludoPositionLabel } from '../../i18n/ludo';
+ import { useReducedTableMotion } from './tableGameVisuals';
+-import { LUDO_CAMPS, LUDO_COLORS, LUDO_HOME_POINTS, LUDO_LAUNCH_POINTS, LUDO_RING_POINTS, ludoBoardPoint, ludoStackPoints, type LudoBoardPoint } from './ludoBoardLayout';
++import { LUDO_BOARD_SIZE, LUDO_CAMPS, LUDO_COLORS, LUDO_HOME_POINTS, LUDO_LAUNCH_POINTS, LUDO_RING_POINTS, ludoBoardPoint, ludoStackPoints, type LudoBoardPoint } from './ludoBoardLayout';
+ 
+ const PLANE = 'M0-11 L2-4 L10 2 L10 5 L2 2 L2 8 L5 10 L5 12 L0 10 L-5 12 L-5 10 L-2 8 L-2 2 L-10 5 L-10 2 L-2-4 Z';
+ export type LudoRollVisual = {key:string;die:LudoDie;seat:LudoSeat;animate?:boolean};
+@@ -140,7 +140,7 @@ function FlightChart() {
+   </g>;
+ }
+ 
+-export function LudoBoard({game,selected,preview,playerSeat=0,animate=true,onMoving,onRoll,sequenceScope='local',names=[]}:{game:LudoGame;selected:number;preview:number|null;playerSeat?:LudoSeat;animate?:boolean;onMoving?:(moving:boolean)=>void;onRoll?:(roll:LudoRollVisual)=>void;sequenceScope?:string;names?:string[]}) {
++export function LudoBoard({game,selected,preview,playerSeat=0,animate=true,onMoving,onRoll,sequenceScope='local',names=[],selectable=[],onSelect}:{selectable?:number[];onSelect?:(plane:number)=>void;game:LudoGame;selected:number;preview:number|null;playerSeat?:LudoSeat;animate?:boolean;onMoving?:(moving:boolean)=>void;onRoll?:(roll:LudoRollVisual)=>void;sequenceScope?:string;names?:string[]}) {
+   const c=ludoCopy(),scene=useLudoScene(game,animate,sequenceScope,onMoving,onRoll),active=scene.actor;
+   const groups=LUDO_SEATS.flatMap(seat=>{
+     const positions=new Map<number,number[]>();scene.shown.planes[seat].forEach((progress,plane)=>{
+@@ -185,5 +185,17 @@ export function LudoBoard({game,selected,preview,playerSeat=0,animate=true,onMov
+       {scene.impact&&<g className={'ludo-board-impact '+scene.impact.kind} transform={`translate(${scene.impact.x} ${scene.impact.y})`} style={{color:LUDO_COLORS[active],opacity:1-scene.impact.progress}} data-impact={scene.impact.kind}><circle r={12+scene.impact.progress*18}/>{Array.from({length:8},(_,index)=><path key={index} transform={`rotate(${index*45})`} d={`M0 ${-15-scene.impact!.progress*10} v-7`}/>)}</g>}
+       {[...(scene.flight?[scene.flight]:[]),...scene.returns].map(item=><g key={`${item.seat}:${item.plane}`} className="ludo-moving-piece" data-motion-kind={item.kind}><ellipse cx={item.x} cy={item.y+4} rx="11" ry="4" className="ludo-moving-shadow"/><Airplane point={{x:item.x,y:item.y-item.lift}} seat={item.seat} plane={item.plane} scale={item.scale} angle={item.angle}/></g>)}
+     </svg>
++    {onSelect && !scene.moving && groups.map(({ seat, planes, progress }) => {
++      if (seat !== playerSeat) return null;
++      const choices = planes.filter(plane => selectable.includes(plane));
++      if (!choices.length) return null;
++      // Co-located planes share one touch target. Selection only, never submit a move here.
++      const next = choices[(choices.indexOf(selected) + 1) % choices.length];
++      const point = ludoBoardPoint(seat, progress, next);
++      return <button key={choices.join('-')} type="button" className="ludo-pick-on-board"
++        title={ludoPlaneLabel(next)} aria-label={ludoPlaneLabel(next) + ' · ' + ludoPositionLabel(progress)}
++        data-pick={next} onClick={() => onSelect(next)}
++        style={{left: point.x * 100 / LUDO_BOARD_SIZE + '%', top: point.y * 100 / LUDO_BOARD_SIZE + '%'}}/>;
++    })}
+   </div>;
+ }
+diff --git a/src/components/tableGames/TableMoveLog.tsx b/src/components/tableGames/TableMoveLog.tsx
+index a177d7d5..f0fdb2d8 100644
+--- a/src/components/tableGames/TableMoveLog.tsx
++++ b/src/components/tableGames/TableMoveLog.tsx
+@@ -1,55 +1,137 @@
+-import { History } from 'lucide-react';
++import { useEffect, useRef, useState } from 'react';
++import { ChevronDown, ChevronRight, History, UsersRound } from 'lucide-react';
+ import { gomokuCopy } from '../../i18n/gomoku';
+ import { landlordCopy } from '../../i18n/landlord';
+-import { ludoCopy, ludoMoveText } from '../../i18n/ludo';
++import { ludoCopy, ludoMoveText, ludoPlaneLabel, ludoPositionLabel } from '../../i18n/ludo';
+ import { tableGameRoomCopy } from '../../i18n/tableGameRoom';
+ import { gomokuCoordinate } from '../../lib/gomoku';
+ import { cardSuit } from '../../lib/landlord';
++import type { LudoEvent } from '../../lib/ludo';
+ import type { TableRoomView } from '../../lib/tableGameRoomTypes';
+ import { face } from './LandlordCards';
+ 
+-/** Only render public moves from the current projection. In particular, a bid
+- * is shown by seat, since the snapshot doesn't specify the order of bids. */
+-export function TableMoveLog({ table }: { table: TableRoomView }) {
++function FlightPath({ event, table }: {event: LudoEvent; table: TableRoomView}) {
++  const c = ludoCopy(), labels = tableGameRoomCopy();
++  const action = { launch:c.launch, step:c.advanced, jump:c.jumped, fly:c.flew, bounce:c.bounced };
++  return <div className="table-flight-detail">
++    <div aria-label={labels.flightPath} className="table-flight-path">
++      <span>{ludoPositionLabel(event.from)}</span>
++      {event.path.map(({kind, to}, index) => <span key={index}>
++        <ChevronRight size={14} aria-hidden="true"/>
++        {kind !== 'step' && kind !== 'launch' && <b>{action[kind]}</b>}
++        {ludoPositionLabel(to)}
++      </span>)}
++    </div>
++    {event.captures.map(({seat, plane}) => <p key={seat + ':' + plane}>
++      {c.captured} · <bdi>{seat === table.selfSeat ? c.you : table.seats[seat]?.name}</bdi> · {ludoPlaneLabel(plane)}
++    </p>)}
++  </div>;
++}
++
++type Props = {
++  table: TableRoomView;
++  initialPlayer?: number;
++  restoreMove?: number;
++  onReview?: (move: number, player?: number) => void;
++};
++
++/** Only public moves from the current view. Never read a private hand, kitty or player ID. */
++export function TableMoveLog({ table, initialPlayer, restoreMove, onReview }: Props) {
+   const c = tableGameRoomCopy(), game = table.gameState;
++  const [player, setPlayer] = useState(initialPlayer);
++  const [playsOnly, setPlaysOnly] = useState(false);
++  const root = useRef<HTMLDivElement>(null);
++  useEffect(() => {
++    if (!restoreMove) return;
++    const row = root.current?.querySelector<HTMLButtonElement>('[data-review="' + restoreMove + '"]');
++    row?.focus({ preventScroll: true });
++    row?.scrollIntoView({block:'center'});
++  }, [restoreMove]);
+   if (!game) return null;
+-  const name = (seat: number) => <bdi>{seat === table.selfSeat ? c.you : table.seats[seat]?.name}</bdi>;
++  const show = (seat: number) => player === undefined || player === seat;
++  const display = (seat: number) => seat === table.selfSeat ? c.you : table.seats[seat]?.name;
++  const name = (seat: number) => <bdi>{display(seat)}</bdi>;
+   const empty = <p className="table-log-empty"><History size={23} aria-hidden="true"/>{c.noMoves}</p>;
++  const noMatch = <p role="status" className="table-log-empty">{c.noMatches}</p>;
++  const resetScroll = () => { const sheet = root.current?.closest('.table-room-sheet'); if (sheet) sheet.scrollTop = 0; };
++  const filters = <div className="table-log-filters">
++    <label>
++      <UsersRound size={16}/>
++      <select aria-label={c.filterPlayer} value={player ?? ''} onChange={e => {
++        setPlayer(e.target.value === '' ? undefined : Number(e.target.value)); resetScroll();
++      }}>
++        <option value="">{c.allPlayers}</option>
++        {table.seats.map(({seat}) => <option key={seat} value={seat}>{display(seat)}</option>)}
++      </select>
++      <ChevronDown size={15}/>
++    </label>
++    {game.kind === 'landlord' && game.state.history.length > 0 &&
++      <button type="button" aria-pressed={playsOnly} onClick={() => { setPlaysOnly(!playsOnly); resetScroll(); }}>
++        <span aria-hidden="true"/>{c.playsOnly}
++      </button>}
++  </div>;
+   if (game.kind === 'landlord') {
+     const { bids, history } = game.state, copy = landlordCopy();
+     if (!history.length && bids.every(bid => bid === null)) return empty;
+-    return <div className="table-moves">
+-      {history.length > 0 && <ol aria-label={c.actions}>
+-        {history.slice().reverse().map(({ seat, cards }, index) => <li key={history.length - index}>
+-          <small>#{history.length - index}</small>{name(seat)}
++    const rows = history.map((event, i) => ({ ...event, number:i + 1 }))
++      .filter(item => show(item.seat) && (!playsOnly || item.cards.length)).reverse();
++    return <div className="table-moves" ref={root}>
++      {filters}
++      {bids.some((bid, seat) => bid !== null && show(seat)) && <details className="table-log-bids" open={!history.length}>
++        <summary>{c.bids}<ChevronDown size={15}/></summary>
++        <ul>{bids.map((bid, seat) => bid === null || !show(seat) ? null : <li key={seat}>
++          {name(seat)}<strong>{bid ? copy.bid + ' ' + bid : copy.noBid}</strong>
++        </li>)}</ul>
++      </details>}
++      {rows.length > 0 ? <ol aria-label={c.actions}>
++        {rows.map(({ seat, cards, number }) => <li key={number}>
++          <small>#{number}</small>{name(seat)}
+           <div className="table-played-cards">{cards.length ? cards.map(card =>
+             <span key={card} data-red={card % 2 === 1}>{face(card)}{cardSuit(card)}</span>) : c.passed}</div>
+         </li>)}
+-      </ol>}
+-      {bids.some(bid => bid !== null) && <><h3>{c.bids}</h3><ul>
+-        {bids.map((bid, seat) => bid === null ? null : <li key={seat}>
+-          {name(seat)}<strong>{bid ? copy.bid + ' ' + bid : copy.noBid}</strong>
+-        </li>)}
+-      </ul></>}
++      </ol> : (history.length > 0 || bids.every((bid, seat) => bid === null || !show(seat))) ? noMatch : null}
+     </div>;
+   }
+   if (game.kind === 'gomoku') {
+     const { moves } = game.state, copy = gomokuCopy();
+     if (!moves.length) return empty;
+-    return <div className="table-moves"><ol aria-label={c.publicMoves}>
+-      {moves.slice().reverse().map(({ row, col, stone }, index) => <li key={row * 15 + col}>
+-        <small>#{moves.length - index}</small>
+-        <i data-stone={stone} role="img" aria-label={stone === 1 ? copy.black : copy.white}/>
+-        {name(stone - 1)}<strong>{gomokuCoordinate(row, col)}</strong>
+-      </li>)}
+-    </ol></div>;
++    return <div className="table-moves" ref={root}>
++      {filters}
++      {moves.some(move => show(move.stone - 1)) ? <ol aria-label={c.publicMoves}>
++        {moves.slice().reverse().map(({ row, col, stone }, index) => {
++          const step = moves.length - index;
++          if (!show(stone - 1)) return null;
++          return <li key={row * 15 + col} className="table-log-position">
++            <button type="button" onClick={() => onReview?.(step, player)} data-review={step}>
++              <small>#{step}</small>
++              <i data-stone={stone} role="img" aria-label={stone === 1 ? copy.black : copy.white}/>
++              {name(stone - 1)}<strong>{gomokuCoordinate(row, col)}</strong>
++              <span className="sr-only">{c.viewBoard}</span><ChevronRight size={16}/>
++            </button>
++          </li>;
++        })}
++      </ol> : noMatch}
++    </div>;
+   }
+   const { history } = game.state, copy = ludoCopy();
++  let moveNumber = game.state.moves;
+   if (!history.length) return empty;
+-  return <div className="table-moves"><h3>{c.publicMoves}</h3><ol>
+-    {history.slice().reverse().map((event, index) => <li key={history.length - index}>
+-      <strong className="table-log-die" aria-label={copy.rolled + ' ' + event.die}>{event.die}</strong>
+-      <div>{name(event.seat)}<p>{event.plane === null ? copy.passed : ludoMoveText(event)}</p></div>
+-    </li>)}
+-  </ol></div>;
++  return <div className="table-moves" ref={root}>
++    {filters}
++    {history.some(event => show(event.seat)) ? <ol aria-label={c.publicMoves}>
++      {history.slice().reverse().map((event, index) => {
++        // The server retains only the latest 32 events. Rolls without a move
++        // do not increment the move counter. Keep expanded paths on new turns.
++        const key = event.plane === null ? 'pass:' + index : 'move:' + moveNumber--;
++        if (!show(event.seat)) return null;
++        const die = <strong className="table-log-die" aria-label={copy.rolled + ' ' + event.die}>{event.die}</strong>;
++        return event.plane === null
++          ? <li key={key}>{die}<div>{name(event.seat)}<p>{copy.passed}</p></div></li>
++          : <li key={key} className="table-log-flight"><details>
++              <summary>{die}<span>{name(event.seat)}<span>{ludoMoveText(event)}</span></span><ChevronDown size={16}/></summary>
++              <FlightPath event={event} table={table}/>
++            </details></li>;
++      })}
++    </ol> : noMatch}
++  </div>;
+ }
+diff --git a/src/i18n/roleplayRooms.ts b/src/i18n/roleplayRooms.ts
+index 9f698532..814d0e7f 100644
+--- a/src/i18n/roleplayRooms.ts
++++ b/src/i18n/roleplayRooms.ts
+@@ -55,6 +55,16 @@ const copy = {
+   draft: ['你的发言', '你的發言', 'Your message'],
+   send: ['发送', '傳送', 'Send'],
+   noMessages: ['这里还没有发言。', '這裡還沒有發言。', 'No messages here yet.'],
++  findMessages: ['查找房间消息', '查找房間訊息', 'Find room messages'],
++  historyPlaceholder: ['搜索内容或名字', '搜尋內容或名字', 'Search text or names'],
++  loadedMessages: ['已加载', '已載入', 'Loaded'],
++  recentMessages: ['最近消息', '最近訊息', 'Recent messages'],
++  matches: ['搜索结果', '搜尋結果', 'Matches'],
++  noMatch: ['这个频道没有匹配的消息。', '此頻道沒有符合的訊息。', 'No matches in this channel.'],
++  noLoadedMatch: ['已加载的消息中没有匹配项，可读取更早记录。', '已載入的訊息中沒有符合的項目，可讀取更早記錄。', 'No matches in loaded messages. Try loading earlier ones.'],
++  showMoreMessages: ['显示更多', '顯示更多', 'Show more'],
++  clearSearch: ['清空搜索', '清除搜尋', 'Clear search'],
++  offlineDraft: ['草稿已保留，连接恢复后可发送。', '草稿已保留，連線恢復後可傳送。', 'Draft kept. Send when reconnected.'],
+   older: ['读取更早记录', '讀取更早記錄', 'Load earlier messages'],
+   narrator: ['AI 主持', 'AI 主持', 'AI host'],
+   generating: ['AI正在主持本轮，剧情草稿会保留，房间讨论仍可发送。', 'AI正在主持本輪，劇情草稿會保留，房間討論仍可傳送。', 'AI is hosting this round. Your story draft stays here; discussion remains available.'],
+@@ -186,6 +196,7 @@ const copy = {
+   spentShort: ['本场已用', '本場已用', 'Spent this session'],
+   newMessages: ['回到最新消息', '回到最新訊息', 'Jump to latest'],
+   openDiscussion: ['去讨论', '去討論', 'Open discussion'],
++  viewBillingNotice: ['查看费用提示', '查看費用提示', 'View billing notice'],
+   refreshBilling: ['刷新费用状态', '重新整理費用狀態', 'Refresh billing status'],
+   lobbyStoryHint: ['开场后，在这里用角色身份聊天。', '開場後，在這裡用角色身分聊天。', 'Once the host starts, talk in character here.'],
+   draftSaved: ['本轮结束后再发，草稿会保留。', '本輪結束後再發，草稿會保留。', 'Send after this round. Your draft stays here.'],
+diff --git a/src/i18n/tableGameRoom.ts b/src/i18n/tableGameRoom.ts
+index 6637d0cb..fcc54f3d 100644
+--- a/src/i18n/tableGameRoom.ts
++++ b/src/i18n/tableGameRoom.ts
+@@ -3,6 +3,10 @@ import { getLang } from './index';
+ const zh = {
+   seatCount: '人局',
+   guide: '玩法',
++  allPlayers: '全部玩家', filterPlayer: '按玩家查看', noMatches: '没有符合条件的记录', playsOnly: '只看出牌',
++  replay: '棋局回看', viewBoard: '回看棋盘', previousMove: '上一手', nextMove: '下一手', latestMove: '最新一手',
++  backToLog: '返回记录', currentTurn: '行动中', viewMoves: '查看行动', flightPath: '飞行路线',
++  planeSelected: '点棋盘或下方编号选飞机',
+   clearSearch: '清空搜索',
+   log: '记录', logTitle: '本局记录', noMoves: '开局后的行动会显示在这里。', bids: '叫分', actions: '出牌',
+   seatsOpen: '可加入任一空位', renewTitle: '更换邀请链接？', renewConfirm: '确认更换', moreTables: '查看全部', fewerTables: '收起',
+@@ -59,6 +63,10 @@ const zh = {
+ const tw: typeof zh = {
+   seatCount: '人局',
+   guide: '玩法',
++  allPlayers: '所有玩家', filterPlayer: '依玩家查看', noMatches: '沒有符合條件的紀錄', playsOnly: '只看出牌',
++  replay: '棋局回顧', viewBoard: '回看棋盤', previousMove: '上一手', nextMove: '下一手', latestMove: '最新一手',
++  backToLog: '返回紀錄', currentTurn: '行動中', viewMoves: '查看行動', flightPath: '飛行路線',
++  planeSelected: '點棋盤或下方編號選飛機',
+   clearSearch: '清除搜尋',
+   log: '紀錄', logTitle: '本局紀錄', noMoves: '開局後的行動會顯示在這裡。', bids: '叫分', actions: '出牌',
+   seatsOpen: '可加入任一空位', renewTitle: '更換邀請連結？', renewConfirm: '確認更換', moreTables: '查看全部', fewerTables: '收起',
+@@ -115,6 +123,10 @@ const tw: typeof zh = {
+ const en: typeof zh = {
+   seatCount: 'players',
+   guide: 'How to play',
++  allPlayers: 'All players', filterPlayer: 'Filter by player', noMatches: 'No matching moves', playsOnly: 'Hide passes',
++  replay: 'Board replay', viewBoard: 'Review position', previousMove: 'Previous move', nextMove: 'Next move', latestMove: 'Latest move',
++  backToLog: 'Back to moves', currentTurn: 'Playing', viewMoves: 'View moves', flightPath: 'Flight path',
++  planeSelected: 'Tap a plane or its number',
+   clearSearch: 'Clear search',
+   log: 'Moves', logTitle: 'Game log', noMoves: 'Moves will appear here as you play.', bids: 'Bids', actions: 'Plays',
+   seatsOpen: 'Any open seat', renewTitle: 'Replace this link?', renewConfirm: 'Replace', moreTables: 'View all', fewerTables: 'Show less',
+diff --git a/src/pages/StoryRoomsPage.tsx b/src/pages/StoryRoomsPage.tsx
+index 3d9547dd..6534de28 100644
+--- a/src/pages/StoryRoomsPage.tsx
++++ b/src/pages/StoryRoomsPage.tsx
+@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+ import { ArrowLeft, ArrowDown, Users, Copy, Check, Send, BookOpen, MessageCircle, ChevronRight, Search, Film, Wallet, Clock3, UserPlus, Play, RefreshCw, X } from 'lucide-react';
+ import { lazyDialog } from '../components/ui/lazyDialog';
+ import Modal from '../components/ui/Modal';
++import RoomHistoryPanel, { RoomMatch } from '../components/RoomHistoryPanel';
+ import RoomMysteryPanel from '../components/RoomMysteryPanel';
+ import { mysteryLabel } from '../components/roomMysteryCopy';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+@@ -28,7 +29,14 @@ const AuthModal = lazyDialog(() => import('../components/AuthModal'));
+ const number = (n: number) => n.toLocaleString(getLang(), { maximumFractionDigits: 2 });
+ const language = () => getLang() === 'en' ? 'en' : getLang() === 'zh-TW' ? 'zh-TW' : 'zh';
+ const messageLimit = 2000;
++// The feed ends with 24px of padding. Even a single hidden line should be reachable.
++function atLatest(element: HTMLDivElement) {
++  return element.scrollHeight - element.scrollTop - element.clientHeight <= 24;
++}
+ interface FeedPosition { top: number; pinned: boolean; anchor?: { id: string; offset: number } }
++function findFeedEntry(element: HTMLDivElement, id: string) {
++  return Array.from(element.querySelectorAll<HTMLElement>('[data-chat-entry]')).find(node => node.dataset.chatEntry === id);
++}
+ function visibleAnchor(element: HTMLDivElement) {
+   const top = element.getBoundingClientRect().top;
+   const item = Array.from(element.querySelectorAll<HTMLElement>('[data-chat-entry]')).find(node => node.getBoundingClientRect().bottom > top);
+@@ -61,12 +69,14 @@ export default function StoryRoomsPage() {
+   const [consent, setConsent] = useState(false);
+   const [channel, setChannel] = useState<'story' | 'discussion'>('story');
+   const [drafts, setDrafts] = useState({ story: '', discussion: '' });
+-  const [sheet, setSheet] = useState<'info' | 'cost' | 'end' | 'resume' | null>(null);
++  const [sheet, setSheet] = useState<'info' | 'cost' | 'end' | 'resume' | 'history' | null>(null);
+   const [infoTab, setInfoTab] = useState<'people' | 'budget' | 'scene' | 'mystery'>('people');
+   const [clock, setClock] = useState(Date.now);
+   const serverClockOffset = useRef(0);
+   const [fundingApprovedQuote, setFundingApprovedQuote] = useState('');
+   const [newMessages, setNewMessages] = useState(false);
++  const [readingEarlier, setReadingEarlier] = useState(false);
++  const [located, setLocated] = useState<{ id: string; roomId: string; term: string } | null>(null);
+   const [readSeq, setReadSeq] = useState({ story: 0, discussion: 0 });
+   const [announcement, setAnnouncement] = useState('');
+   const [copied, setCopied] = useState(false);
+@@ -175,6 +185,7 @@ export default function StoryRoomsPage() {
+     setRoom(null); setLoading(true); setError(''); setDrafts({ story: '', discussion: '' }); sendRef.current = undefined; joinRef.current = '';
+     heartbeatEpoch.current++; heartbeatPending.current = undefined; setConnection('checking');
+     actionEpoch.current++; busyRef.current = false; setBusy(false); setBudget(''); setConsent(false); setCopied(false); setStatus('');
++    setLocated(null); setReadingEarlier(false); setNewMessages(false);
+     setSheet(null); setFundingApprovedQuote(''); setReadSeq({ story: 0, discussion: 0 }); previousPhase.current = '';
+     renderedFeed.current = { id: '', channel: '', last: '' }; follow.current = true;
+     olderAnchor.current = undefined; feedPosition.current = { story: { top: 0, pinned: true }, discussion: { top: 0, pinned: true } };
+@@ -297,6 +308,7 @@ export default function StoryRoomsPage() {
+     if (isCurrent()) { setClock(Date.now() + serverClockOffset.current); setSheet('cost'); }
+   });
+   const composeState = roomComposerState(room, identity, channel, connected, clock);
++  const dialogTitle = c(sheet === 'history' ? 'findMessages' : sheet === 'info' ? 'details' : sheet === 'cost' ? 'quoteTitle' : sheet === 'resume' ? 'resumeShort' : 'end');
+   const recovery = room ? roomRecoveryReview(room, identity, clock) : null;
+   const submit = (event: FormEvent) => {
+     event.preventDefault();
+@@ -307,13 +319,16 @@ export default function StoryRoomsPage() {
+     const pending = sendRef.current;
+     void perform(async isCurrent => {
+       const next = await roomAction(id!, 'messages', pending);
+-      if (isCurrent()) { follow.current = true; setDrafts(previous => previous[channel].trim() === text ? { ...previous, [channel]: '' } : previous); sendRef.current = undefined; }
++      if (isCurrent()) { if (renderedFeed.current.channel === channel) follow.current = true; setDrafts(previous => previous[channel].trim() === text ? { ...previous, [channel]: '' } : previous); sendRef.current = undefined; }
+       return next;
+     });
+   };
+ 
+   const entries = useMemo(() => roomChatEntries(room?.messages.filter(message => message.channel === channel) || [], room?.scenario.roles || []), [room?.messages, room?.scenario.roles, channel]);
+   const lastEntry = entries.at(-1)?.id || '';
++  const lastMessage = entries.at(-1);
++  const sceneStart = lastMessage?.kind === 'ai' ? entries.find(entry => entry.messageId === lastMessage.messageId)?.id : undefined;
++  const dayFormat = useMemo(() => new Intl.DateTimeFormat(getLang(), { year: 'numeric', month: 'short', day: 'numeric' }), []);
+   const channelDraft = drafts[channel];
+   const roomId = room?.id, roomPhase = room?.phase;
+   useLayoutEffect(() => {
+@@ -335,13 +350,42 @@ export default function StoryRoomsPage() {
+       const saved = feedPosition.current[channel];
+       element.scrollTop = saved.pinned ? element.scrollHeight : saved.top; follow.current = saved.pinned; setNewMessages(false);
+       if (!saved.pinned && saved.anchor) {
+-        const anchor = Array.from(element.querySelectorAll<HTMLElement>('[data-chat-entry]')).find(node => node.dataset.chatEntry === saved.anchor!.id);
++        const anchor = findFeedEntry(element, saved.anchor.id);
+         if (anchor) element.scrollTop += anchor.getBoundingClientRect().top - element.getBoundingClientRect().top - saved.anchor.offset;
+       }
+-    } else if (follow.current) { element.scrollTop = element.scrollHeight; setNewMessages(false); }
++    } else if (follow.current) {
++      element.scrollTop = element.scrollHeight;
++      setNewMessages(false);
++      // A long turn may contain narration and several speakers. Begin at its first line.
++      if (sceneStart && before.last !== lastEntry) {
++        const start = findFeedEntry(element, sceneStart);
++        const offset = start && start.getBoundingClientRect().top - element.getBoundingClientRect().top;
++        if (offset !== undefined && offset < 0) {
++          element.scrollTop += offset - 12;
++          follow.current = atLatest(element);
++        }
++      }
++    }
+     else if (before.last !== lastEntry) setNewMessages(true);
++    setReadingEarlier(!follow.current);
+     renderedFeed.current = { id: roomId, channel, last: lastEntry };
+-  }, [roomId, roomPhase, room?.beforeSeq, channel, entries.length, lastEntry]);
++  }, [roomId, roomPhase, room?.beforeSeq, channel, entries.length, lastEntry, sceneStart]);
++
++  useLayoutEffect(() => {
++    const panel = feed.current;
++    if (!located || !panel || located.roomId !== roomId) return;
++    const line = findFeedEntry(panel, located.id);
++    if (!line) return;
++    const offset = Math.min(80, panel.clientHeight / 5);
++    const hit = line.querySelector('mark') || line;
++    panel.scrollTop += hit.getBoundingClientRect().top - panel.getBoundingClientRect().top - offset;
++    follow.current = atLatest(panel);
++    setReadingEarlier(!follow.current);
++    setNewMessages(false);
++    const frame = requestAnimationFrame(() => line.focus({ preventScroll: true }));
++    const reset = window.setTimeout(() => setLocated(null), 3000);
++    return () => { cancelAnimationFrame(frame); window.clearTimeout(reset); };
++  }, [located, roomId]);
+   const latestChannelSeq = room?.messages.filter(message => message.channel === channel).at(-1)?.seq || 0;
+   useEffect(() => {
+     const previous = announcedFeed.current;
+@@ -354,6 +398,7 @@ export default function StoryRoomsPage() {
+     setReadSeq(previous => previous[channel] >= latestChannelSeq ? previous : { ...previous, [channel]: latestChannelSeq });
+   }, [channel, latestChannelSeq]);
+   const changeChannel = (next: 'story' | 'discussion') => {
++    setLocated(null);
+     if (feed.current) feedPosition.current[channel] = { top: feed.current.scrollTop, pinned: follow.current, anchor: visibleAnchor(feed.current) };
+     setChannel(next);
+   };
+@@ -363,6 +408,7 @@ export default function StoryRoomsPage() {
+     void navigator.clipboard.writeText(new URL(room.inviteUrl, window.location.origin).href).then(() => { setCopied(true); setStatus(c('copied')); }).catch(() => setError(c('failed')));
+   };
+   const loadEarlier = () => { void perform(async isCurrent => {
++    if (!latest.current?.beforeSeq) return;
+     const older = await getRoom(id!, latest.current!.beforeSeq);
+     if (!isCurrent()) return;
+     const existing = latest.current!;
+@@ -458,8 +504,12 @@ export default function StoryRoomsPage() {
+     <div className={'room-shell ' + (id ? 'room-shell-chat' : '')}>
+       <header className="room-header">
+         <Link to={id ? '/story-rooms' : '/?open=play'} className="room-button room-icon room-quiet" aria-label={id ? c('back') : playTogetherCopy().title}><ArrowLeft aria-hidden="true" size={21} /></Link>
+-        <div className="room-heading"><h1 ref={heading} tabIndex={-1}>{room?.scenario.title || c('title')}</h1><p>{room ? <>{c(room.phase)} · {room.members.length}/4 {c('players')}</> : c('groupChat')}</p></div>
++        <div className="room-heading"><h1 ref={heading} tabIndex={-1}>{room?.scenario.title || c('title')}</h1><p>{room ? <>{c(room.phase)} · {room.members.length}/4 <span className="room-players-label">{c('players')}</span></> : c('groupChat')}</p></div>
+         {identity && (room ? <button type="button" className="room-button room-members-trigger" onClick={() => openInfo('people')} aria-label={c('details') + ' · ' + c('members') + ' · ' + (connected ? c('online') + ' ' + readiness.members.filter(row => row.online).length : c('presenceUnknown'))}><Users size={16} aria-hidden="true" /><span className="room-members-label">{c('roomShort')}</span><span className="room-members-online">{connected ? c('online') + ' ' + readiness.members.filter(row => row.online).length : c('presenceUnknown')}</span><ChevronRight size={13} aria-hidden="true" /></button> : <button type="button" className="room-button room-icon room-quiet" aria-label={c('refresh')} disabled={busy || loading} onClick={() => { void perform(() => refresh()); }}><RefreshCw size={19} aria-hidden="true" /></button>)}
++        {identity && room && room.totalMessages > 0 && <button type="button" className="room-button room-icon room-history-trigger"
++          aria-label={c('findMessages')} title={c('findMessages')} onClick={() => setSheet('history')}>
++          <Search size={18} aria-hidden="true" />
++        </button>}
+       </header>
+       {status&&<div className="room-status flex items-center justify-between gap-2"><span role="status">{status}</span><button type="button" className="room-button room-icon room-quiet" aria-label={c('close')} onClick={()=>setStatus('')}><X size={16} aria-hidden="true"/></button></div>}
+       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
+@@ -487,22 +537,28 @@ export default function StoryRoomsPage() {
+           {room.mystery && <button type="button" className="room-button room-mystery-trigger" onClick={() => openInfo('mystery')}><Search size={15} aria-hidden="true" />{c('investigate')} <span>{room.mystery.stage}/3</span></button>}
+         </div>
+         <div className="room-feed-wrap">
+-          <div className="room-feed" ref={feed} tabIndex={0} role="region" aria-label={c(channel)} onScroll={event => { const node = event.currentTarget; follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 72; feedPosition.current[channel] = { top: node.scrollTop, pinned: follow.current }; if (follow.current) setNewMessages(false); }}>
++          <div className="room-feed" ref={feed} tabIndex={0} role="region" aria-label={c(channel)} onScroll={event => { const node = event.currentTarget; follow.current = atLatest(node); feedPosition.current[channel] = { top: node.scrollTop, pinned: follow.current }; setReadingEarlier(!follow.current); if (follow.current) setNewMessages(false); }}>
+             {room.phase === 'lobby' && <section className="room-preparation" aria-label={c('preparation')}><div className="room-preparation-heading"><h2>{c('preparation')}</h2><span>{connected ? readiness.members.filter(row => row.ready).length + '/' + room.members.length + ' ' + c('ready') : c('presenceUnknown')}</span></div>{memberReadiness()}<p>{c('preparationHelp')}</p></section>}
+             {room.beforeSeq && <div className="room-older"><button type="button" className="room-button room-quiet" disabled={busy} onClick={loadEarlier}>{c('older')}</button></div>}
+             {channel === 'story' && !room.beforeSeq && <article className="room-scene-message"><p className="room-scene-label"><Film size={15} aria-hidden="true" />{c('opening')}</p><p>{room.scenario.opening}</p></article>}
+             {entries.length === 0 && room.phase !== 'lobby' && <div className="room-chat-empty"><span className="room-empty-avatars" aria-hidden="true">{room.scenario.roles.slice(0, 3).map(role => <Avatar key={role.id} role={role} />)}</span><h2>{c(channel === 'story' ? 'storyEmptyTitle' : 'discussionEmptyTitle')}</h2><p>{c(channel === 'story' ? 'storyEmptyHelp' : 'discussionHelp')}</p></div>}
+             <ol className="room-messages" aria-label={c(channel)}>{entries.map((entry, index) => {
+               const role = room.scenario.roles.find(item => item.id === entry.roleId), mine = entry.kind === 'human' && entry.userId === identity;
+-              const timestamp = index === 0 || entries[index - 1].at + 300000 < entry.at;
+-              if (entry.speaker === 'narrator') return <li key={entry.id} data-chat-entry={entry.id} className="room-narration">{timestamp && <time className="room-message-time" dateTime={new Date(entry.at).toISOString()}>{messageTime(entry.at)}</time>}<article className="room-scene-message"><p className="room-scene-label"><Film size={15} aria-hidden="true" />{c('narrator')}{!!entry.substituteRoleIds?.length && <span>{c('substitute')}: {entry.substituteRoleIds.map(roleId => room.scenario.roles.find(item => item.id === roleId)?.name).join('、')}</span>}</p><p>{entry.text}</p></article></li>;
+-              return <li key={entry.id} data-chat-entry={entry.id} className={'room-message ' + (mine ? 'room-message-self' : '')}>
+-                {timestamp && <time className="room-message-time" dateTime={new Date(entry.at).toISOString()}>{messageTime(entry.at)}</time>}
+-                <div className="room-message-row"><Avatar role={role} /><div className="room-message-content"><p className="room-message-by"><span>{channel === 'discussion' ? name(entry.userId || '') : role?.name || name(entry.userId || '')}</span>{entry.kind === 'ai' ? <span className="room-ai-badge">{c(entry.isSubstitute ? 'substitute' : 'aiLabel')}</span> : <span className="room-message-player">{mine ? c('you') : channel === 'story' ? name(entry.userId || '') : role?.name}</span>}</p><div className="room-bubble">{entry.text}</div></div></div>
++              const dayChange = index === 0 || new Date(entries[index - 1].at).toDateString() !== new Date(entry.at).toDateString();
++              const timestamp = dayChange || entries[index - 1].at + 300000 < entry.at;
++              const timestampNode = timestamp && <time className="room-message-time" dateTime={new Date(entry.at).toISOString()}>
++                {dayChange && dayFormat.format(entry.at) + ' · '}{messageTime(entry.at)}
++              </time>;
++              const target = located?.id === entry.id ? ' room-message-target' : '';
++              const body = target && located?.term ? <RoomMatch text={entry.text} term={located.term} /> : entry.text;
++              if (entry.speaker === 'narrator') return <li key={entry.id} data-chat-entry={entry.id} tabIndex={-1} className={'room-narration' + target}>{timestampNode}<article className="room-scene-message"><p className="room-scene-label"><Film size={15} aria-hidden="true" />{c('narrator')}{!!entry.substituteRoleIds?.length && <span>{c('substitute')}: {entry.substituteRoleIds.map(roleId => room.scenario.roles.find(item => item.id === roleId)?.name).join('、')}</span>}</p><p>{body}</p></article></li>;
++              return <li key={entry.id} data-chat-entry={entry.id} tabIndex={-1} className={'room-message ' + (mine ? 'room-message-self' : '') + target}>
++                {timestampNode}
++                <div className="room-message-row"><Avatar role={role} /><div className="room-message-content"><p className="room-message-by"><span>{channel === 'discussion' ? name(entry.userId || '') : role?.name || name(entry.userId || '')}</span>{entry.kind === 'ai' ? <span className="room-ai-badge">{c(entry.isSubstitute ? 'substitute' : 'aiLabel')}</span> : <span className="room-message-player">{mine ? c('you') : channel === 'story' ? name(entry.userId || '') : role?.name}</span>}</p><div className="room-bubble">{body}</div></div></div>
+               </li>;
+             })}</ol>
+           </div>
+-          {newMessages && <button type="button" className="room-jump room-button" onClick={() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight; follow.current = true; setNewMessages(false); }}><ArrowDown size={16} aria-hidden="true" />{c('newMessages')}</button>}
++          {(newMessages || readingEarlier) && <button type="button" aria-label={c('newMessages')} title={c('newMessages')} className="room-jump room-button" onClick={() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight; follow.current = true; setReadingEarlier(false); setNewMessages(false); setLocated(null); }}><ArrowDown size={17} aria-hidden="true" />{newMessages && c('messageUpdate')}</button>}
+         </div>
+         <div className="room-chat-dock">
+           {room.phase === 'lobby' && <div className="room-lobby-tools"><div className="room-lobby-next" role="status"><strong>{lobbyTitle}</strong><p>{lobbyHelp}</p></div><div className="room-setup-actions"><button type="button" disabled={busy || (lobbyAction === 'refresh' && connection === 'checking') || room.capacityOwnerDeleted} className={'room-button room-lobby-primary ' + (lobbyAction === 'start' ? 'room-primary room-start' : lobbyAction === 'return' ? 'room-primary room-return-button' : '')} onClick={doLobbyAction}>{lobbyAction === 'start' ? <Play size={15} aria-hidden="true" /> : null}{lobbyLabel}</button>{lobbyAction !== 'wait' && <button type="button" className="room-button room-quiet" onClick={() => openInfo('people')}>{c('viewPreparation')}</button>}{room.inviteUrl && lobbyAction !== 'invite' && <button type="button" className="room-button room-quiet" onClick={() => openInfo('people')}><UserPlus size={15} aria-hidden="true" />{c('inviteShort')}</button>}</div>{room.hostUserId === identity && lobbyAction !== 'start' && <button type="button" disabled={busy || !connected || !readiness.canStart} className="room-button room-start room-lobby-start-pending" onClick={() => { void action('start', { revision: room.revision }); }}><Play size={15} aria-hidden="true" />{c('start')}</button>}</div>}
+@@ -514,19 +570,26 @@ export default function StoryRoomsPage() {
+               {room.phase === 'paused' && channel === 'discussion' && connected && !running && !room.capacityOwnerDeleted && <button type="button" className="room-button room-recover-action" onClick={() => setSheet('resume')}>{c(recovery?.vote ? 'resumeReview' : room.pause?.reason === 'connection' ? 'recoveryOptions' : 'resumeShort')}</button>}
+             </div>
+           </section>}
+-          {room.generation?.state === 'failed' && <ConversationNotice key={room.id+':'+room.generation.id} label={c('interrupted')}><div className="room-runtime-notice" role="status"><p>{c('interrupted')}</p><button type="button" className="room-button room-quiet" disabled={busy} onClick={() => { void perform(() => refresh()); }}>{c('refreshBilling')}</button></div></ConversationNotice>}
++          {room.generation?.state === 'failed' && <ConversationNotice key={room.id+':'+room.generation.id} label={c('viewBillingNotice')} className="room-interruption"><div className="room-runtime-notice" role="status"><p>{c('interrupted')}</p><button type="button" className="room-button room-quiet" disabled={busy} onClick={() => { void perform(() => refresh()); }}><RefreshCw size={14} aria-hidden="true" />{c('refreshBilling')}</button></div></ConversationNotice>}
+           {available && room.phase === 'playing' && !running && <div className="room-advance-bar"><span>{isHost ? c('reviewBeforeAdvance') : c('hostWait') + ' · ' + name(room.actingHostUserId)}</span><button type="button" className="room-button room-next" disabled={busy || !connected || !myReadiness?.active || room.capacityOwnerDeleted} onClick={() => currentQuote ? setSheet('cost') : isHost ? void askQuote() : void askQuote(true)}><Film size={16} aria-hidden="true" />{currentQuote ? c('reviewCost') : isHost ? c('advanceShort') : c('sponsor')}{currentQuote && ownMaximum > 0 && <strong>{number(ownMaximum)}</strong>}<ChevronRight size={15} aria-hidden="true" /></button></div>}
+-          {available ? <form onSubmit={submit} className="room-composer"><label htmlFor="room-draft" className="sr-only">{c('draft')}{selectedRole && channel === 'story' ? ' · ' + selectedRole.name : ''}</label><div className="room-composer-row"><textarea ref={composer} id="room-draft" rows={1} maxLength={messageLimit} value={drafts[channel]} placeholder={c(blockedStory ? 'composerDraftPlaceholder' : channel === 'story' ? 'storyPlaceholder' : 'discussionPlaceholder')} onChange={event => setDrafts(previous => ({ ...previous, [channel]: event.target.value }))} className="room-field" aria-describedby={(composeState.canSend || room.phase === 'lobby' ? '' : 'room-compose-reason ') + 'room-compose-hint room-send-keys'} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && window.matchMedia('(hover: hover) and (pointer: fine)').matches) { event.preventDefault(); if (!busy && composeState.canSend && drafts[channel].trim()) event.currentTarget.form?.requestSubmit(); } }} /><button type="submit" disabled={busy || !composeState.canSend || !drafts[channel].trim()} aria-label={c(channel === 'story' ? 'sendStory' : 'sendDiscussion')} title={composeState.canSend ? undefined : composeReason} aria-describedby={composeState.canSend ? undefined : room.phase === 'lobby' ? 'room-compose-hint' : 'room-compose-reason room-compose-hint'} className="room-button room-primary room-send"><Send size={17} aria-hidden="true" /><span>{c(channel === 'story' ? 'sendStory' : 'sendDiscussion')}</span></button></div><div className="room-composer-meta"><p id="room-compose-hint">{!composeState.canSend ? room.phase === 'lobby' ? c('lobbyStoryHint') : c('composerDraftPlaceholder') : channel === 'story' ? (selectedRole?.name ? selectedRole.name + ' · ' : '') + c('chatFree') : c('discussionHelp')}</p>{drafts[channel].length > 0 && <span>{drafts[channel].length}/{messageLimit}</span>}</div></form> : <p className="room-ended-note">{c('readOnly')}</p>}
++          {available ? <form onSubmit={submit} className="room-composer"><label htmlFor="room-draft" className="sr-only">{c('draft')}{selectedRole && channel === 'story' ? ' · ' + selectedRole.name : ''}</label><div className="room-composer-row"><textarea ref={composer} id="room-draft" rows={1} maxLength={messageLimit} value={drafts[channel]} placeholder={c(blockedStory ? 'composerDraftPlaceholder' : channel === 'story' ? 'storyPlaceholder' : 'discussionPlaceholder')} onChange={event => setDrafts(previous => ({ ...previous, [channel]: event.target.value }))} className="room-field" aria-describedby={(composeState.canSend || room.phase === 'lobby' ? '' : 'room-compose-reason ') + 'room-compose-hint room-send-keys'} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && window.matchMedia('(hover: hover) and (pointer: fine)').matches) { event.preventDefault(); if (!busy && composeState.canSend && drafts[channel].trim()) event.currentTarget.form?.requestSubmit(); } }} /><button type="submit" disabled={busy || !composeState.canSend || !drafts[channel].trim()} aria-label={c(channel === 'story' ? 'sendStory' : 'sendDiscussion')} title={composeState.canSend ? undefined : composeReason} aria-describedby={composeState.canSend ? undefined : room.phase === 'lobby' ? 'room-compose-hint' : 'room-compose-reason room-compose-hint'} className="room-button room-primary room-send"><Send size={17} aria-hidden="true" /><span>{c(channel === 'story' ? 'sendStory' : 'sendDiscussion')}</span></button></div><div className="room-composer-meta"><p id="room-compose-hint">{!composeState.canSend ? !connected ? c('offlineDraft') : room.phase === 'lobby' ? c('lobbyStoryHint') : c('composerDraftPlaceholder') : channel === 'story' ? (selectedRole?.name ? selectedRole.name + ' · ' : '') + c('chatFree') : c('discussionHelp')}</p>{drafts[channel].length > 0 && <span>{drafts[channel].length}/{messageLimit}</span>}</div></form> : <p className="room-ended-note">{c('readOnly')}</p>}
+           <p id="room-send-keys" className="room-key-hint">{c('sendKeys')}</p><p className="room-ai-disclosure">{c('aiDisclosure')}</p>
+         </div>
+       </> : <p className="room-loading">{c('lost')}</p>}
+     </div>
+-    {sheet && room && <Modal ariaLabel={c(sheet === 'info' ? 'details' : sheet === 'cost' ? 'quoteTitle' : sheet === 'resume' ? 'resumeShort' : 'end')} panelRef={dialogPanel} onClose={closeSheet} onBack={backFromSheet} closeLabel={c('close')} showClose={false} surface="bg-clay-surface" width="max-w-xl" padding="p-4 sm:p-6" panelClassName="room-dialog" topSlot={<div className="room-dialog-top"><div className="room-dialog-header"><h2>{c(sheet === 'info' ? 'details' : sheet === 'cost' ? 'quoteTitle' : sheet === 'resume' ? 'resumeShort' : 'end')}</h2><button type="button" className="room-button room-icon room-dialog-close" aria-label={c('close')} onClick={closeSheet}><X size={19} aria-hidden="true" /></button></div>
++    {sheet && room && <Modal ariaLabel={dialogTitle} panelRef={dialogPanel} onClose={closeSheet} onBack={backFromSheet} closeLabel={c('close')} showClose={false} surface="bg-clay-surface" width="max-w-xl" padding="p-4 sm:p-6" panelClassName="room-dialog" topSlot={<div className="room-dialog-top"><div className="room-dialog-header"><h2>{dialogTitle}</h2><button type="button" className="room-button room-icon room-dialog-close" aria-label={c('close')} onClick={closeSheet}><X size={19} aria-hidden="true" /></button></div>
+         {sheet === 'info' && <div className="room-info-tabs" role="group" aria-label={c('details')}>{(['people', 'budget', 'scene', ...(room.mystery ? ['mystery' as const] : [])] as const).map(tab => <button key={tab} type="button" className={'room-button ' + (infoTab === tab ? 'room-tab-selected' : '')} aria-label={tab === 'mystery' ? mysteryLabel(room.language) : c(tab === 'people' ? 'members' : tab === 'budget' ? 'budgetShort' : 'scene')} aria-pressed={infoTab === tab} onClick={() => setInfoTab(tab)}>{tab === 'mystery' ? c('investigate') : c(tab === 'people' ? 'tabRoles' : tab === 'budget' ? 'tabBudget' : 'tabScene')}</button>)}</div>}
+       </div>}>
+       {error && <p className="room-error" role="alert">{error}</p>}
+       {!connected && <div className="room-connection-banner room-modal-connection" role="status"><div><strong>{c(connection === 'checking' ? 'connectionChecking' : 'connectionLost')}</strong><p>{c('connectionHelp')}</p></div><button type="button" className="room-button room-connection-retry" disabled={connection === 'checking'} onClick={() => { void heartbeat(); }}>{c('retryConnection')}</button></div>}
+-      {sheet === 'resume' ? <><p className="room-resume-help">{c('composerResumeHelp')}</p>{room.phase === 'paused' ? resumeContent() : <p>{c(room.phase === 'playing' ? 'chatFree' : room.phase)}</p>}</> : sheet === 'info' ? <>
++      {sheet === 'history' ? <RoomHistoryPanel key={room.id + identity} initialChannel={channel} messages={room.messages}
++        members={room.members} roles={room.scenario.roles} totalMessages={room.totalMessages} hasEarlier={!!room.beforeSeq}
++        busy={busy} onLoad={loadEarlier} onLocate={(next, entryId, term) => {
++          if (busyRef.current) return;
++          changeChannel(next);
++          setLocated({ id: entryId, roomId: room.id, term });
++          setSheet(null);
++        }} /> : sheet === 'resume' ? <><p className="room-resume-help">{c('composerResumeHelp')}</p>{room.phase === 'paused' ? resumeContent() : <p>{c(room.phase === 'playing' ? 'chatFree' : room.phase)}</p>}</> : sheet === 'info' ? <>
+         {infoTab === 'mystery' && room.mystery ? <RoomMysteryPanel key={room.id + identity} room={room} identity={identity}
+           draft={deduction?.scope === draftScope ? deduction?.value : undefined}
+           onDraft={value => setDeduction({scope: draftScope, value})} disabled={busy || !connected || running} onAction={action} /> : infoTab === 'people' ? <>
+diff --git a/src/pages/story-rooms.css b/src/pages/story-rooms.css
+index 6eb19a21..646bf810 100644
+--- a/src/pages/story-rooms.css
++++ b/src/pages/story-rooms.css
+@@ -563,3 +563,54 @@ details.room-panel[open] > :not(summary) { margin-block-start: 12px; }
+   .room-answer-choice { border:1px solid ButtonText; }
+   .room-answer-choice:focus-within { outline-color:Highlight; }
+ }
++
++
++/* Shared transcript and clue lookup. Keep search local to the open room. */
++.room-heading h1[tabindex="-1"]:focus { outline:none; }
++.room-history-trigger { color:var(--room-accent); background:var(--room-tint); border-color:transparent; }
++.room-channels > button, .room-channels .room-mystery-trigger { flex:1 1 auto; white-space:nowrap; }
++.room-unread { flex:none; line-height:18px; font-variant-numeric:tabular-nums; background:var(--room-accent); color:var(--room-paper); }
++.room-messages { gap:17px; }
++.room-message-time { margin-bottom:12px; }
++.room-message-target :is(.room-bubble,.room-scene-message) { outline:2px solid var(--room-accent); outline-offset:2px; }
++.room-messages li[data-chat-entry]:focus { outline:0; }
++.room-jump { border-radius:24px; padding:10px; border-color:var(--room-line); color:var(--room-accent); background:var(--room-paper); box-shadow:0 3px 15px #0002; }
++.room-history { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; min-height:min(460px,60vh); align-content:start; }
++.room-history-tabs { display:flex; border-radius:14px; padding:3px; background:var(--room-tint); }
++.room-history-tabs > button { display:flex; align-items:center; justify-content:center; gap:6px; flex:1; min-width:0; min-height:44px; border-radius:11px; font-size:14px; font-weight:600; color:var(--room-soft); }
++.room-history-tabs > button[aria-pressed=true] { background:var(--room-paper); box-shadow:0 1px 3px #0001; color:var(--room-accent); }
++.room-find { display:flex; align-items:center; gap:8px; padding-inline-start:12px; border:1px solid var(--room-line); border-radius:13px; background:var(--room-paper); color:var(--room-accent); min-width:0; }
++.room-find:focus-within { border-color:var(--room-accent); box-shadow:0 0 0 2px var(--room-tint); }
++.room-dialog .room-find input[type=search] { background:transparent; color:var(--color-fg); flex:1; min-width:0; min-height:44px; border:0; padding:0; font-size:16px; outline:0; }
++.room-find input::placeholder { color:var(--room-soft); font-size:14px; opacity:1; }
++.room-find input::-webkit-search-cancel-button { display:none; }
++.room-find-clear { flex:none; display:grid; place-items:center; width:44px; min-height:44px; border-radius:12px; }
++.room-history-count { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; font-size:12px; color:var(--room-soft); font-variant-numeric:tabular-nums; }
++.room-history-load { color:var(--room-accent); font-size:13px; }
++.room-history-results { list-style:none; padding:0; margin:0; }
++.room-history-results li + li { border-top:1px solid var(--room-line); }
++.room-history-row { display:grid; width:100%; text-align:start; gap:2px 10px; padding:10px 2px; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
++.room-history-by { display:flex; align-items:baseline; gap:8px; color:var(--room-accent); font-size:14px; }
++.room-history-by strong,.room-history-by span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
++.room-history-by span,.room-history-row time { font-size:12px; color:var(--room-soft); }
++.room-history-text { font-size:14px; line-height:1.55; margin-top:2px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; overflow-wrap:anywhere; }
++.room-history-row > svg { grid-column:2; grid-row:1 / span 3; color:var(--room-accent); }
++.room-history-row mark,.room-evidence mark,.room-message-target mark { background:var(--room-tint); color:var(--room-accent); font-weight:700; border-bottom:1px solid currentColor; }
++.room-history-empty,.room-evidence-empty { color:var(--room-soft); font-size:14px; padding:14px 6px; text-align:center; }
++.room-mystery .room-book-text { font-size:15px; line-height:1.85; white-space:pre-wrap; }
++.room-collapse-book { display:flex; width:100%; margin-top:10px; color:var(--room-accent); font-size:13px; }
++@media (max-width:420px) {
++  .room-members-trigger .room-members-label,.room-channels > button svg { display:none; }
++  .room-members-trigger .room-members-online { border:0; padding:0; }
++  .room-members-trigger { max-width:33%; }
++  .room-heading .room-players-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
++}
++@media (max-height:560px) {
++  .room-composer textarea { max-height:min(90px,22vh); }
++}
++
++.room-interruption { margin-block-start:6px; }
++.room-interruption > .bg-clay-surface { background:var(--room-paper); border-color:var(--room-line); color:var(--color-fg); }
++.room-interruption .room-runtime-notice { padding:0; gap:4px 10px; color:var(--color-fg); font-size:13px; line-height:1.55; }
++.room-interruption .room-button, .room-interruption button[aria-expanded=false] { background:var(--room-tint); color:var(--room-accent); min-height:44px; }
++.room-interruption .room-button { padding-inline:8px; }
+diff --git a/src/wenyou/round.css b/src/wenyou/round.css
+new file mode 100644
+index 00000000..b2ec110a
+--- /dev/null
++++ b/src/wenyou/round.css
+@@ -0,0 +1,104 @@
++/* Keep the story and choices reachable on a short screen, even with a long goal. */
++.wy-root .vn .vn-panel { display:flex;flex-direction:column;max-height:calc(100% - var(--vn-hud-h,88px) - 10px); }
++.wy-root .vn .vn-hud .vn-title {
++  min-width:0;line-height:1.32;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;
++  -webkit-line-clamp:2;-webkit-box-orient:vertical;
++}
++.wy-root .round-summary,.wy-root .round-energy { min-width:0;flex:none; }
++.wy-root .vn .round-stats {
++  width:100%;padding:6px 5px;display:flex;align-items:center;gap:2px;color:var(--gold-bright);
++  border:1px solid var(--line);border-radius:13px;background:#03081970;line-height:1.4;
++}
++.wy-root .round-stat { min-width:0;flex:1 1 0;display:grid;gap:1px;justify-items:center;padding:0 3px; }
++.wy-root .round-stat+.round-stat { border-inline-start:1px solid var(--line); }
++.wy-root .round-stat>span {
++  max-width:100%;font-size:12px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
++  color:var(--paper-dim);font-weight:400;
++}
++.wy-root .round-stat b { font-size:15px;line-height:1.2;letter-spacing:0;font-variant-numeric:tabular-nums; }
++.wy-root .round-stat i { font-size:11px;font-style:normal;margin-inline-start:2px; }
++.wy-root :is(.round-stat,.round-journal-body) .sev-high { color:#96e8c5; }
++.wy-root :is(.round-stat,.round-journal-body) .sev-critical { color:#ffae99; }
++.wy-root :is(.round-stat,.round-journal-body) .sev-low { color:#fcd288; }
++.wy-root .round-extra { font-size:11px; }
++.wy-root .vn .round-index,.wy-root .vn .round-tabs { display:flex;gap:5px;margin-top:5px; }
++.wy-root .vn .round-index button,.wy-root .vn .round-tabs button {
++  display:flex;gap:5px;align-items:center;justify-content:center;font-size:13px;
++  flex:1;min-width:0;letter-spacing:0;line-height:1.3;min-height:40px;overflow-wrap:anywhere;
++  color:var(--paper-dim);border:1px solid var(--line);background:var(--life-frost);padding:5px;
++}
++.wy-root .round-index :is(svg,b) { color:var(--gold);font-size:12px;flex:none; }
++.wy-root .vn .round-energy { display:flex;align-items:center;justify-content:space-between;gap:6px; }
++.wy-root .vn .round-energy .vn-quota-chip {
++  flex:1;display:block;min-width:0;font-size:12px;line-height:1.45;color:var(--paper-dim);
++  background:none;margin:0;padding:0 4px;border:0;letter-spacing:0;white-space:normal;
++}
++.wy-root .round-energy .energy-split { display:inline-flex;flex-wrap:wrap;gap:3px 6px; }
++.wy-root .round-energy .energy-split > span { font-size:12px;color:var(--gold-bright);background:none; }
++.wy-root .vn .round-quota-guide {
++  flex:none;width:40px;min-height:40px;border:0;border-radius:50%;color:var(--gold);background:none;padding:0;
++}
++.wy-root .round-quota-guide svg { width:18px;height:18px; }
++.wy-root .round-progress { flex:none;height:2px;overflow:hidden;background:#ffffff18;border-radius:6px;margin:4px auto; }
++.wy-root .round-progress span { display:block;height:100%;background:var(--gold); }
++.wy-root .vn .vn-panel-head { flex:none; }
++.wy-root .vn .vn-scene-label { letter-spacing:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
++.wy-root .vn .vn-prose button.cast-name { min-height:0;padding:0 1px;line-height:inherit;background:none;border-radius:2px;color:var(--gold-bright); }
++.wy-root .vn .vn-body { overscroll-behavior:contain; }
++.wy-root .vn .vn-body .error-box { font-size:14px;line-height:1.55;padding:12px;overflow-wrap:anywhere; }
++.wy-root .round-error-actions,.wy-root .round-action-row { display:flex;gap:8px;margin-top:10px; }
++.wy-root .vn .round-error-actions button,.wy-root .round-action-row button {
++  margin:0;flex:1;min-height:44px;font-size:14px;line-height:1.35;letter-spacing:0;padding:7px 10px;
++}
++.wy-root .round-error-actions button { color:var(--paper); }
++.wy-root .error-box blockquote { font-weight:500;color:var(--paper);margin:0 0 6px; }
++.wy-root .vn .round-auto-stop {
++  display:flex;align-items:center;justify-content:center;gap:4px;padding:6px;min-width:44px;min-height:44px;
++  white-space:nowrap;line-height:1.3;font-size:12px;color:var(--ink-9);background:var(--gold);border:0;
++}
++.wy-root .vn .auto-hint { margin:0;line-height:1.5;color:var(--gold);font-size:13px; }
++.wy-root .vn .play-upsell-desc { text-align:left;line-height:1.65;font-size:14px; }
++.wy-root .vn .modal .play-upsell-actions { display:grid;grid-template-columns:1fr;gap:7px; }
++.wy-root .vn .modal .play-upsell-actions button { min-height:46px;flex:auto; }
++.wy-root .round-goal-preview { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start;color:var(--muted);margin-inline:4px; }
++html[lang=en] .wy-root .round-stat>span {
++  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
++  white-space:normal;overflow-wrap:anywhere;line-height:1.25;
++}
++html[lang=en] .wy-root .vn .round-stat { align-self:stretch;grid-template-rows:1fr auto;align-items:center; }
++.wy-root .vn .play-upsell-actions .play-upsell-primary { color:var(--ink-9);background:var(--gold); }
++.wy-root .vn .round-heading { display:flex;align-items:center;gap:10px; }
++.wy-root .vn .round-heading h3 { flex:1;min-width:0;font-size:16px; }
++.wy-root .vn .round-heading button { display:grid;place-items:center;width:44px;padding:0;border-radius:50%;color:var(--paper); }
++.wy-root .vn .round-journal { display:flex;flex-direction:column;max-height:84vh;max-height:84dvh; }
++.wy-root .vn .round-tabs { flex:none;margin:10px 0; }
++.wy-root .vn .round-tabs button[aria-pressed=true] { color:var(--gold-bright);background:var(--life-tint);border-color:var(--gold); }
++.wy-root .vn .round-journal-body {
++  min-height:0;overflow-y:auto;overscroll-behavior:contain;
++  color:var(--paper-dim);font-size:calc(14px * var(--font-scale));line-height:1.65;
++}
++.wy-root .round-journal-body section,.wy-root .round-memories li { padding:10px 3px; }
++.wy-root .round-journal-body section+section,.wy-root .round-memories li+li { border-top:1px solid var(--line); }
++.wy-root .round-stat-line { display:flex;align-items:center;gap:8px;color:var(--paper);font-variant-numeric:tabular-nums; }
++.wy-root .round-stat-line strong { flex:1;min-width:0; }
++.wy-root .round-memories { list-style:decimal;padding-inline-start:22px; }
++.wy-root .round-memories li::marker { color:var(--gold);font-size:13px; }
++.wy-root .round-items { display:flex;gap:7px;flex-wrap:wrap; }
++.wy-root .round-items li { padding:6px 10px;border-radius:12px;background:var(--life-frost);border:1px solid var(--line); }
++.wy-root .round-stage { display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--gold); }
++.wy-root .round-stage progress { flex:1;min-width:0;height:7px;accent-color:var(--gold); }
++.wy-root .vn .round-action-layer { align-items:flex-end;padding-bottom:max(10px,env(safe-area-inset-bottom)); }
++.wy-root .vn .modal.round-action { margin:0;display:block;padding:12px 15px 14px;background:var(--ink-8); }
++.wy-root .round-action .custom-input { min-height:70px;resize:vertical;line-height:1.55;margin-top:8px; }
++.wy-root .round-action-note { display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:1.5;color:var(--paper-dim);margin-top:6px; }
++.wy-root .round-action-note span:last-child { flex:none;font-variant-numeric:tabular-nums; }
++.wy-root .vn .round-action-row .primary { flex:1.55; }
++@media(max-width:360px){
++  .wy-root .vn .round-tabs button,.wy-root .vn .round-index button { font-size:12px;gap:3px;padding-inline:2px; }
++  .wy-root .round-stat>span { font-size:11px; }
++}
++@media(max-height:600px) {
++  .wy-root .vn .vn-panel { overscroll-behavior:contain; }
++  .wy-root .vn .vn-body { overflow:visible; }
++  .wy-root .vn .round-action textarea { height:84px; }
++}
+diff --git a/src/wenyou/ui/Play.tsx b/src/wenyou/ui/Play.tsx
+index 665fd052..b0441a6e 100644
+--- a/src/wenyou/ui/Play.tsx
++++ b/src/wenyou/ui/Play.tsx
+@@ -1,10 +1,11 @@
+ import { isProPlan } from '../../lib/memberPlans';
+ import { useModalBack } from '../../lib/modalBack'
+ import { LifeConfirm } from './LifeConfirm'
+-import { ArrowDownToLine, BookOpen, Image as ImageIcon, Menu, Maximize, Share2, Users, LogOut, Scan, ScrollText } from 'lucide-react'
++import { ArrowDownToLine, PenLine, Pause, BookOpen, Image as ImageIcon, Menu, Maximize, Share2, Users, LogOut, Scan, ScrollText } from 'lucide-react'
+ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+-import { applyChoice, resolveCustomAction, effectiveCeiling, applyCast } from '../engine/state'
+-import { bandOf } from '../engine/bands'
++import { applyChoice, resolveCustomAction, applyCast } from '../engine/state'
++import { RoundSummary, RoundJournal, type RoundSection } from './RoundJournal'
++import { RoundAction } from './RoundAction'
+ import { isKeyMoment } from '../engine/keymoment'
+ import { friendlyError, isAbortError } from '../ai/client'
+ import { localSource, aiSource } from '../ai/turnSource'
+@@ -30,7 +31,7 @@ import { splitByCast } from './castHighlight'
+ import { Lightbox } from './Lightbox'
+ import { useModalA11y } from './useModalA11y'
+ import { Typewriter } from './Typewriter'
+-import { goalStage } from './goalStage'
++import '../round.css'
+ import { useVisualViewport } from '../../hooks/useVisualViewport'
+ import { useIosKeyboardLock } from '../../hooks/useIosKeyboardLock'
+ 
+@@ -84,6 +85,9 @@ export function Play({
+     })
+     return () => cancelAnimationFrame(frame)
+   }, [error])
++  const [showShare, setShowShare] = useState(false)
++  const [journal, setJournal] = useState<RoundSection|null>(null)
++  const [confirmAuto, setConfirmAuto] = useState(false)
+   const [customOpen, setCustomOpen] = useState(false)
+   const [customText, setCustomText] = useState('')
+   const [auto, setAuto] = useState(false)
+@@ -116,7 +120,6 @@ export function Play({
+     menuButtonRef.current?.focus({ preventScroll: true })
+     setMenuOpen(false)
+   }
+-  useModalBack(menuOpen, closeMenu)
+   // 沉浸：地址栏 + 底部导航栏在手机上吃掉近 1/5 的屏，而对局页是定高布局（不滚动），
+   // 那两条栏永远不会自动收起。做成显式开关而非自动进入，阅读类页面强行全屏会夺走
+   // 返回/地址栏，读者点选项点得又频繁，误触代价太大。
+@@ -128,6 +131,8 @@ export function Play({
+   }, [])
+   // 看全图：轻触隐去卷文、看清整张场景画；再触恢复
+   const [peek, setPeek] = useState(false)
++  useModalBack(peek, () => setPeek(false))
++  useModalBack(menuOpen, closeMenu)
+   const [lightbox, setLightbox] = useState<string | null>(null)
+   // 正文是否已落定：决定「画卷书页」节奏中选项何时淡入（打字机写完 / 流式收尾后才现）
+   const [proseDone, setProseDone] = useState(false)
+@@ -174,7 +179,6 @@ export function Play({
+   const deltaList = scenario.attributes
+     .filter((a) => deltas[a.key])
+     .map((a) => ({ key: a.key, name: a.name, v: deltas[a.key] }))
+-  const flags = state.flags ?? []
+ 
+   // 【人物志（AI 登记的具名人物）：正文内联可点 + 人物志面板，两条入口共用同一张人物卡】
+   // 展示用名册 = 已入册的 + 本回合 pendingTurn 刚登记的：新名字必须在玩家还没落子时就能点，
+@@ -353,6 +357,9 @@ export function Play({
+     setProseDone(false)
+   }, [pendingTurn])
+ 
++  // 阅读人物卡、状态或分享内容时保留当前回合，关闭后再开始计时。
++  const overlayOpen = !!(showMemoir || lightbox || quitting || menuOpen || showShare || journal || castFocus ||
++    castPanelOpen || peek || customOpen || confirmAuto || showProUpsell || showAutoContinue)
+   // AI 托管：本回合呈现后，隔一会自动替角色做选择（用 AI 推荐，否则随机），形成自动演进
+   useEffect(() => {
+     if (autoTimer.current) {
+@@ -360,7 +367,7 @@ export function Play({
+       autoTimer.current = null
+     }
+     // 托管自动落子；任一浮层（留影/看图）打开时暂停，避免回合在玩家阅读时被悄然推进
+-    if (!auto || !pendingTurn || loading || pendingAction || state.ended || showMemoir || lightbox || quitting) return
++    if (!auto || !pendingTurn || loading || pendingAction || state.ended || overlayOpen || error) return
+     // 单次连续托管软上限：非「挂机到底」模式连续托管满 N 回合 → 暂停并提示（防挂机一整晚刷满今日额度）
+     if (!autoToEnd && autoStreak >= AUTO_CONTINUOUS_LIMIT) {
+       setAuto(false)
+@@ -382,7 +389,7 @@ export function Play({
+       }
+     }
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [auto, autoStreak, autoToEnd, pendingTurn, loading, pendingAction, state.ended, showMemoir, lightbox, quitting])
++  }, [auto, autoStreak, autoToEnd, pendingTurn, loading, pendingAction, state.ended, overlayOpen, error])
+ 
+   // ✦命运抉择 回合到达即自动封存「回看」点：之后可从命书阁回到这个抉择时刻重选。
+   // 同一抉择点不重复写入（storage 判重兜底）；结局若发生在非关键回合，由落子处的结局前封存补上。
+@@ -397,6 +404,7 @@ export function Play({
+ 
+   const pick = (idx: number) => {
+     if (!pendingTurn || loading || pendingAction) return
++    setCustomText('')
+     streamedRef.current = false
+     // 来源决定随机源:本地注入「命运无常」偶然性(同一选择可能走向不同);AI 由模型自带变数
+     const next = applyChoice(scenario, state, pendingTurn, idx, source.choiceRng)
+@@ -428,10 +436,14 @@ export function Play({
+ 
+   const submitCustom = () => {
+     const act = customText.trim()
+-    if (!act || !pendingTurn || loading || pendingAction) return
++    if (!act || !pendingTurn || loading || (pendingAction && !error)) return
+     streamedRef.current = false
+     setCustomOpen(false)
+     setCustomText('')
++    if (act === pendingAction) {
++      void runTurn()
++      return
++    }
+     // 保留 pendingTurn 作为行动发生的场景，标记待结算（effect 会触发结算请求）
+     onUpdate({ ...session, pendingAction: act })
+   }
+@@ -444,8 +456,6 @@ export function Play({
+   const lastTurn = state.history[state.history.length - 1]
+   // 氛围底图：该剧本封面，压暗+模糊作远景视差层（自定义剧本无封面则不铺）
+   const ambientBg = covers[scenario.id]
+-  // 分享当下：打开预览弹窗，所见即所得地复制/保存/分享此刻的命运卡
+-  const [showShare, setShowShare] = useState(false)
+ 
+   // 顶部 HUD 是绝对定位浮层，卷文面板（.vn-panel）也是绝对定位贴底，两者不在同一条流里，
+   // 面板让出的顶部空间原先是写死的（窄屏只让 80px），而 HUD 高度会随「标题换行 / 语言 / 字号」变化。
+@@ -500,7 +510,10 @@ export function Play({
+       <header className="vn-hud" ref={hudRef}>
+         <div className="vn-hud-row">
+           <span className="vn-title">{scenario.title}</span>
+-          {auto && <span className="play-auto-flag" title="托管中：AI 正替你的角色演进">托管中</span>}
++          {auto && <button type="button" className="round-auto-stop" onClick={stopAuto}
++            aria-label={wyT('停止托管')} title={wyT('停止托管')}>
++            <Pause size={14} aria-hidden="true"/>{isEn()?'Auto':'托管中'}
++          </button>}
+           <button
+             className="vn-eye"
+             onClick={() => setPeek((v) => !v)}
+@@ -537,10 +550,11 @@ export function Play({
+                   className={`play-menu-item ${auto ? 'on' : ''}`}
+                   role="menuitem"
+                   onClick={() => {
+-                    if (!isPro) { closeMenu(); setShowProUpsell(true); return }
+-                    setAutoStreak(0)
+-                    setAutoToEnd(false)
+-                    setAuto((v) => !v)
++                    closeMenu()
++                    if (auto) { stopAuto(); return }
++                    if (!isPro) { setShowProUpsell(true); return }
++                    if (source.streaming) { setConfirmAuto(true); return }
++                    continueAuto15()
+                   }}
+                   title={isPro ? wyT('开启后由 AI 替你的角色自动抉择、自动演进') : wyT('AI 托管是 Pro 会员专属功能，升级 Pro 后即可使用')}
+                 >
+@@ -602,39 +616,10 @@ export function Play({
+       </header>
+ 
+       <section className="vn-panel">
+-        {/* 命数（属性栏）从悬浮 HUD 移入卷文面板顶部：与正文同一容器、随后续文本随面板一起布局，
+-            不再作为叠加层浮在画面/面板之上，从根上消除「属性栏被面板上沿盖住」的重叠 */}
+-        <div className="vn-vitals">
+-          {scenario.attributes.map((a) => {
+-            const value = state.attributes[a.key]
+-            const delta = deltas[a.key] ?? 0
+-            const band = bandOf(a, value)
+-            // 已达当前上限、且上限低于该属性的绝对 max（说明有更高上限被印记锁着）→ 封顶，需晋阶方可再涨
+-            const cap = effectiveCeiling(a, flags)
+-            const atCap = value >= cap && cap < a.max
+-            const capHint = isEn() ? 'At the current cap — break through to raise it' : `已达${scenario.tierLabel ?? ''}上限，需晋阶突破方可提升`
+-            return (
+-              <span
+-                key={a.key}
+-                className="vn-vital"
+-                title={atCap ? `${a.name} ${value}/${cap}（${capHint}）` : `${a.name} ${value}/${a.max} · ${band.label}`}
+-              >
+-                <span className="vn-vital-name">{a.name}</span>
+-                <span className={`vn-vital-band sev-${band.severity}`}>{band.label}</span>
+-                {/* 增减不再在此浮标：属性行会换行，绝对定位的浮标会压到上一行的命数上；
+-                    数值变化改由卷文承接段的 recap-fx 一处呈现（就在玩家正在读的地方） */}
+-                <span className={`vn-vital-val ${delta !== 0 ? (delta > 0 ? 'bump-up' : 'bump-down') : ''}`}>
+-                  {value}
+-                  {atCap && <span className="vn-vital-cap" title={capHint}>{isEn() ? 'max' : '满'}</span>}
+-                </span>
+-              </span>
+-            )
+-          })}
+-          {/* 剩余额度：原先挂在顶部悬浮 HUD 里，窄屏上会压在命数药丸（属性）上（2026-09-28 用户反馈）。
+-              移进命数栏后随面板正常流式排布，换行多少行都不会再和属性重叠；桌面端靠 margin-left:auto
+-              右对齐，窄屏换行后自成一行。 */}
+-          {state.mode !== 'local' && quota && (
+-            <span className="vn-vital vn-quota-chip">
++        <RoundSummary scenario={scenario} state={state} deltas={deltas} section={journal} onSelect={setJournal}/>
++        {state.mode !== 'local' && quota && (
++          <div className="round-energy">
++            <span className="vn-quota-chip">
+               {quota.creditEnabled && !quotaIsUnlimited(quota) ? (
+                 <>
+                   {/* 统一口径：额度拆「每日 + 永久」两池；永久余额走次层 chip */}
+@@ -648,25 +633,14 @@ export function Play({
+                 })
+               )}
+             </span>
+-          )}
+-          {/* 获取额度指南（2026-10-08）：剩余额度胶囊旁挂入口 */}
+-          {state.mode !== 'local' && quota && <QuotaGuideHint className="text-[11px] text-primary-text" />}
+-        </div>
+-        {scenario.maxTurns ? (
+-          <div className="vn-path" aria-hidden="true">
+-            <span className="vn-path-track">
+-              <span
+-                className="vn-path-fill"
+-                style={{ width: `${Math.min(100, (turnNo / scenario.maxTurns) * 100)}%` }}
+-              />
+-            </span>
+-            <span className="vn-path-label">{isEn() ? 'Fate ' : '命途 '}{turnNo} / {scenario.maxTurns}{isEn() ? '' : ' '+wyT(scenario.turnUnit)}</span>
++            <QuotaGuideHint variant="button" className="round-quota-guide" iconOnly onBeforeOpen={stopAuto}/>
+           </div>
+-        ) : null}
++        )}
++        {scenario.maxTurns ? <div className="round-progress" aria-hidden="true"><span style={{ width: Math.min(100,turnNo/scenario.maxTurns*100)+'%' }}/></div> : null}
+         <div className="vn-panel-head">
+           <span className="vn-label-col">
+             <span className="vn-scene-label">
+-              {isEn() ? 'Turn ' : '第 '}{turnNo}{isEn() ? '' : ' '+wyT(scenario.turnUnit)}
++              {isEn() ? 'Turn ' : '第 '}{turnNo}{scenario.maxTurns ? ' / '+scenario.maxTurns : ''}{isEn() ? '' : ' '+wyT(scenario.turnUnit)}
+               {pendingTurn?.summary ? ` · ${pendingTurn.summary}` : ''}
+             </span>
+             {keyMoment && <span className="vn-keymark">{wyT('命运抉择')}</span>}
+@@ -688,26 +662,6 @@ export function Play({
+           )}
+         </div>
+ 
+-        {state.ambition && (
+-          <div className="ambition-bar vn-ambition">
+-            <span className="ambition-label">目标</span>
+-            <span className="ambition-text">{state.ambition}</span>
+-            {typeof state.goalProgress === 'number' &&
+-              (() => {
+-                // 去掉乱跳的百分比，改粗粒度定性阶段（配合 nextProgress 棘轮平滑，稳步不闪退）
+-                const { label, step } = goalStage(state.goalProgress)
+-                return (
+-                  <span className="goal-progress" title={isEn() ? `Goal progress · ${label}` : `目标进度 · ${label}`}>
+-                    <span className="goal-progress-track">
+-                      <span className="goal-progress-fill" style={{ width: `${(step / 4) * 100}%` }} />
+-                    </span>
+-                    <span className="goal-progress-stage">{label}</span>
+-                  </span>
+-                )
+-              })()}
+-          </div>
+-        )}
+-
+         <div className="vn-body" ref={logRef} onScroll={updateScrollState}>
+           {lastTurn && (lastTurn.reaction || lastTurn.twist || deltaList.length > 0) && (
+             <div className="vn-recap">
+@@ -764,88 +718,50 @@ export function Play({
+             ) : null}
+             {error && (
+               <div className="error-box" role="alert" tabIndex={-1} ref={errorRef}>
++                {pendingAction && <blockquote>{pendingAction}</blockquote>}
+                 <p>{error}</p>
+-                <button onClick={runTurn}>重试本回合</button>
++                <div className="round-error-actions">
++                  <button type="button" onClick={runTurn}>{isEn()?'Retry turn':'重试本回合'}</button>
++                  {pendingAction && <button type="button" onClick={()=>{ setCustomText(pendingAction); setCustomOpen(true) }}>
++                    {isEn()?'Edit action':'修改行动'}
++                  </button>}
++                </div>
+               </div>
+             )}
+           </div>
+ 
+       {pendingTurn && !loading && !pendingAction && proseRevealed && (
+         <div className={`choices ${keyMoment ? 'key-moment' : ''}`}>
+-          {auto && <p className="auto-hint">托管中 · AI 正替你的角色做出抉择，点任意选项或「托管 ⏸」可随时接管</p>}
++          {auto && <p className="auto-hint">{isEn() ? 'Choose an option to stop auto-play.' : '点选任一行动即可停止托管。'}</p>}
+           {pendingTurn.choices.map((c, i) => {
+             const isRec = auto && pendingTurn.recommend === i
+             return (
+-              <button key={i} className={`choice ${isRec ? 'recommended' : ''}`} onClick={() => pick(i)}>
++              <button key={i} className={`choice ${isRec ? 'recommended' : ''}`} onClick={() => { if (auto) stopAuto(); pick(i) }}>
+                 <span className="life-choice-index" aria-hidden="true">{String.fromCharCode(65 + i)}</span><span className="choice-text">{isRec ? '➤ ' : ''}{c.text}</span>
+               </button>
+             )
+           })}
+ 
+-          {source.supportsCustomAction &&
+-            (customOpen ? (
+-              <div className="custom-action">
+-                <textarea
+-                  className="custom-input"
+-                  value={customText}
+-                  onChange={(e) => setCustomText(e.target.value.slice(0, CUSTOM_ACTION_MAX))}
+-                  onKeyDown={(e) => {
+-                    // 手机没有实体 Ctrl/Cmd：Enter 直接提交，Shift+Enter 换行
+-                    if (e.key === 'Enter' && !e.shiftKey) {
+-                      e.preventDefault()
+-                      submitCustom()
+-                    }
+-                  }}
+-                  placeholder={wyT('写下你想做的事，由 AI 裁定结果（Enter 提交，Shift+Enter 换行）')}
+-                  rows={2}
+-                  maxLength={CUSTOM_ACTION_MAX}
+-                  autoFocus
+-                />
+-                <div className="custom-row">
+-                  <button className="ghost" onClick={() => { setCustomOpen(false); setCustomText('') }}>
+-                    取消
+-                  </button>
+-                  <span className="custom-count">{customText.length}/{CUSTOM_ACTION_MAX}</span>
+-                  <button className="primary" disabled={!customText.trim()} onClick={submitCustom}>
+-                    照此行事
+-                  </button>
+-                </div>
+-              </div>
+-            ) : (
+-              <button className="choice custom-trigger" onClick={() => setCustomOpen(true)}>
+-                <span className="choice-text">✎ 自己写一个行动…</span>
+-              </button>
+-            ))}
++          {source.supportsCustomAction && (
++            <button type="button" className="choice custom-trigger" onClick={()=>{stopAuto();setCustomOpen(true)}} aria-haspopup="dialog">
++              <PenLine size={16} aria-hidden="true"/>
++              <span className="choice-text">{customText ? (isEn() ? 'Resume draft' : '继续编辑行动') : (isEn() ? 'Write your action' : '自定义行动')}</span>
++            </button>
++          )}
+         </div>
+       )}
+ 
+         </div>
+-        {((state.inventory ?? []).length > 0 || (state.memory ?? []).length > 0) && (
+-          <div className="vn-meta">
+-            {(state.inventory ?? []).length > 0 && (
+-              <div className="inventory">
+-                <span className="inventory-label">行囊</span>
+-                {(state.inventory ?? []).map((it) => (
+-                  <span key={it} className="item-chip">{it}</span>
+-                ))}
+-              </div>
+-            )}
+-            {(state.memory ?? []).length > 0 && (
+-              <details className="memory">
+-                <summary>
+-                  <span className="memory-label">记忆</span>
+-                  <span className="memory-count">{(state.memory ?? []).length}</span>
+-                </summary>
+-                <ul className="memory-list">
+-                  {(state.memory ?? []).map((m, i) => (
+-                    <li key={i}>{m}</li>
+-                  ))}
+-                </ul>
+-              </details>
+-            )}
+-          </div>
+-        )}
+       </section>
++      {customOpen && <RoundAction text={customText} max={CUSTOM_ACTION_MAX} onChange={setCustomText}
++        onDismiss={()=>setCustomOpen(false)} onSubmit={submitCustom}/>}
++      {journal && <RoundJournal scenario={scenario} state={state} section={journal} onSelect={setJournal} deltas={deltas}/>}
++      {confirmAuto && <LifeConfirm title={isEn() ? 'Start auto-play?' : '开启 AI 托管？'}
++        action={isEn() ? 'Start auto-play' : '开启托管'} onCancel={()=>setConfirmAuto(false)}
++        onAccept={()=>{setConfirmAuto(false);continueAuto15()}}>
++        <p>{isEn() ? 'AI chooses actions for up to 15 turns. Each turn uses energy based on actual usage. Daily limits apply.' : 'AI 将连续替你选择，最多 15 回合后暂停。每回合按实际用量消耗元气，受每日上限限制。'}</p>
++        <p>{isEn() ? 'Tap Pause or choose an action to take over.' : '点顶部暂停按钮或自己选择行动，随时接管。'}</p>
++      </LifeConfirm>}
+ 
+       {showMemoir && (
+         <Memoir
+@@ -882,7 +798,7 @@ export function Play({
+       {showProUpsell && (
+         <AutoPlayDialog title={wyT('Pro 会员专属')} onClose={() => setShowProUpsell(false)}>
+             <p className="play-upsell-desc">
+-              {wyT('「AI 托管」是 Pro 会员专属功能：开启后 AI 会替你的角色自动抉择、自动演进，无需手动操作。升级 Pro 即可使用。')}
++              {isEn() ? 'Pro unlocks automatic choices. You can take over at any time.' : '升级 Pro 后，AI 可以替你做选择。你随时可以接管。'}
+             </p>
+             <div className="play-upsell-actions">
+               <button
+diff --git a/src/wenyou/ui/RoundAction.tsx b/src/wenyou/ui/RoundAction.tsx
+new file mode 100644
+index 00000000..23af3d49
+--- /dev/null
++++ b/src/wenyou/ui/RoundAction.tsx
+@@ -0,0 +1,46 @@
++import { useId } from 'react'
++import { X } from 'lucide-react'
++import { isEn, wyT } from '../i18n'
++import { useModalA11y } from './useModalA11y'
++
++export function RoundAction({ text, max, onChange, onDismiss, onSubmit }: {
++  text: string
++  max: number
++  onChange: (text:string) => void
++  onDismiss: () => void
++  onSubmit: () => void
++}) {
++  const dialog = useModalA11y(onDismiss)
++  const heading = useId()
++  const en = isEn()
++  const title = en ? 'Write your action' : '自定义行动'
++  return (
++    <div className="modal-backdrop round-action-layer" onClick={onDismiss}>
++      <div className="modal round-action custom-action" role="dialog" aria-modal="true" aria-labelledby={heading}
++        ref={dialog} tabIndex={-1} onClick={event=>event.stopPropagation()}>
++        <div className="round-heading">
++          <h3 id={heading}>{title}</h3>
++          <button type="button" aria-label={wyT('关闭')} onClick={onDismiss}><X size={18} aria-hidden="true"/></button>
++        </div>
++        <textarea className="custom-input" value={text} maxLength={max} rows={3}
++          aria-label={title} autoFocus
++          onChange={e => onChange(e.target.value.slice(0,max))}
++          onKeyDown={event=>{
++            if(event.key!=='Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229)return
++            if(matchMedia('(pointer: coarse)').matches && !event.ctrlKey && !event.metaKey)return
++            event.preventDefault()
++            onSubmit()
++          }}
++          placeholder={en ? 'What do you do next?' : '接下来，你想做什么？'}/>
++        <div className="round-action-note">
++          <span>{en ? 'AI resolves your action. Billed by usage.' : '由 AI 演绎后续，按实际用量结算。'}</span>
++          <span>{text.length}/{max}</span>
++        </div>
++        <div className="round-action-row">
++          <button type="button" className="ghost" onClick={onDismiss}>{en ? 'Back' : '返回'}</button>
++          <button type="button" className="primary" disabled={!text.trim()} onClick={onSubmit}>{en ? 'Take action' : '照此行事'}</button>
++        </div>
++      </div>
++    </div>
++  )
++}
+diff --git a/src/wenyou/ui/RoundJournal.tsx b/src/wenyou/ui/RoundJournal.tsx
+new file mode 100644
+index 00000000..63fb4ae9
+--- /dev/null
++++ b/src/wenyou/ui/RoundJournal.tsx
+@@ -0,0 +1,103 @@
++import { useId } from 'react'
++import { Backpack, BookMarked, ChevronRight, Flag, Gauge, X } from 'lucide-react'
++import type { SaveGame } from '../storage'
++import { bandOf } from '../engine/bands'
++import { effectiveCeiling } from '../engine/state'
++import { isEn, wyT } from '../i18n'
++import { goalStage } from './goalStage'
++import { useModalA11y } from './useModalA11y'
++
++export type RoundSection = 'stats' | 'goal' | 'items' | 'memory'
++type Props = Pick<SaveGame, 'scenario' | 'state'> & {
++  section: RoundSection | null
++  onSelect: (section: RoundSection | null) => void
++  deltas: Record<string, number>
++}
++
++function journalTabs(state: SaveGame['state']) {
++  const en = isEn()
++  return [
++    { id: 'stats', icon: Gauge, label: en ? 'Stats' : '属性', count: 0, show: true },
++    { id: 'goal', icon: Flag, label: en ? 'Goal' : '目标', count: 0, show: !!state.ambition },
++    { id: 'items', icon: Backpack, label: en ? 'Bag' : '行囊', count: state.inventory?.length, show: !!state.inventory?.length },
++    { id: 'memory', icon: BookMarked, label: en ? 'Memory' : '记忆', count: state.memory?.length, show: !!state.memory?.length },
++  ] as const
++}
++
++export function RoundSummary({scenario, state, section, onSelect, deltas}: Props) {
++  const tabs = journalTabs(state).filter(tab => tab.show)
++  return (
++    <div className="round-summary">
++      <button type="button" className="round-stats" onClick={() => onSelect('stats')} aria-haspopup="dialog">
++        {scenario.attributes.slice(0, 4).map(attribute => {
++          const value = state.attributes[attribute.key]
++          const change = deltas[attribute.key] || 0
++          return (
++            <span key={attribute.key} className="round-stat">
++              <span>{attribute.name}</span>
++              <b className={'sev-' + bandOf(attribute, value).severity}>
++                {value}{change !== 0 && <i aria-hidden="true">{change > 0 ? '↑' : '↓'}</i>}
++              </b>
++            </span>
++          )
++        })}
++        {scenario.attributes.length > 4 && <span className="round-extra">+{scenario.attributes.length-4}</span>}
++        <ChevronRight size={15} aria-hidden="true" />
++      </button>
++      {tabs.length > 1 && <div className="round-index">
++        {tabs.slice(1).map(({id,icon:Icon,label,count}) => (
++          <button type="button" key={id} onClick={() => onSelect(id)} aria-haspopup="dialog" aria-expanded={section===id}>
++            <Icon size={14} aria-hidden="true"/>{label}{!!count && <b>{count}</b>}
++            {id === 'goal' && tabs.length === 2 && <span className="round-goal-preview">{state.ambition}</span>}
++          </button>
++        ))}
++      </div>}
++    </div>
++  )
++}
++
++export function RoundJournal({scenario, state, section, onSelect, deltas}: Props) {
++  const dismiss = () => onSelect(null)
++  const panel = useModalA11y(dismiss)
++  const heading = useId()
++  const tabs = journalTabs(state).filter(tab => tab.show)
++  const stage = typeof state.goalProgress === 'number' ? goalStage(state.goalProgress) : null
++  const current = tabs.find(tab => tab.id === section) || tabs[0]
++  return (
++    <div className="modal-backdrop" onClick={dismiss}>
++      <div ref={panel} className="modal round-journal" role="dialog" aria-modal="true" aria-labelledby={heading}
++        tabIndex={-1} onClick={event => event.stopPropagation()}>
++        <div className="round-heading">
++          <h3 id={heading}>{isEn() ? 'Turn ' : '第 '}{state.history.length + 1}{isEn() ? '' : ' '+scenario.turnUnit} · {scenario.title}</h3>
++          <button type="button" onClick={dismiss} aria-label={wyT('关闭')}><X size={18} aria-hidden="true"/></button>
++        </div>
++        {tabs.length > 1 && <div className="round-tabs">
++          {tabs.map(({id,label})=><button type="button" key={id} aria-pressed={id === current.id} onClick={()=>onSelect(id)}>{label}</button>)}
++        </div>}
++        <div className="round-journal-body" key={current.id}>
++          {current.id==='stats' && scenario.attributes.map(attribute => {
++            const value = state.attributes[attribute.key]
++            const change = deltas[attribute.key] || 0
++            const cap = effectiveCeiling(attribute, state.flags ?? [])
++            const atCap = value >= cap && cap < attribute.max
++            const band = bandOf(attribute, value)
++            return <section key={attribute.key}>
++              <div className="round-stat-line"><strong>{attribute.name}</strong>
++                {!!change && <span className={change>0?'sev-high':'sev-critical'}>{change>0?'+':''}{change}</span>}
++                <span>{value} / {cap}</span>
++              </div>
++              <p className={'sev-'+band.severity}>{band.label}</p>
++              {atCap && <p>{isEn() ? 'At the current cap. Advance to raise it.' : '已达当前上限，晋阶后可提升。'}</p>}
++            </section>
++          })}
++          {current.id==='goal' && <section>
++            <p>{state.ambition}</p>
++            {stage && <div className="round-stage"><progress value={stage.step} max={4} aria-label={current.label}/><span>{stage.label}</span></div>}
++          </section>}
++          {current.id==='items' && <ul className="round-items">{state.inventory?.map((item,i)=><li key={i}>{item}</li>)}</ul>}
++          {current.id==='memory' && <ol className="round-memories">{state.memory?.map((fact,i)=><li key={i}>{fact}</li>)}</ol>}
++        </div>
++      </div>
++    </div>
++  )
++}
+diff --git a/src/wenyou/ui/useModalA11y.ts b/src/wenyou/ui/useModalA11y.ts
+index dfdaf278..9da4d01f 100644
+--- a/src/wenyou/ui/useModalA11y.ts
++++ b/src/wenyou/ui/useModalA11y.ts
+@@ -39,7 +39,9 @@ export function useModalA11y<T extends HTMLElement = HTMLDivElement>(
+           ).filter((n) => n.getClientRects().length > 0)
+         : []
+ 
+-    ;(focusables()[0] ?? el)?.focus({ preventScroll: true })
++    if (!el?.contains(document.activeElement)) {
++      (focusables()[0] ?? el)?.focus({ preventScroll: true })
++    }
+ 
+     const onKey = (e: KeyboardEvent) => {
+       if (!isTop()) return
+diff --git a/src/wolfcha/app/page.tsx b/src/wolfcha/app/page.tsx
+index dda6d429..8c3f3ed2 100644
+--- a/src/wolfcha/app/page.tsx
++++ b/src/wolfcha/app/page.tsx
+@@ -1477,7 +1477,7 @@ export default function Home() {
+                       </span>
+                     </div>
+                   )}
+-                  <div className="wc-phase-badge">
++                  <div className="wc-phase-badge" data-action-required={needsHumanAction}>
+                     <span className="opacity-90">{renderPhaseIcon()}</span>
+                     <span>{getPhaseDescription()}</span>
+                     {showWaitingIndicator && (
+@@ -1488,7 +1488,7 @@ export default function Home() {
+                       </span>
+                     )}
+                     {needsHumanAction && (
+-                      <span className="flex items-center gap-1.5 font-semibold text-xs px-2 py-0.5 rounded-full ml-1 bg-[var(--color-gold)]/20 text-[var(--color-gold)]">
++                      <span className="wc-turn-label flex items-center gap-1.5 font-semibold text-xs px-2 py-0.5 rounded-full ml-1 bg-[var(--color-gold)]/20 text-[var(--color-gold)]">
+                         <span className="w-1.5 h-1.5 bg-current rounded-full animate-pulse" />
+                         {t("ui.waitingAction")}
+                       </span>
+diff --git a/src/wolfcha/components/game/DialogArea.tsx b/src/wolfcha/components/game/DialogArea.tsx
+index 300d21d4..6ec7c529 100644
+--- a/src/wolfcha/components/game/DialogArea.tsx
++++ b/src/wolfcha/components/game/DialogArea.tsx
+@@ -1187,7 +1187,7 @@ export function DialogArea({
+       <div className="wc-dialog-bottom mt-auto shrink-0 px-4 lg:px-6 pb-4 lg:pb-6 pt-0">
+         {/* 投票进度 */}
+         {(gameState.phase === "DAY_VOTE" || gameState.phase === "DAY_BADGE_ELECTION") && (
+-          <div className="mb-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg p-3">
++          <div className="wc-ballot-panel mb-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-lg p-3">
+             <div className="text-sm font-semibold text-[var(--text-primary)] mb-2 flex items-center gap-2">
+               <span className="w-2 h-2 bg-[var(--color-accent)] rounded-full animate-pulse" />
+               {gameState.phase === "DAY_BADGE_ELECTION" ? t("dialog.badgeElectionInProgress") : t("dialog.voteInProgress")}
+@@ -1285,7 +1285,7 @@ export function DialogArea({
+               {/* 警徽竞选报名 */}
+               {showBadgeSignup && (
+                 <motion.div
+-                  key="badge-signup"
++                  key="badge-signup" className="wc-badge-signup"
+                   initial={{ opacity: 0, y: 10 }}
+                   animate={{ opacity: 1, y: 0 }}
+                   exit={{ opacity: 0, y: -10 }}
+@@ -1330,7 +1330,7 @@ export function DialogArea({
+               {/* 警长移交警徽 - 撕毁选项 */}
+               {showBadgeTransferOption && (
+                 <motion.div
+-                  key="badge-tear-option"
++                  key="badge-tear-option" data-badge-transfer=""
+                   initial={{ opacity: 0, y: 10 }}
+                   animate={{ opacity: 1, y: 0 }}
+                   exit={{ opacity: 0, y: -10 }}
+@@ -1435,7 +1435,7 @@ export function DialogArea({
+               {showWitchPanel && (
+                 selectedSeat !== null ? (
+                   <motion.div
+-                    key="witch-poison-confirm"
++                    key="witch-poison-confirm" className="wc-witch-panel"
+                     initial={{ opacity: 0, y: 10 }}
+                     animate={{ opacity: 1, y: 0 }}
+                     exit={{ opacity: 0, y: -10 }}
+@@ -1510,37 +1510,22 @@ export function DialogArea({
+                       return (
+                         <>
+                           <div className="text-lg leading-relaxed text-[var(--text-primary)]">
+-                            {targetName ? (
+-                              <>
+-                                {t.rich("dialog.witch.attackedTonight", {
+-                                  target: targetName,
+-                                  highlight: (chunks) => (
+-                                    <span className="text-[var(--color-danger)] font-semibold">{chunks}</span>
+-                                  ),
+-                                })}
+-                                {healUsed ? (
+-                                  <span className="text-[var(--text-muted)]">{t("dialog.witch.healUsedNote")}</span>
+-                                ) : (
+-                                  <>
+-                                    <span className="mr-2">{t("dialog.witch.youCan")}</span>
+-                                    <button
+-                                      onClick={() => onNightAction?.(wolfTarget!, "save")}
+-                                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-[var(--color-success)] bg-[var(--color-success)]/10 text-[var(--color-success)] font-semibold cursor-pointer hover:bg-[var(--color-success)]/20 active:scale-[0.98] transition-all text-sm"
+-                                      type="button"
+-                                    >
+-                                      {t("dialog.witch.saveAction")}
+-                                    </button>
+-                                    <span className="ml-2">{t("dialog.witch.saveSuffix")}</span>
+-                                  </>
+-                                )}
+-                              </>
+-                            ) : (
+-                              <>{t("dialog.witch.noAttackTonight")}</>
+-                            )}
+-                            {!poisonUsed && <>{t("dialog.witch.poisonHintPrefix")}<span className="text-[var(--color-danger)] font-semibold">{t("dialog.witch.poisonLabel")}</span>{t("dialog.witch.poisonHintSuffix")}</>}
+-                            {poisonUsed && <span className="text-[var(--text-muted)]">{t("dialog.witch.poisonUsedNote")}</span>}
++                            {targetName ? t.rich("dialog.witch.attackedTonight", {
++                              target: targetName,
++                              highlight: chunks => <strong className="wc-risk">{chunks}</strong>,
++                            }) : t("dialog.witch.noAttackTonight")}
++                            {targetName && healUsed && <span>{t("dialog.witch.healUsedNote")}</span>}
+                           </div>
+-                          <div className={`flex items-center justify-end mt-4 pt-3 border-t ${isNight ? "border-white/10" : "border-black/5"}`}>
++                          <p className="wc-witch-hint">
++                            {poisonUsed ? t("dialog.witch.poisonUsedNote") : t("dialog.witch.poisonHint")}
++                          </p>
++                          <div className="wc-witch-actions">
++                            {targetName && !healUsed && (
++                              <button type="button" className="wc-action-btn wc-action-btn--primary"
++                                onClick={() => onNightAction?.(wolfTarget!, "save")}>
++                                {t("dialog.witch.saveAction")}
++                              </button>
++                            )}
+                             <button
+                               onClick={() => onNightAction?.(0, "pass")}
+                               className="wc-action-btn text-sm h-9 px-4"
+@@ -1602,7 +1587,7 @@ export function DialogArea({
+                     />
+                     
+                     {/* 底部按钮栏 - 在输入框内部右下角；左侧留给「结束发言」提示 */}
+-                    <div className="wc-speech-tools">
++                    <div className="wc-speech-tools" data-sent={hasSentThisTurn}>
+                       <span
+                         className={`text-[11px] leading-tight pr-2 ${
+                           isHumanTurn && hasSentThisTurn
+@@ -1642,10 +1627,10 @@ export function DialogArea({
+                             ? "bg-[var(--color-gold)] text-[#1a1614] border border-[var(--color-gold)] shadow-[0_0_0_3px_rgba(197,160,89,0.28)]"
+                             : "border border-[var(--color-gold)]/50 text-[var(--color-gold)] bg-transparent hover:bg-[var(--color-gold)]/10"
+                         }`}
+-                        title={t("dialog.input.finishSpeech")}
++                        title={t(inputText?.trim() ? "dialog.input.sendAndFinish" : "dialog.input.finishSpeech")}
+                       >
+                         <CheckCircle size={14} weight="fill" />
+-                        {t("dialog.input.finishSpeech")}
++                        {t(inputText?.trim() ? "dialog.input.sendAndFinish" : "dialog.input.finishSpeech")}
+                       </button>
+                       </div>
+                     </div>
+@@ -1799,9 +1784,9 @@ export function DialogArea({
+             onClick={onConfirmAction}
+             className={`wc-selection-confirm__ok${selectionConfirmInfo.isDanger ? " wc-selection-confirm__ok--danger" : ""}`}
+           >
+-            <span className="truncate">
+-              {t("dialog.actionConfirm", { action: selectionConfirmInfo.actionText })}{" "}
+-              {selectionConfirmInfo.targetName}
++            <span className="wc-selection-label">
++              <strong>{t("dialog.actionConfirm", { action: selectionConfirmInfo.actionText })}</strong>
++              <span>{selectionConfirmInfo.targetName}</span>
+             </span>
+             <CaretRight size={16} weight="bold" />
+           </button>
+diff --git a/src/wolfcha/components/game/MentionInput.tsx b/src/wolfcha/components/game/MentionInput.tsx
+index 4f118825..19d9f1af 100644
+--- a/src/wolfcha/components/game/MentionInput.tsx
++++ b/src/wolfcha/components/game/MentionInput.tsx
+@@ -71,7 +71,7 @@ function createSuggestionItems(players: Player[]) {
+         if (!q) return true;
+         return item.label.toLowerCase().includes(q) || String(item.seat + 1).includes(q);
+       })
+-      .slice(0, 8);
++      .slice(0, 12);
+   };
+ }
+ 
+@@ -80,7 +80,7 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+   let selectedIndex = 0;
+   let lastItems: MentionCandidate[] = [];
+   let lastCommand: ((item: MentionCandidate) => void) | null = null;
+-  let updateRef: (() => void) | null = null;
++  let updateRef: ((next?: SuggestionProps) => void) | null = null;
+ 
+   const getItems = (props: SuggestionLike) => (Array.isArray(props.items) ? props.items : []);
+ 
+@@ -97,14 +97,17 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+       el.className =
+         "wc-mention-suggest z-[80] rounded-lg border border-[var(--glass-border)] bg-[var(--glass-panel)] backdrop-blur-xl px-1 py-1 shadow-xl max-h-[160px] overflow-y-auto";
+       onOpenChange?.(true);
++      el.setAttribute("aria-label", getI18n().t("dialog.input.mention"));
+       el.style.minWidth = "180px";
+       el.style.width = "auto";
+       el.style.maxWidth = "280px";
+       document.body.appendChild(el);
+ 
+-      const update = () => {
++      let current = props;
++      const update = (next?: SuggestionProps) => {
++        if (next) current = next;
+         if (!el) return;
+-        const p = props as unknown as SuggestionLike;
++        const p = current as unknown as SuggestionLike;
+         const { command, clientRect } = p;
+         const items = getItems(p);
+         lastItems = items;
+@@ -114,7 +117,13 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+         const rect = clientRect();
+         if (!rect) return;
+ 
+-        const maxWidth = Math.min(280, window.innerWidth - 24);
++        const viewport = window.visualViewport;
++        const maxWidth = Math.min(280, (viewport?.width ?? window.innerWidth) - 24);
++        const top = viewport?.offsetTop ?? 0;
++        const above = rect.top - top - 12;
++        const below = (viewport?.height ?? window.innerHeight) + top - rect.bottom - 12;
++        const upward = above >= Math.min(154, below);
++        el.style.maxHeight = Math.max(44, Math.min(205, upward ? above : below)) + "px";
+         const minLeft = window.scrollX + 12;
+         const maxLeft = window.scrollX + window.innerWidth - maxWidth - 12;
+         const desiredLeft = rect.left + window.scrollX;
+@@ -122,9 +131,8 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+ 
+         el.style.position = "absolute";
+         el.style.left = `${clampedLeft}px`;
+-        // Expand upwards: anchor to caret top and translate menu height
+-        el.style.top = `${rect.top + window.scrollY - 6}px`;
+-        el.style.transform = "translateY(-100%)";
++        el.style.top = ((upward ? rect.top - 6 : rect.bottom + 6) + window.scrollY) + "px";
++        el.style.transform = upward ? "translateY(-100%)" : "none";
+         el.style.maxWidth = `${maxWidth}px`;
+ 
+         el.innerHTML = "";
+@@ -143,6 +151,8 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+         items.forEach((item, idx: number) => {
+           const row = document.createElement("button");
+           row.type = "button";
++          row.dataset.highlighted = String(idx === selectedIndex);
++          row.addEventListener("mousedown", event => event.preventDefault());
+           row.className =
+             "w-full text-left px-3 py-2 rounded-md text-sm text-[var(--text-primary)] hover:bg-[var(--color-gold)]/15 transition-colors flex items-center gap-2 whitespace-nowrap " +
+             (idx === selectedIndex ? "bg-[var(--color-gold)]/20" : "");
+@@ -151,8 +161,9 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+           const avatarUrl = buildSimpleAvatarUrl(item.avatarSeed ?? item.playerId, { gender: item.gender });
+           
+           const avatar = document.createElement("img");
++          avatar.onerror = () => { avatar.hidden = true; };
+           avatar.src = avatarUrl;
+-          avatar.alt = item.displayName;
++          avatar.alt = "";
+           avatar.className = "w-6 h-6 rounded-full shrink-0";
+           row.appendChild(avatar);
+           
+@@ -163,6 +174,7 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+           row.addEventListener("click", () => command(item));
+           el!.appendChild(row);
+         });
++        el.querySelector<HTMLElement>('[data-highlighted="true"]')?.scrollIntoView({block:"nearest"});
+       };
+ 
+       // first render
+@@ -172,10 +184,8 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+     },
+     onUpdate: (props: SuggestionProps) => {
+       if (!el) return;
+-      const p = props as unknown as SuggestionLike;
+-      lastItems = getItems(p);
+-      lastCommand = p.command;
+-      updateRef?.();
++      selectedIndex = 0;
++      updateRef?.(props);
+     },
+     onKeyDown: (props: SuggestionKeyDownProps) => {
+       if (!el) return false;
+@@ -184,6 +194,7 @@ function renderSuggestionList(isGenshinMode: boolean, onOpenChange?: (open: bool
+       if (props.event.key === "Escape") {
+         el.remove();
+         el = null;
++        onOpenChange?.(false);
+         return true;
+       }
+ 
+@@ -246,7 +257,7 @@ export function MentionInput({
+ 
+   const editor = useEditor({
+     immediatelyRender: false,
+-    autofocus: "end",
++    autofocus: typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? false : "end",
+     extensions: [
+       StarterKit,
+       Mention.configure({
+@@ -304,10 +315,44 @@ export function MentionInput({
+     };
+   }, []);
+ 
++  // Mobile keyboards can reduce only the visual viewport. Fit the table to
++  // the remaining height while typing, then restore its ordinary layout.
++  useEffect(() => {
++    if (!editor) return;
++    const table = editor.view.dom.closest<HTMLElement>(".ww-scope");
++    const viewport = window.visualViewport;
++    if (!table) return;
++    const reset = () => {
++      delete table.dataset.wcTyping;
++      table.style.removeProperty("--wc-keyboard-height");
++      table.style.removeProperty("--wc-keyboard-top");
++    };
++    const update = () => {
++      const height = viewport?.height ?? window.innerHeight;
++      if (window.innerWidth > 767 || (height > 510 && window.innerHeight - height < 100)) {
++        reset();
++        return;
++      }
++      table.dataset.wcTyping = "true";
++      table.style.setProperty("--wc-keyboard-height", height + "px");
++      table.style.setProperty("--wc-keyboard-top", (viewport?.offsetTop ?? 0) + "px");
++    };
++    update();
++    window.addEventListener("resize", update);
++    viewport?.addEventListener("resize", update);
++    viewport?.addEventListener("scroll", update);
++    return () => {
++      reset();
++      window.removeEventListener("resize", update);
++      viewport?.removeEventListener("resize", update);
++      viewport?.removeEventListener("scroll", update);
++    };
++  }, [editor]);
++
+   if (!editor) return null;
+ 
+   return (
+-    <div className="w-full flex-1 relative">
++    <div className="wc-compose-editor w-full flex-1 relative">
+       {(!value || value.trim().length === 0) && placeholder ? (
+         <div
+           className={
+@@ -319,10 +364,18 @@ export function MentionInput({
+         </div>
+       ) : null}
+ 
++      <button type="button" aria-label={getI18n().t("dialog.input.mention")} className="wc-mention-open"
++        onMouseDown={event => event.preventDefault()}
++        onClick={() => {
++          const { from } = editor.state.selection;
++          const prev = editor.state.doc.textBetween(Math.max(0, from - 1), from);
++          editor.chain().focus().insertContent(prev.trim() ? " @" : "@").run();
++        }}>@</button>
+       <EditorContent
+         editor={editor}
+         className="w-full"
+         onKeyDown={(e) => {
++          if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || isSuggestionOpen) return;
+           if (
+             e.key === "/" &&
+             !e.metaKey &&
+diff --git a/src/wolfcha/components/game/VoiceRecorder.tsx b/src/wolfcha/components/game/VoiceRecorder.tsx
+index 52b0165c..32459ac6 100644
+--- a/src/wolfcha/components/game/VoiceRecorder.tsx
++++ b/src/wolfcha/components/game/VoiceRecorder.tsx
+@@ -367,6 +367,9 @@ export const VoiceRecorder = forwardRef<VoiceRecorderHandle, VoiceRecorderProps>
+     [prepare, start, stop]
+   );
+ 
++  // This port has no speech-to-text service. Do not report a microphone failure on every turn.
++  if (!sttEnabled) return null;
++
+   const buttonClassName = cn(
+     "h-8 px-3 rounded text-xs font-medium border transition-all flex items-center gap-1.5 cursor-pointer",
+     sttDisabled || isBusy ? "opacity-40 cursor-not-allowed" : "",
+diff --git a/src/wolfcha/i18n/messages/en.json b/src/wolfcha/i18n/messages/en.json
+index 31e4233a..a4a667fe 100644
+--- a/src/wolfcha/i18n/messages/en.json
++++ b/src/wolfcha/i18n/messages/en.json
+@@ -1047,11 +1047,11 @@
+     },
+     "nightGuard": {
+       "description": "Guard in action",
+-      "human": "Tap a player card to choose who to protect"
++      "human": "Pick who to protect"
+     },
+     "nightWolf": {
+       "description": "Werewolves in action",
+-      "human": "Tap a player card to choose a kill target"
++      "human": "Pick a target"
+     },
+     "nightWitch": {
+       "description": "Witch in action",
+@@ -1059,7 +1059,7 @@
+     },
+     "nightSeer": {
+       "description": "Seer in action",
+-      "human": "Tap a player card to choose who to check"
++      "human": "Pick who to check"
+     },
+     "nightResolve": {
+       "description": "Day breaks"
+@@ -1076,7 +1076,7 @@
+     },
+     "badgeElection": {
+       "description": "Sheriff election",
+-      "human": "Tap a player card to vote for sheriff",
++      "human": "Vote for sheriff",
+       "noVote": "You're a candidate; no vote needed"
+     },
+     "pkSpeech": {
+@@ -1091,7 +1091,7 @@
+     },
+     "dayVote": {
+       "description": "Vote phase",
+-      "human": "Tap a player card to vote",
++      "human": "Pick who to vote for",
+       "noVotePk": "You are in the PK; no vote needed",
+       "noVoteIdiot": "Idiot revealed — no voting rights"
+     },
+@@ -1100,15 +1100,15 @@
+     },
+     "badgeTransfer": {
+       "description": "Sheriff badge transfer",
+-      "human": "Tap a player card to choose a transfer target"
++      "human": "Pass the badge"
+     },
+     "hunterShoot": {
+       "description": "Hunter shot",
+-      "human": "Tap a player card to choose your shot target"
++      "human": "Pick a target"
+     },
+     "whiteWolfKingBoom": {
+       "description": "White Wolf King self-destruct",
+-      "human": "Tap a player card to choose self-destruct target"
++      "human": "Choose who goes with you"
+     },
+     "gameEnd": {
+       "description": "Game over",
+@@ -1204,7 +1204,8 @@
+       "attackedTonight": "Tonight <highlight>{target}</highlight> was attacked by the werewolves.",
+       "healUsedNote": "(Antidote already used)",
+       "youCan": "You can",
+-      "saveAction": "save them",
++      "poisonHint": "Tap a player to use poison.",
++      "saveAction": "Use antidote",
+       "saveSuffix": ".",
+       "noAttackTonight": "No one was attacked tonight.",
+       "poisonHintPrefix": " Or tap a player avatar to use ",
+@@ -1226,11 +1227,13 @@
+       "select": "Select"
+     },
+     "input": {
++      "mention": "Mention a player",
++      "sendAndFinish": "Send & finish",
+       "lastWordsPlaceholder": "Any last words?",
+       "defaultPlaceholder": "What do you think?",
+       "send": "Send",
+       "finishSpeech": "End speech",
+-      "finishSpeechHint": "Tap “End speech” after sending so the others can continue"
++      "finishSpeechHint": "Keep talking or end your turn."
+     }
+   },
+   "tutorialOverlay": {
+diff --git a/src/wolfcha/i18n/messages/zh-TW.json b/src/wolfcha/i18n/messages/zh-TW.json
+index 3e59e8b2..32c945cc 100644
+--- a/src/wolfcha/i18n/messages/zh-TW.json
++++ b/src/wolfcha/i18n/messages/zh-TW.json
+@@ -1047,11 +1047,11 @@
+     },
+     "nightGuard": {
+       "description": "守衛行動中",
+-      "human": "點選玩家卡片選擇要保護的玩家"
++      "human": "點頭像選守護對象"
+     },
+     "nightWolf": {
+       "description": "狼人行動中",
+-      "human": "點選玩家卡片選擇擊殺目標"
++      "human": "點頭像選襲擊對象"
+     },
+     "nightWitch": {
+       "description": "女巫行動中",
+@@ -1059,7 +1059,7 @@
+     },
+     "nightSeer": {
+       "description": "預言家行動中",
+-      "human": "點選玩家卡片選擇查驗目標"
++      "human": "點頭像選查驗對象"
+     },
+     "nightResolve": {
+       "description": "天亮了"
+@@ -1076,7 +1076,7 @@
+     },
+     "badgeElection": {
+       "description": "警徽評選",
+-      "human": "點選玩家卡片投票選警徽",
++      "human": "點頭像投警長票",
+       "noVote": "你是候選人，無需投票"
+     },
+     "pkSpeech": {
+@@ -1091,7 +1091,7 @@
+     },
+     "dayVote": {
+       "description": "投票階段",
+-      "human": "點選玩家卡片投票",
++      "human": "點頭像投票",
+       "noVotePk": "你是PK參與者，無需投票",
+       "noVoteIdiot": "白痴已翻牌，無投票權"
+     },
+@@ -1100,15 +1100,15 @@
+     },
+     "badgeTransfer": {
+       "description": "警長移交警徽",
+-      "human": "點選玩家卡片選擇移交物件"
++      "human": "點頭像移交警徽"
+     },
+     "hunterShoot": {
+       "description": "獵人開槍",
+-      "human": "點選玩家卡片選擇開槍目標"
++      "human": "點頭像選目標"
+     },
+     "whiteWolfKingBoom": {
+       "description": "白狼王自爆",
+-      "human": "點選玩家卡片選擇自爆帶走的目標"
++      "human": "選擇帶走的玩家"
+     },
+     "gameEnd": {
+       "description": "遊戲結束",
+@@ -1204,7 +1204,8 @@
+       "attackedTonight": "今晚 <highlight>{target}</highlight> 被狼人襲擊。",
+       "healUsedNote": "（解藥已用盡）",
+       "youCan": "你可以",
+-      "saveAction": "救ta",
++      "poisonHint": "點頭像選擇毒藥目標",
++      "saveAction": "使用解藥",
+       "saveSuffix": "。",
+       "noAttackTonight": "今晚無人被襲擊。",
+       "poisonHintPrefix": " 或者點選玩家頭像使用",
+@@ -1226,11 +1227,13 @@
+       "select": "選擇"
+     },
+     "input": {
++      "mention": "提及玩家",
++      "sendAndFinish": "傳送並結束",
+       "lastWordsPlaceholder": "有什麼想說的？",
+       "defaultPlaceholder": "你怎麼看？",
+       "send": "傳送",
+       "finishSpeech": "結束髮言",
+-      "finishSpeechHint": "發送後點「結束發言」，其他玩家才會接著說"
++      "finishSpeechHint": "繼續傳送，或結束發言"
+     }
+   },
+   "tutorialOverlay": {
+diff --git a/src/wolfcha/i18n/messages/zh.json b/src/wolfcha/i18n/messages/zh.json
+index fda53eeb..6e7cf022 100644
+--- a/src/wolfcha/i18n/messages/zh.json
++++ b/src/wolfcha/i18n/messages/zh.json
+@@ -1047,11 +1047,11 @@
+     },
+     "nightGuard": {
+       "description": "守卫行动中",
+-      "human": "点击玩家卡片选择要保护的玩家"
++      "human": "点头像选守护对象"
+     },
+     "nightWolf": {
+       "description": "狼人行动中",
+-      "human": "点击玩家卡片选择击杀目标"
++      "human": "点头像选袭击对象"
+     },
+     "nightWitch": {
+       "description": "女巫行动中",
+@@ -1059,7 +1059,7 @@
+     },
+     "nightSeer": {
+       "description": "预言家行动中",
+-      "human": "点击玩家卡片选择查验目标"
++      "human": "点头像选查验对象"
+     },
+     "nightResolve": {
+       "description": "天亮了"
+@@ -1076,7 +1076,7 @@
+     },
+     "badgeElection": {
+       "description": "警徽评选",
+-      "human": "点击玩家卡片投票选警徽",
++      "human": "点头像投警长票",
+       "noVote": "你是候选人，无需投票"
+     },
+     "pkSpeech": {
+@@ -1091,7 +1091,7 @@
+     },
+     "dayVote": {
+       "description": "投票阶段",
+-      "human": "点击玩家卡片投票",
++      "human": "点头像投票",
+       "noVotePk": "你是PK参与者，无需投票",
+       "noVoteIdiot": "白痴已翻牌，无投票权"
+     },
+@@ -1100,15 +1100,15 @@
+     },
+     "badgeTransfer": {
+       "description": "警长移交警徽",
+-      "human": "点击玩家卡片选择移交对象"
++      "human": "点头像移交警徽"
+     },
+     "hunterShoot": {
+       "description": "猎人开枪",
+-      "human": "点击玩家卡片选择开枪目标"
++      "human": "点头像选目标"
+     },
+     "whiteWolfKingBoom": {
+       "description": "白狼王自爆",
+-      "human": "点击玩家卡片选择自爆带走的目标"
++      "human": "选择带走的玩家"
+     },
+     "gameEnd": {
+       "description": "游戏结束",
+@@ -1204,7 +1204,8 @@
+       "attackedTonight": "今晚 <highlight>{target}</highlight> 被狼人袭击。",
+       "healUsedNote": "（解药已用尽）",
+       "youCan": "你可以",
+-      "saveAction": "救ta",
++      "poisonHint": "点头像选择毒药目标",
++      "saveAction": "使用解药",
+       "saveSuffix": "。",
+       "noAttackTonight": "今晚无人被袭击。",
+       "poisonHintPrefix": " 或者点击玩家头像使用",
+@@ -1226,11 +1227,13 @@
+       "select": "选择"
+     },
+     "input": {
++      "mention": "提及玩家",
++      "sendAndFinish": "发送并结束",
+       "lastWordsPlaceholder": "有什么想说的？",
+       "defaultPlaceholder": "你怎么看？",
+       "send": "发送",
+       "finishSpeech": "结束发言",
+-      "finishSpeechHint": "发送后点「结束发言」，其他玩家才会接着说"
++      "finishSpeechHint": "继续发送，或结束发言"
+     }
+   },
+   "tutorialOverlay": {
+diff --git a/src/wolfcha/mobile.css b/src/wolfcha/mobile.css
+index f80c43b6..850e9931 100644
+--- a/src/wolfcha/mobile.css
++++ b/src/wolfcha/mobile.css
+@@ -460,3 +460,197 @@
+   display:inline-flex; align-items:center; justify-content:center; gap:5px;
+   min-height:44px; height:auto; padding:8px 10px; font-size:14px;
+ }
++
++/* A match has its own day/night cycle. Keep interactive controls legible in
++   that phase even if the player uses the opposite app colour mode. */
++:root .ww-scope {
++  --wc-action:var(--color-primary-strong,#166844);
++  --wc-action-ink:white;
++  --wc-highlight:#236546;
++  --wc-risk:#a22d36;
++  --wc-night-line:#ffffff29;
++}
++:root[data-theme=dark] .ww-scope {
++  --wc-action:#a9ebd2;
++  --wc-action-ink:#15232b;
++  --wc-highlight:#ace7d1;
++  --wc-risk:#ffabae;
++}
++@supports (color:color-mix(in srgb,white,black)) {
++  :root .ww-scope { --wc-action:color-mix(in srgb,var(--color-primary-strong) 75%,#101827); }
++  :root[data-theme=dark] .ww-scope { --wc-action:color-mix(in srgb,var(--color-primary-strong) 26%,white); }
++}
++:root .ww-scope .wc-dialog-area .wc-action-btn,
++:root .ww-scope .wc-speech-tools button,
++:root .ww-scope .wc-selection-confirm button {
++  display:inline-flex;
++  justify-content:center;
++  align-items:center;
++  text-align:center;
++  gap:5px;
++  min-height:44px;
++  min-width:0;
++  height:auto;
++  padding:7px 11px;
++  border-radius:12px;
++  font:600 14px/1.4 system-ui,sans-serif;
++  letter-spacing:normal;
++  text-transform:none;
++  white-space:normal;
++  overflow-wrap:anywhere;
++  background:var(--bg-secondary);
++  color:var(--text-primary);
++  border:1px solid var(--border-color);
++  box-shadow:none;
++}
++:root .ww-scope .wc-dialog-area .wc-action-btn--primary,
++:root .ww-scope .wc-speech-tools>div>button:first-of-type:not(:disabled),
++:root .ww-scope .wc-speech-tools[data-sent=true]>div>button:last-of-type,
++:root .ww-scope .wc-selection-confirm button.wc-selection-confirm__ok {
++  background:var(--wc-action);
++  color:var(--wc-action-ink);
++  border-color:transparent;
++}
++:root .ww-scope .wc-dialog-area .wc-action-btn--danger,
++:root .ww-scope .wc-selection-confirm button.wc-selection-confirm__ok--danger {
++  background:#a3323c;
++  color:white;
++  border-color:transparent;
++}
++:root .ww-scope .wc-action-btn svg,
++:root .ww-scope .wc-selection-confirm button svg { flex:none; }
++:root .ww-scope .wc-selection-confirm { padding:6px 10px; box-shadow:none; background:var(--bg-card); }
++:root .ww-scope .wc-selection-label { min-width:0; display:grid; gap:1px; text-align:start; flex:1; }
++:root .ww-scope .wc-selection-label strong { font-size:13px; line-height:1.3; }
++:root .ww-scope .wc-selection-label>span { font-size:12px; line-height:1.35; font-weight:500; }
++:root .ww-scope .wc-speech-input {
++  min-height:0;
++  height:auto;
++  padding:0!important;
++  gap:8px;
++  background:transparent;
++  border:0;
++  box-shadow:none;
++}
++:root .ww-scope .wc-compose-editor {
++  position:relative;
++  padding:7px 48px 6px 11px;
++  background:var(--bg-main);
++  border:1px solid var(--border-color);
++  border-radius:13px;
++  min-height:56px;
++}
++:root .ww-scope .wc-compose-editor:focus-within { border-color:var(--wc-action); }
++:root .ww-scope .wc-compose-editor .wc-input-field {
++  padding:0!important;
++  min-height:40px!important;
++  max-height:100px!important;
++  font:400 16px/1.42 system-ui,sans-serif!important;
++  overflow-wrap:anywhere;
++  overflow-y:auto;
++  color:var(--text-primary);
++}
++:root .ww-scope .wc-compose-editor>.pointer-events-none { left:11px; top:8px; right:46px; font:400 15px/1.45 system-ui,sans-serif; color:var(--text-muted); }
++:root .ww-scope .wc-mention-open {
++  position:absolute;
++  display:grid;
++  place-items:center;
++  width:44px;
++  height:44px;
++  top:3px;
++  right:3px;
++  border-radius:10px;
++  color:var(--wc-action);
++  background:var(--bg-secondary);
++  font:650 19px/1 system-ui,sans-serif;
++}
++:root .ww-scope .wc-speech-tools>div { display:grid; grid-template-columns:1fr 1.18fr; gap:7px; }
++:root .ww-scope .wc-speech-tools button { padding-inline:5px; font-size:13px; }
++:root .ww-scope .wc-speech-tools>span { font:500 12px/1.4 system-ui,sans-serif; animation:none; color:var(--text-secondary); }
++:root .ww-scope .wc-speech-tools button:disabled { opacity:.65; }
++:root .wc-mention-suggest {
++  position:fixed;
++  z-index:90;
++  overflow:auto;
++  overscroll-behavior:contain;
++  padding:4px;
++  width:min(280px,calc(100vw - 24px))!important;
++  color:var(--color-fg);
++  background:var(--color-surface);
++  border:1px solid var(--color-border);
++  border-radius:14px;
++  box-shadow:0 8px 30px #08142b33;
++  font:500 14px/1.4 system-ui,sans-serif;
++}
++:root .wc-mention-suggest button {
++  display:flex;
++  align-items:center;
++  width:100%;
++  gap:8px;
++  padding:6px 9px;
++  white-space:normal;
++  overflow-wrap:anywhere;
++  text-align:left;
++  min-height:44px;
++  color:inherit;
++  border-radius:9px;
++}
++:root .wc-mention-suggest>div { padding:9px; color:inherit; }
++:root .wc-mention-suggest button[data-highlighted=true],
++:root .wc-mention-suggest button:hover { background:var(--color-muted); }
++:root .wc-mention-suggest img { height:30px; width:30px; flex:none; border-radius:50%; object-fit:cover; }
++:root .ww-scope .wc-ballot-panel { border-radius:15px; padding:9px 11px; margin-bottom:4px; background:var(--bg-card); }
++:root .ww-scope .wc-ballot-panel .wc-voting-progress>div+div { margin-top:6px; }
++:root .ww-scope .wc-ballot-panel .wc-voting-progress-row {
++  padding:6px 8px;
++  border-radius:10px;
++  gap:4px;
++  color:var(--text-primary);
++}
++:root .ww-scope .wc-voting-progress-row>div:first-child>div { flex:1; min-width:0; }
++:root .ww-scope .wc-voting-progress-row>div:first-child>div>span:first-child { flex-shrink:0; color:var(--text-primary); font-size:13px; }
++:root .ww-scope .wc-voting-progress-row .truncate { max-width:none; }
++:root .ww-scope .wc-voting-progress-row>div:first-child>span { margin-inline-start:auto; flex:none; font-weight:650; color:var(--wc-action); }
++:root .ww-scope .wc-voting-progress-row>div:last-child>span { font-size:11px; }
++:root .ww-scope .wc-panel { font-family:system-ui,sans-serif; }
++:root .ww-scope .wc-panel .text-lg { font-size:15px; line-height:1.55; overflow-wrap:anywhere; }
++:root .ww-scope .wc-badge-signup>div:last-child,
++:root .ww-scope .wc-witch-actions,
++:root .ww-scope .wc-witch-panel>div:last-child {
++  display:flex;
++  gap:8px;
++  border:none;
++  margin-top:9px;
++  padding:0;
++}
++:root .ww-scope :is(.wc-badge-signup,.wc-witch-actions,.wc-witch-panel) .wc-action-btn { flex:1; }
++:root .ww-scope .wc-risk { color:var(--wc-risk); }
++:root .ww-scope .wc-witch-hint { margin-top:6px; font-size:13px; color:var(--text-secondary); line-height:1.45; }
++:root[data-theme=dark] .ww-scope .wc-panel :is([class*="color-danger"], [class*="color-wolf"]) { --color-danger:#ffb2b0; --color-wolf:#ffb2b0; }
++:root[data-theme=dark] .ww-scope .wc-panel { --color-seer:#b2d5ff; --color-success:#96e7c4; --color-warning:#ffe1a4; }
++:root .ww-scope [data-badge-transfer]>div:first-child { text-align:start; padding:8px; color:var(--text-primary); background:var(--bg-secondary); border-color:var(--border-color); }
++:root .ww-scope [data-badge-transfer]>div:first-child>* { color:inherit; margin:0; }
++:root .ww-scope [data-badge-transfer]>div:nth-child(2) { display:none; }
++:root .ww-scope [data-badge-transfer]>div:last-child { margin-top:8px; padding-top:0; border:none; }
++:root .ww-scope [data-badge-transfer] button { border-radius:12px; color:var(--wc-risk); min-height:44px; }
++@media(max-width:767px) {
++  :root .ww-scope .wc-turn-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
++  :root .ww-scope .wc-phase-badge[data-action-required=true] { background:var(--wc-action); color:var(--wc-action-ink); border:0; }
++  :root .ww-scope .wc-phase-badge[data-action-required=true]>span { color:inherit; }
++  :root .ww-scope .wc-topbar__info .wc-phase-badge { font:600 12px/1.35 system-ui,sans-serif!important; padding:6px 8px!important; }
++  :root .ww-scope .wc-topbar__item { font:500 12px/1.4 system-ui,sans-serif!important; }
++  :root .ww-scope .wc-topbar__item .font-serif { font:650 13px/1.4 system-ui,sans-serif!important; }
++  :root .ww-scope .wc-dialog-bottom { max-height:72%!important; }
++  :root .ww-scope .wc-dialog-bottom .wc-panel .mt-4.border-t { margin-top:8px; padding-top:8px; }
++  :root .ww-scope .wc-dialog-bottom .wc-panel .border-t:empty { display:none; }
++  :root .ww-scope .wc-dialog-history>div.absolute.inset-0 { padding-top:46px!important; }
++  :root .ww-scope .wc-dialog-history>div.absolute.inset-0.wc-event-pane { padding-top:50px!important; }
++  :root .ww-scope[data-wc-typing] {
++    height:var(--wc-keyboard-height)!important;
++    top:var(--wc-keyboard-top)!important;
++    bottom:auto!important;
++  }
++  :root .ww-scope[data-wc-typing] :is(.wc-mobile-player-bar,.wc-topbar__info) { display:none!important; }
++  :root .ww-scope[data-wc-typing] .wc-dialog-bottom { max-height:92%!important; }
++  :root .ww-scope[data-wc-typing] .wc-compose-editor .wc-input-field { max-height:65px!important; }
++}
+diff --git a/test/unit/tableMoveLog.test.ts b/test/unit/tableMoveLog.test.ts
+index bb144472..b75cec76 100644
+--- a/test/unit/tableMoveLog.test.ts
++++ b/test/unit/tableMoveLog.test.ts
+@@ -5,10 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
+ import { TableMoveLog } from '../../src/components/tableGames/TableMoveLog.js';
+ import { newGomoku } from '../../src/lib/gomoku.js';
+ import { dealLandlord } from '../../src/lib/landlord.js';
+-import { newLudo, rollLudo } from '../../src/lib/ludo.js';
++import { moveLudo, newLudo, rollLudo } from '../../src/lib/ludo.js';
+ import type { TableRoomGameState, TableRoomView } from '../../src/lib/tableGameRoomTypes.js';
+ 
+-function log(gameState: TableRoomGameState) {
++function log(gameState: TableRoomGameState, initialPlayer?: number) {
+   const table: TableRoomView = {
+     id: 'PRIVATE_ROOM', game: gameState.kind, gameState, language: 'en', revision: 9, phase: 'playing',
+     selfSeat: 0, hostSeat: 0, createdAt: 0, updatedAt: 0, serverTime: 1, round: 1,
+@@ -18,7 +18,7 @@ function log(gameState: TableRoomGameState) {
+       characterId: 'PRIVATE_CHARACTER', avatar: '/PRIVATE_AVATAR', online: true, ready: true,
+     })),
+   };
+-  const html = renderToStaticMarkup(createElement(TableMoveLog, { table }));
++  const html = renderToStaticMarkup(createElement(TableMoveLog, { table, initialPlayer }));
+   assert.doesNotMatch(html, /PRIVATE_/);
+   return html;
+ }
+@@ -48,3 +48,21 @@ test('flight log distinguishes a skipped roll from a pending plane selection', (
+   assert.match(log({ kind: 'ludo', state: rollLudo(state, 6) }), /table-log-empty/);
+   assert.match(log({ kind: 'ludo', state: rollLudo(state, 3) }), /class="table-log-die"[^>]*>3</);
+ });
++
++test('a player filter keeps original Gomoku move numbers for replay, including seat zero', () => {
++  const state = newGomoku();
++  state.moves = [{ row: 7, col: 7, stone: 1 }, { row: 7, col: 8, stone: 2 }, { row: 6, col: 8, stone: 1 }];
++  const game = { kind: 'gomoku', state } as const;
++  assert.deepEqual(log(game, 0).match(/data-review="\d+"/g), ['data-review="3"', 'data-review="1"']);
++  assert.deepEqual(log(game, 1).match(/data-review="\d+"/g), ['data-review="2"']);
++  assert.doesNotMatch(log(game, 0), /I8/);
++});
++
++test('only a completed flight has a route, and only for its own seat', () => {
++  const passed = rollLudo(newLudo(), 3);
++  const moved = moveLudo(rollLudo(passed, 6), 0);
++  const game = { kind: 'ludo', state: moved } as const;
++  assert.match(log(game, 1), /table-flight-path/);
++  assert.doesNotMatch(log(game, 0), /table-flight-path/);
++  assert.match(log(game, 2), /role="status"/);
++});
