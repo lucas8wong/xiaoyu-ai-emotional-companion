@@ -1,0 +1,618 @@
+diff --git a/src/components/RoleplayChatModelPicker.tsx b/src/components/RoleplayChatModelPicker.tsx
+index 3bb85af0..4c95cbc3 100644
+--- a/src/components/RoleplayChatModelPicker.tsx
++++ b/src/components/RoleplayChatModelPicker.tsx
+@@ -61,6 +61,8 @@ export default forwardRef<RoleplayChatModelPickerHandle, RoleplayChatModelPicker
+   const economyLabel = getLang() === 'en' ? 'Economy' : getLang() === 'zh-TW' ? '經濟' : '经济';
+   const economyLevel = (model: string) => sta1nModel(model)?.thinking ? 'Thinking' : model === 'sta1n:[次][抗截断]gemini-4-argon-high' ? 'High' : model === 'sta1n:[次][ASP]gemini-3.1-pro-preview' ? 'Preview' : null;
+   const chipLevel = economyLevel(current) || (current === 'deepseek' && thinkingLevel && thinkingLevel !== 'off' ? (thinkingLevel === 'high' ? 'High' : 'Max') : null);
++  const inReader = !chatMode && testId === 'rp-chat-model-picker';
++  const routeLabel = selectedEconomyModel ? economyRouteLabel(current, economyLabel) : '';
+   const choices = [
+     ...(thinkingLevel ? (['off', 'high', 'max'] as const).map(level => ({
+       value: 'deepseek' as StoryChatModel, level, name: 'DeepSeek V4.1' + (level === 'off' ? '' : level === 'high' ? ' High' : ' Max'),
+@@ -184,7 +186,7 @@ export default forwardRef<RoleplayChatModelPickerHandle, RoleplayChatModelPicker
+ 
+   return <>
+     <button ref={trigger} type="button" className="rp-model-chip disabled:opacity-60" disabled={disabled} data-testid={testId}
+-      aria-label={`${label || t('rpUnlimited')} · ${name}`}
++      aria-label={[label || t('rpUnlimited'), name, inReader && !unavailableName && routeLabel, inReader && chipLevel && !name.includes(chipLevel) && chipLevel].filter(Boolean).join(' · ')}
+       aria-haspopup="dialog" aria-expanded={visible} aria-controls={visible ? id : undefined}
+       onClick={() => {
+         if (visible) { requestClose(); return; }
+@@ -195,7 +197,10 @@ export default forwardRef<RoleplayChatModelPickerHandle, RoleplayChatModelPicker
+         setOpen(true);
+       }}>
+       <span className="rp-model-chip-copy">
+-        <span className="rp-model-chip-label">{label || t('rpUnlimited')}{selectedEconomyModel && <span className="rp-model-chip-level"><span className="rp-model-chip-level-separator"> · </span>{economyRouteLabel(current,economyLabel)}</span>}{chipLevel && <span className="rp-model-chip-level"><span className="rp-model-chip-level-separator"> · </span>{chipLevel}</span>}</span>
++        <span className="rp-model-chip-label">
++          {inReader && routeLabel ? routeLabel : <>{label || t('rpUnlimited')}{routeLabel && <span className="rp-model-chip-level"><span className="rp-model-chip-level-separator"> · </span>{routeLabel}</span>}</>}
++          {chipLevel && <span className="rp-model-chip-level"><span className="rp-model-chip-level-separator"> · </span>{chipLevel}</span>}
++        </span>
+         <span className="rp-model-chip-name">{unavailableName || (selectedEconomyModel ? selectedEconomyModel.name.replace(/ (High|Thinking|Preview)$/, '') : current === 'deepseek' && thinkingLevel ? 'DeepSeek V4.1' : name)}</span>
+       </span>
+       <ChevronDown className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index 6b987c00..588b1d48 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -8217,6 +8217,9 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+   /** 只数用户已经完成的剧情回合；开场白与模型重试不会虚增关系阶段。 */
+   // 服务端回合数包含被 256 条上限裁掉的旧回合；取两者较大值，「与你的旅程」不会在封顶后倒退
+   const currentJourneyRounds = Math.max(journeyRounds, sideStoryTurnBase + messages.filter(m => m.role === 'user').length);
++  const journeyTurn = organizationProgressCopy().turn.replace('{n}', String(currentJourneyRounds));
++  const journalTitle = getLang() === 'en' ? 'Story journal' : getLang() === 'zh-TW' ? '故事手帳' : '故事手帐';
++  const journalShort = getLang() === 'en' ? 'Journal' : getLang() === 'zh-TW' ? '手帳' : '手帐';
+   let replyTurn=sideStoryTurnBase;
+   const sideStoryReplyTurns=messages.map(message=>{if(message.role==='user')replyTurn++;return replyTurn;});
+   /** 「剧情中」身份条只在**开局**显示：发出第一条消息即视为已进入对话，自动收起（2026-10-11 用户口径） */
+@@ -8651,7 +8654,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       >
+       <div className="min-h-0 overflow-hidden">
+       <div ref={chatControlsRef} className="relative z-20 flex-shrink-0 border-b border-gray-100/70 px-3 py-1.5 chrome-white-top backdrop-blur-md" data-testid="rp-chat-controls">
+-        <div className="flex items-center gap-1.5">
++        <div className="rp-reading-controls">
+           <button
+             ref={chatControlsToggleRef}
+             type="button"
+@@ -8703,6 +8706,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           <button
+             type="button"
+             data-testid="rp-memory-entry"
++            aria-describedby="rp-current-journal"
+             onPointerEnter={warmMemoryEntrance} onPointerDown={warmMemoryEntrance} onFocus={warmMemoryEntrance}
+             aria-haspopup="dialog"
+             aria-expanded={memoryOpen}
+@@ -8717,7 +8721,16 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           >
+             <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_0%,rgba(109,93,251,0.42),transparent_48%),radial-gradient(circle_at_90%_110%,rgba(245,163,199,0.24),transparent_46%)]" style={keepsakeTheme(collectionThemeId).artwork ? { backgroundImage: `linear-gradient(${keepsakeTheme(collectionThemeId).skyTint},${keepsakeTheme(collectionThemeId).skyTint}),url(${keepsakeTheme(collectionThemeId).artwork})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {backgroundImage:'linear-gradient(120deg,color-mix(in srgb,var(--color-primary) 25%,transparent),transparent)'}} aria-hidden="true" />
+             <Sparkles className="relative h-4 w-4 shrink-0" style={{color:'color-mix(in srgb,var(--color-primary) 45%,#fff)'}} strokeWidth={2} aria-hidden="true" />
+-            <span className="relative rp-dock-copy text-white/[0.88]"><span className="rp-dock-label">{getLang()==='en'?'Story journal':getLang()==='zh-TW'?'故事手帳':'故事手帐'}</span><span aria-live="polite" data-testid="organization-badge" className="rp-dock-value text-white/70"><span>{organizationProgressCopy().turn.replace('{n}',String(currentJourneyRounds))}</span>{organizationBadge?.phase&&<span data-testid="rp-journal-status" title={organizationBadge.rejected?organizationBillingCopy().badgeReview:organizationPhaseLabel(organizationBadge.phase)}>{storyJournalStatusLabel(organizationBadge.phase,!!organizationBadge.rejected)}</span>}</span></span>
++            <span className="relative rp-dock-copy" aria-live="polite" data-testid="organization-badge" id="rp-current-journal">
++              {organizationBadge?.phase ? <>
++                <span className="rp-dock-label" title={journalTitle + ' · ' + journeyTurn}>
++                  {journalShort} <span>{getLang() === 'en' ? '#' + currentJourneyRounds : journeyTurn}</span>
++                </span>
++                <span className="rp-dock-value" data-testid="rp-journal-status" title={organizationBadge.rejected ? organizationBillingCopy().badgeReview : organizationPhaseLabel(organizationBadge.phase)}>
++                  {storyJournalStatusLabel(organizationBadge.phase, !!organizationBadge.rejected)}
++                </span>
++              </> : <><span className="rp-dock-label">{journalTitle}</span><span className="rp-dock-value">{journeyTurn}</span></>}
++            </span>
+             <ChevronRight className="relative h-3.5 w-3.5 shrink-0 text-white/55" strokeWidth={2} aria-hidden="true" />
+ 
+           </button>
+diff --git a/src/components/StoryHistoryOmissionNotice.tsx b/src/components/StoryHistoryOmissionNotice.tsx
+index feccd8ff..46415023 100644
+--- a/src/components/StoryHistoryOmissionNotice.tsx
++++ b/src/components/StoryHistoryOmissionNotice.tsx
+@@ -2,9 +2,19 @@ import {getLang} from '../i18n';
+ import {storyTurnPreviewCopy} from '../i18n/storyTurnPreview';
+ import type {StoryTurnPreview} from '../lib/storyTurnPreview';
+ 
+-export default function StoryHistoryOmissionNotice({omission,receipt=false}:{omission:NonNullable<StoryTurnPreview['temporaryHistoryOmission']>;receipt?:boolean}){
++export default function StoryHistoryOmissionNotice({omission,receipt=false,compact=false}:{omission:NonNullable<StoryTurnPreview['temporaryHistoryOmission']>;receipt?:boolean;compact?:boolean}){
+   const lang=getLang(),copy=storyTurnPreviewCopy[lang];
+   const ranges=omission.ranges.map(({from,to})=>from===to?String(from):from+'\u2013'+to).join(lang==='en'?', ':'\u3001');
++  if (compact) {
++    const lines = {
++      'zh-CN': ['预计略过', '已略过', '轮，原文仍在存档里。'],
++      'zh-TW': ['預計略過', '已略過', '輪，原文仍在存檔裡。'],
++      en: ['May skip turns', 'Skipped turns', '. Full text is still saved.'],
++    }[lang];
++    return <div role="status" data-testid="story-temporary-history">
++      {lines[receipt ? 1 : 0]} <strong className="tabular-nums">{ranges}</strong>{lines[2]}
++    </div>;
++  }
+   return <div role="status" data-testid="story-temporary-history" className="min-w-0 text-xs leading-relaxed">
+     <p>{receipt?copy.usedRecent:copy.continueRecent}</p>
+     <p className="break-words">{copy.skippedTurns} <span className="tabular-nums">{ranges}</span></p>
+diff --git a/src/components/StoryHistoryWindowNotice.tsx b/src/components/StoryHistoryWindowNotice.tsx
+index aa7cdc4e..43256cc6 100644
+--- a/src/components/StoryHistoryWindowNotice.tsx
++++ b/src/components/StoryHistoryWindowNotice.tsx
+@@ -7,29 +7,31 @@ import StoryHistoryOmissionNotice from './StoryHistoryOmissionNotice';
+ 
+ type Selection = {window?: StoryRecentHistoryWindow; omission?: StoryTurnPreview['temporaryHistoryOmission']};
+ 
+-function RangeRows({selection, onOrganize}: {selection: StoryRecentHistoryWindow; onOrganize?: () => void}) {
++function RangeRows({ranges, compact = false}: {ranges: ReturnType<typeof displayStoryHistoryRanges>; compact?: boolean}) {
+   const c = organizationBillingCopy();
+-  const {full, summaryOnly, uncovered} = displayStoryHistoryRanges(selection);
++  const {full, summaryOnly, uncovered} = ranges;
+   const lang = getLang();
+   const rows = [
+-    {key: 'full', label: c.dialogueLabel, spans: full},
+-    {key: 'summary', label: c.chapterLabel, spans: summaryOnly},
+-    {key: 'uncovered', label: c.uncoveredLabel, spans: uncovered},
++    {key: 'full', label: c.dialogueLabel, short: c.compactDialogue, spans: full},
++    {key: 'summary', label: c.chapterLabel, short: c.compactChapter, spans: summaryOnly},
++    {key: 'uncovered', label: c.uncoveredLabel, short: c.compactSkipped, spans: uncovered},
+   ].filter(row => row.spans.length > 0);
+   if (!rows.length) return <p>{c.none}</p>;
+-  return <>
+-    <dl className="space-y-1">
+-      {rows.map(({key, label, spans}) => {
++  const unit = lang === 'en' ? '' : lang === 'zh-TW' ? '輪' : '轮';
++  return (
++    <dl className="rp-reference-ranges">
++      {rows.map(({key, label, short, spans}) => {
+         const single = spans.length === 1 && spans[0].from === spans[0].to;
+         const numbers = spans.map(({from, to}) => from === to ? String(from) : from + '–' + to);
+-        return <div key={key} data-reference={key} className="flex flex-wrap items-baseline gap-x-2">
+-          <dt className="font-medium">{label}</dt>
+-          <dd className="min-w-0 break-words tabular-nums">{(single ? c.oneTurn : c.turnRanges).replace('{ranges}', numbers.join(lang === 'en' ? ', ' : '、'))}</dd>
++        const range = numbers.join(lang === 'en' ? ', ' : '、');
++        const description = (single ? c.oneTurn : c.turnRanges).replace('{ranges}', range);
++        return <div key={key} data-reference={key} title={label + ' · ' + description}>
++          <dt>{compact ? <><span className="sr-only">{label}</span><span aria-hidden="true">{short}</span></> : label}</dt>
++          <dd>{compact ? <><span className="sr-only">{description}</span><span aria-hidden="true">{range}{unit}</span></> : description}</dd>
+         </div>;
+       })}
+     </dl>
+-    {!!uncovered.length && onOrganize && <button type="button" className="min-h-11 text-primary-text underline underline-offset-2" onClick={onOrganize}>{c.open}</button>}
+-  </>;
++  );
+ }
+ 
+ /** Standalone reference on the continuation control and in the journal. */
+@@ -39,7 +41,7 @@ export default function StoryHistoryWindowNotice({window: selection, continuatio
+   const c = organizationBillingCopy();
+   return <details className="min-w-0 break-words text-xs leading-relaxed text-ink" data-testid={continuation ? 'story-history-window-continuation' : 'story-history-window-preview'}>
+     <summary className="min-h-11 cursor-pointer py-2.5 focus-visible:outline-2">{continuation ? c.estimateContinuation : c.estimate}</summary>
+-    <div className="pb-2"><RangeRows selection={selection}/></div>
++    <div className="pb-2"><RangeRows ranges={displayStoryHistoryRanges(selection)}/></div>
+   </details>;
+ }
+ 
+@@ -54,25 +56,28 @@ export function StoryReferencePanel({preview, receipt, updating, onOrganize, onH
+   const selection = showLast ? receipt?.window : preview?.historyWindow;
+   const omission = showLast ? receipt?.omission : preview?.temporaryHistoryOmission;
+   const title = showLast ? c.receipt : c.estimate;
+-  // Only a single complete range fits on one line. Never compress gaps or a pending update.
+-  const oneRange = selection && !omission && !updating && !(hasNext && receipt)
+-    && selection.retainedRanges.length === 1 && !selection.chapterRanges?.length && !selection.omittedRanges.length;
+   // An empty first-turn forecast has nothing to explain in the composer.
+   if (!receipt && !omission && selection && !selection.retainedRanges.length && !selection.chapterRanges?.length && !selection.omittedRanges.length) return null;
+-  return <section data-testid="story-reference-panel" data-single-range={!!oneRange} aria-label={c.reference} className="mb-1 min-w-0 rounded-xl bg-primary-lighter px-3 py-1 text-xs leading-relaxed text-ink">
+-    <div className="flex flex-wrap items-center justify-between gap-x-2"><div className="min-w-0 flex-1">
+-    {hasNext && receipt ? <div role="group" aria-label={c.reference} className="flex flex-wrap gap-x-3">
+-      {([['next', c.estimate], ['last', c.receipt]] as const).map(([key, label]) => <button type="button" key={key} data-testid={'story-reference-' + key} aria-pressed={view === key}
+-        onClick={() => setView(key)} className={'min-h-11 border-b-2 focus-visible:outline-2 ' + (view === key ? 'border-current font-semibold text-primary-text' : 'border-transparent text-ink-soft')}>{label}</button>)}
+-    </div> : <p className="py-1 font-semibold">{title}</p>}
+-    </div><button type="button" data-testid="story-reference-hide" aria-label={c.hideReferenceLabel} title={c.hideReferenceLabel}
+-      className="min-h-11 rounded px-1 text-ink-soft underline underline-offset-2 focus-visible:outline-2"
+-      onClick={event=>{event.currentTarget.closest<HTMLElement>('[data-testid="rp-composer"]')?.focus({preventScroll:true});onHide();}}>{c.hideReference}</button></div>
+-    <div data-testid={showLast ? 'story-history-window-receipt' : 'story-history-window-preview'} aria-label={title} className="py-1">
+-      {selection ? <RangeRows selection={selection} onOrganize={showLast ? undefined : onOrganize}/>
+-        : omission ? <StoryHistoryOmissionNotice omission={omission} receipt={showLast}/>
+-        : showLast ? <p>{t('rpDegradedNotice')}</p>
+-        : <p role="status" data-testid="story-history-estimate-updating">{c.updatingReference}</p>}
++  const ranges = selection && displayStoryHistoryRanges(selection);
++  const canOrganize = !showLast && !!ranges?.uncovered.length;
++  const expanded = !!(hasNext && receipt) || !!omission || !!ranges &&
++    (ranges.uncovered.length > 0 || ranges.full.length + ranges.summaryOnly.length > 2);
++  return <section data-testid="story-reference-panel" aria-label={c.reference} className="rp-reference" data-detailed={expanded}>
++    <div className="rp-reference-main">
++      {hasNext && receipt ? <div role="group" aria-label={c.reference} className="rp-reference-switch">
++        {([['next', c.estimate, c.compactEstimate], ['last', c.receipt, c.compactReceipt]] as const).map(([key, label, short]) =>
++          <button type="button" key={key} data-testid={'story-reference-' + key} aria-pressed={view === key}
++            aria-label={label} title={label} onClick={() => setView(key)}>{short}</button>)}
++      </div> : <p className="rp-reference-title" title={title}>{showLast ? c.compactReceipt : c.compactEstimate}</p>}
++      <div data-testid={showLast ? 'story-history-window-receipt' : 'story-history-window-preview'} aria-label={title} className="rp-reference-body">
++        {ranges ? <RangeRows ranges={ranges} compact/>
++          : omission ? <StoryHistoryOmissionNotice omission={omission} receipt={showLast} compact/>
++          : showLast ? <p>{t('rpDegradedNotice')}</p>
++          : <p role="status" data-testid="story-history-estimate-updating">{c.updatingReference}</p>}
++      </div>
+     </div>
++    {canOrganize && <button type="button" className="rp-reference-organize" title={c.open} aria-label={c.open} onClick={onOrganize}>{c.compactOpen}</button>}
++    <button type="button" data-testid="story-reference-hide" aria-label={c.hideReferenceLabel} title={c.hideReferenceLabel}
++      onClick={event=>{event.currentTarget.closest<HTMLElement>('[data-testid="rp-composer"]')?.focus({preventScroll:true});onHide();}}>{c.hideReference}</button>
+   </section>;
+ }
+diff --git a/src/components/story-dialogs-finish.css b/src/components/story-dialogs-finish.css
+index 748dc154..787032d0 100644
+--- a/src/components/story-dialogs-finish.css
++++ b/src/components/story-dialogs-finish.css
+@@ -430,14 +430,75 @@
+ .rp-model-workspace[data-context="story"] .rp-model-popover-heading h2 { font-size: 16px; line-height: 1.4; }
+ .rp-model-workspace[data-context="story"] .rp-model-workspace-header { border-bottom: 1px solid rgb(var(--color-border-rgb) / .6); }
+ .rp-model-workspace[data-context="story"] .rp-model-workspace-body { padding-top: 10px; }
+-.rp-model-workspace[data-context="story"] .rp-model-card-title { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
++.rp-model-workspace[data-context="story"] .rp-model-options { grid-template-columns: minmax(0, 1fr); }
++.rp-model-workspace[data-context="story"] .rp-model-option {
++  min-width: 0;
++  background: var(--color-surface);
++  overflow-wrap: anywhere;
++}
++.rp-model-workspace[data-context="story"] .rp-model-card-title { display: inline; font-size: 14px; line-height: 1.4; }
++.rp-model-workspace[data-context="story"] .rp-model-card-copy .rp-model-chip-label {
++  display: inline-block;
++  margin-inline-end: 5px;
++  padding: 1px 5px;
++  border-radius: 5px;
++  font-size: 11px;
++  line-height: 1.45;
++  color: var(--color-primary-text);
++  background: rgb(var(--color-primary-rgb) / .09);
++}
+ .rp-model-workspace[data-context="story"] .rp-model-reason { font-size: 12px; line-height: 1.55; }
+-.rp-model-workspace[data-context="story"] .rp-model-option { background: var(--color-surface); }
++.rp-model-workspace[data-context="story"] .rp-model-card-end { min-width: 0; max-width: 44%; }
++.rp-model-workspace[data-context="story"] .rp-model-card-meta { min-width: 0; align-items: flex-end; }
++.rp-model-workspace[data-context="story"] .rp-model-cost { max-width: 100%; font-variant-numeric: tabular-nums; }
++.rp-model-workspace[data-context="story"] .rp-model-cache { max-width: 100%; white-space: normal; }
++.rp-model-workspace[data-context="story"] .rp-model-check:empty { display: none; }
+ .rp-model-workspace[data-context="story"] .rp-model-option[aria-pressed="true"] {
+   background: linear-gradient(105deg,rgb(var(--color-primary-rgb) / .13),rgb(var(--color-primary-rgb) / .035)),var(--color-surface);
+   border-color: var(--color-primary-text);
+ }
+ .rp-model-workspace[data-context="story"] .rp-model-option:disabled { opacity: .74; }
++/* Keep the name and reason together. Below phone width, the quote and
++   billing hint share their own line instead of crowding the title. */
++@media (max-width: 379px) {
++  .rp-model-workspace[data-context="story"] .rp-model-option {
++    display: grid;
++    grid-template-columns: minmax(0, 1fr);
++    gap: 5px;
++  }
++  .rp-model-workspace[data-context="story"] .rp-model-card-end { max-width: none; justify-content: space-between; }
++  .rp-model-workspace[data-context="story"] .rp-model-card-meta {
++    flex-flow: row wrap;
++    gap: 4px 6px;
++    align-items: center;
++  }
++}
++
++/* The failed-send picker lives outside the compact reading controls. */
++[data-testid="rp-recovery-model-picker"] { width: 100%; min-width: 0; justify-content: space-between; }
++[data-testid="rp-recovery-model-picker"] .rp-model-chip-copy { min-width: 0; overflow-wrap: anywhere; }
++[data-testid="rp-recovery-model-picker"] .rp-model-chip-label { font-size: 11px; line-height: 1.5; }
++[data-testid="rp-recovery-model-picker"] .rp-model-chip-name {
++  max-width: none;
++  white-space: normal;
++  overflow: visible;
++  text-overflow: clip;
++  font-size: 13px;
++  line-height: 1.45;
++}
++
++/* Size the segment group from its longest label. If the script adds a
++   third choice, the whole group can move below the section heading. */
++#rp-chat-controls-panel > [role="group"] { flex-wrap: wrap; row-gap: 3px; }
++#rp-chat-controls-panel > [role="group"] > span { font-size: 11px; }
++#rp-chat-controls-panel > [role="group"] > div {
++  display: grid;
++  grid-auto-flow: column;
++  grid-auto-columns: minmax(0, 1fr);
++  flex: 1 1 auto;
++  max-width: 100%;
++}
++#rp-chat-controls-panel button[aria-pressed] > span { overflow-wrap: break-word; }
+ .rp-status-panel #rp-status-fields button { background: var(--color-surface); border-radius: 12px; }
+ .rp-status-panel #rp-status-fields button[aria-pressed="true"] { background: rgb(var(--color-primary-rgb) / .14); color: var(--color-primary-text); border-color: currentColor; }
+ .rp-status-panel [role="switch"] > span > span { background: #fff; }
+diff --git a/src/components/story-reader-finish.css b/src/components/story-reader-finish.css
+index 98559163..3662eb59 100644
+--- a/src/components/story-reader-finish.css
++++ b/src/components/story-reader-finish.css
+@@ -231,28 +231,6 @@
+ }
+ /* Single reference heading plus range: the hide action spans both lines.
+    Two-tab receipts, chapter lists and older engines keep their full layout. */
+-[data-testid="rp-composer"] [data-testid="story-reference-panel"] {
+-  background: linear-gradient(110deg, rgb(var(--color-primary-rgb) / .12), rgb(var(--color-primary-rgb) / .04));
+-  border-radius: 16px 16px 10px 10px;
+-}
+-[data-testid="rp-composer"] [data-testid="story-reference-hide"] {
+-  text-decoration-color: rgb(var(--color-fg-rgb) / .36);
+-  text-underline-offset: 3px;
+-}
+-@supports selector(section:has(> div)) {
+-  [data-testid="rp-composer"] [data-testid="story-reference-panel"]:has(> div:first-child > div > p):has(> div > dl:only-child > div:only-child, [data-testid="story-history-estimate-updating"]) {
+-    --rp-ref-heading: contents;
+-    --rp-ref-pad: 0;
+-    display: grid;
+-    grid-template-columns: minmax(0, 1fr) auto;
+-    column-gap: 6px;
+-    align-items: center;
+-  }
+-  [data-testid="rp-composer"] [data-testid="story-reference-panel"] > div:first-child { display: var(--rp-ref-heading, flex); }
+-  [data-testid="rp-composer"] [data-testid="story-reference-panel"] > div:last-child,
+-  [data-testid="rp-composer"] [data-testid="story-reference-panel"] > div:first-child > div > p { padding-block: var(--rp-ref-pad, .25rem); }
+-  [data-testid="rp-composer"] [data-testid="story-reference-hide"] { grid-row: 1 / 3; grid-column: 2; }
+-}
+ [data-testid="rp-composer"] .rp-composer-tools {
+   grid-template-columns: minmax(48px, auto) 44px minmax(44px, auto) repeat(2, minmax(62px, 1fr));
+   gap: 4px;
+diff --git a/src/components/story-reading-layout.css b/src/components/story-reading-layout.css
+index df17e0fe..d3f8f01b 100644
+--- a/src/components/story-reading-layout.css
++++ b/src/components/story-reading-layout.css
+@@ -1,29 +1,172 @@
+ [data-testid="rp-transcript"] .rp-editable-line { width: 100%; flex-direction: row-reverse; align-items: center; gap: 6px; max-width: 100%; }
+ [data-testid="rp-transcript"] .rp-editable-line > .user-message-bubble { min-width: 0; max-width: 85%; }
+ [data-testid="rp-transcript"] .rp-editable-line > .justify-end { margin-top: 0; flex: none; }
+-/* A short estimate, the dialogue range and the 24-hour hide control fit together.
+-   The full multi-range explanation and last-reply switcher retain their own rows. */
+-[data-testid="rp-composer"] [data-testid="story-reference-panel"] {
+-  background: transparent;
+-  padding: 0 4px;
+-  margin-bottom: 1px;
+-  border-bottom: 1px solid var(--rp-tool-edge);
+-  border-radius: 0;
++
++/* A single reading rail. The route and the model each get a full line. */
++[data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] {
++  padding: 1px 9px 6px;
+ }
+-[data-testid="rp-chat-shell"] [data-testid="rp-composer"] [data-testid="story-reference-panel"][data-single-range="true"] {
++.rp-reading-controls {
++  display: grid;
++  grid-template-columns: minmax(60px, .88fr) minmax(0, 1.88fr) minmax(52px, .77fr) minmax(80px, 1.17fr);
++  align-items: stretch;
++  border-radius: 14px;
++  background: linear-gradient(110deg, rgb(var(--color-primary-rgb) / .07), rgb(var(--color-primary-rgb) / .022));
++  box-shadow: inset 0 0 0 1px rgb(var(--color-fg-rgb) / .09);
++}
++[data-testid="rp-chat-controls"] .rp-reading-controls > button {
++  min-width: 0 !important;
++  width: 100%;
++  max-width: none;
+   display: flex;
+   align-items: center;
+-  flex-wrap: wrap;
+-  gap: 0 7px;
++  justify-content: center;
++  gap: 0;
++  padding: 5px 4px;
++  min-height: 46px;
++  border-radius: 12px;
++}
++[data-testid="rp-chat-controls"] .rp-reading-controls > button::before { content: none; }
++.rp-reading-controls > button + button:not([data-testid="rp-memory-entry"])::after {
++  content: ""; position: absolute; left: 0; top: 23%; bottom: 23%; width: 1px;
++  background: var(--rp-tool-edge); pointer-events: none;
++}
++[data-testid="rp-chat-controls"] .rp-reading-controls > button[aria-expanded="true"]:not([data-testid="rp-memory-entry"]) {
++  background: var(--color-surface);
++  box-shadow: inset 0 0 0 1px var(--color-primary-text);
++}
++.rp-reading-controls > button > svg { display: none; }
++[data-testid="rp-chat-controls"] .rp-reading-controls .rp-model-chip[data-testid="rp-chat-model-picker"] > svg:last-child {
++  display: none;
++}
++[data-testid="rp-chat-controls"] .rp-reading-controls > button > span:last-of-type {
++  display: flex;
++  flex-direction: column;
++  flex: 1 1 auto;
++  flex-wrap: nowrap;
++  align-items: center;
++  min-width: 0;
++  max-width: 100%;
++  gap: 2px;
++  text-align: center;
++  line-height: 1.3;
++}
++[data-testid="rp-chat-controls"] .rp-reading-controls > button > span:last-of-type > span {
++  display: block;
++  max-width: 100%;
++  width: auto;
++  min-width: 0;
++  padding: 0;
++  line-height: 1.35;
++  white-space: normal;
++  overflow-wrap: anywhere;
++  font-variant-numeric: tabular-nums;
++}
++[data-testid="rp-chat-controls"] .rp-reading-controls .rp-model-chip-level { display: inline; margin: 0; font-weight: 550; }
++[data-testid="rp-chat-controls"] .rp-reading-controls .rp-model-chip-level-separator { display: inline; }
++[data-testid="rp-chat-controls"] .rp-reading-controls [data-testid="rp-memory-entry"] .rp-dock-label {
++  color: rgb(255 255 255 / .86);
++  font-variant-numeric: tabular-nums;
++}
++.rp-reading-controls .rp-dock-label > span { margin-inline-start: .25em; white-space: nowrap; }
++.rp-reading-controls .rp-model-chip .rp-model-chip-label::after {
++  content: ""; display: inline-block; width: 5px; height: 5px;
++  border: solid currentColor; border-width: 0 1.4px 1.4px 0;
++  margin: 0 2px 3px 7px; transform: rotate(45deg);
++}
++.rp-reading-controls .rp-model-chip[aria-expanded="true"] .rp-model-chip-label::after { transform: rotate(225deg); margin-bottom: 1px; }
++@media (min-width: 480px) {
++  [data-testid="rp-chat-controls"] .rp-reading-controls > button > span:last-of-type > span:last-child { font-size: 13px; }
++}
++@media (max-width: 379px) {
++  [data-testid="rp-chat-shell"] [data-testid="rp-chat-controls"] { padding-inline: 6px; }
++  .rp-reading-controls { grid-template-columns: minmax(55px, .83fr) minmax(0, 1.8fr) minmax(46px, .68fr) minmax(71px, 1.04fr); }
++  [data-testid="rp-chat-controls"] .rp-reading-controls > button { padding-inline: 2px; }
++  [data-testid="rp-chat-controls"] .rp-reading-controls > button > span:last-of-type > span:last-child { font-size: 11px; }
++}
++:root:lang(en) .rp-reading-controls { grid-template-columns: minmax(72px, 1.03fr) minmax(0, 1.8fr) minmax(44px, .68fr) minmax(76px, 1.11fr); }
++@media (max-width: 359px) {
++  :root:lang(en) .rp-reading-controls .rp-model-chip-label::after { display: none; }
++}
++@media (max-width: 309px) {
++  .rp-reading-controls, :root:lang(en) .rp-reading-controls { grid-template-columns: repeat(2, minmax(0,1fr)); }
++}
++@media (forced-colors: active) {
++  .rp-reading-controls > button { outline: 1px solid ButtonText; }
++}
++
++/* Preserve source and turn boundaries, including any uncovered turns. */
++.rp-reference {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  align-items: center;
++  column-gap: 6px;
++  padding-inline: 3px;
++  border-bottom: 1px solid var(--rp-tool-edge);
++  color: var(--color-fg);
++  font-size: 12px;
+   line-height: 1.45;
+-  --rp-ref-pad: 0;
+-  --rp-ref-heading: contents;
+-}
+-[data-testid="rp-composer"] [data-single-range="true"] > div:first-child { display: contents; }
+-[data-testid="rp-composer"] [data-single-range="true"] > div:first-child > div { flex: 0 1 auto; }
+-[data-testid="rp-composer"] [data-single-range="true"] [data-testid="story-reference-hide"] { order: 3; margin-inline-start: auto; }
+-[data-testid="rp-composer"] [data-single-range="true"] [data-reference="full"] { gap: 0 4px; }
+-[data-testid="rp-composer"] [data-testid="story-reference-hide"] { font-size: 12px; color: var(--color-muted-fg); }
++}
++.rp-reference-main, .rp-reference-ranges, .rp-reference-switch {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  min-width: 0;
++  gap: 3px 10px;
++}
++.rp-reference-main { padding: 3px 0; }
++.rp-reference-title { color: var(--color-primary-text); font-weight: 600; }
++.rp-reference-body { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
++.rp-reference[data-detailed="true"] {
++  grid-template-columns: minmax(0, 1fr) auto auto;
++  column-gap: 8px;
++  padding-bottom: 6px;
++}
++.rp-reference[data-detailed="true"] .rp-reference-main { display: contents; }
++.rp-reference[data-detailed="true"] .rp-reference-body { grid-column: 1 / -1; grid-row: 2; }
++.rp-reference[data-detailed="true"] [data-testid="story-reference-hide"] { grid-column: 3; grid-row: 1; }
++.rp-reference-organize { min-height: 40px; color: var(--color-primary-text); font-weight: 600; }
++.rp-reference [data-testid="story-temporary-history"] { line-height: 1.45; }
++.rp-reference-ranges > div {
++  display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline;
++  min-width: 0; max-width: 100%;
++}
++.rp-reference-ranges dt { color: var(--color-muted-fg); }
++.rp-reference-ranges dd { min-width: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
++.rp-reference-ranges dd > span[aria-hidden] { display: inline-block; max-width: 100%; }
++.rp-reference-ranges [data-reference="uncovered"] dt { color: var(--color-fg); }
++.rp-reference-ranges [data-reference="uncovered"] {
++  background: rgb(var(--color-primary-rgb) / .09); padding: 2px 6px; border-radius: 6px;
++}
++.rp-reference-switch { gap: 0 3px; }
++.rp-reference-switch button, .rp-reference [data-testid="story-reference-hide"] {
++  color: var(--color-muted-fg);
++  min-height: 40px;
++  padding-inline: 3px;
++  font-size: inherit;
++  border-radius: 8px;
++}
++.rp-reference-switch button[aria-pressed="true"] {
++  color: var(--color-primary-text);
++  font-weight: 650;
++  box-shadow: inset 0 -2px var(--color-primary-text);
++  border-radius: 0;
++}
++.rp-reference [data-testid="story-reference-hide"] { justify-self: end; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rp-tool-edge); }
++.rp-reference button:focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: -2px; }
++@media (max-width: 359px) {
++  .rp-reference { padding-inline: 0; gap: 3px; }
++  .rp-reference-main, .rp-reference-ranges { column-gap: 6px; }
++  .rp-reference-ranges > div { column-gap: 3px; }
++  .rp-reference[data-detailed="true"] { column-gap: 4px; }
++}
++@media (min-width: 420px) {
++  .rp-reference-main, .rp-reference-ranges { column-gap: 16px; }
++  .rp-reference-main { font-size: 13px; }
++}
++@media (min-width: 380px) and (max-width: 399px) {
++  [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button { padding-inline: 3px; }
++}
+ 
+ .rp-save-progress { margin-bottom: 6px; padding: 10px 12px 2px; border-radius: var(--wallet-radius); background: var(--wallet-paper); color: var(--wallet-ink); }
+ .rp-save-progress p { display: flex; align-items: center; gap: 7px; font-size: 13px; line-height: 1.5; }
+diff --git a/src/i18n/storyOrganization.ts b/src/i18n/storyOrganization.ts
+index e036ac7e..01ee5a34 100644
+--- a/src/i18n/storyOrganization.ts
++++ b/src/i18n/storyOrganization.ts
+@@ -39,6 +39,12 @@ const copy = {
+     noReceipts: "这个存档还没有已完成的整理账单。",
+     cost: "整理和剧情回复分别计费。回复费用以该次回复的用量详情为准。",
+     estimate: "下次发言预计参考",
++    compactEstimate: "预计参考",
++    compactReceipt: "上次实际",
++    compactDialogue: "原文",
++    compactChapter: "摘要",
++    compactSkipped: "未带入",
++    compactOpen: "章节整理",
+     estimateContinuation: "续写预计参考",
+     receipt: "上次回复实际参考",
+     dialogueLabel: "对话原文",
+@@ -107,6 +113,12 @@ const copy = {
+     noReceipts: "這個存檔還沒有已完成的整理帳單。",
+     cost: "整理和劇情回覆分別計費。回覆費用請見該次回覆的用量明細。",
+     estimate: "下次發言預計參考",
++    compactEstimate: "預計參考",
++    compactReceipt: "上次實際",
++    compactDialogue: "原文",
++    compactChapter: "摘要",
++    compactSkipped: "未帶入",
++    compactOpen: "章節整理",
+     estimateContinuation: "續寫預計參考",
+     receipt: "上次回覆實際參考",
+     dialogueLabel: "對話原文",
+@@ -175,6 +187,12 @@ const copy = {
+     noReceipts: "No completed organization charges for this save yet.",
+     cost: "Organization and story replies are charged separately. Check a reply’s usage details for its actual cost.",
+     estimate: "Next reply · estimate",
++    compactEstimate: "Estimate",
++    compactReceipt: "Last reply",
++    compactDialogue: "Text",
++    compactChapter: "Recap",
++    compactSkipped: "Omitted",
++    compactOpen: "Chapters",
+     estimateContinuation: "Continue · estimate",
+     receipt: "Last reply · actual",
+     dialogueLabel: "Full dialogue",
+diff --git a/test/unit/storyReferenceVisibility.test.ts b/test/unit/storyReferenceVisibility.test.ts
+index 4368034f..107217d6 100644
+--- a/test/unit/storyReferenceVisibility.test.ts
++++ b/test/unit/storyReferenceVisibility.test.ts
+@@ -5,6 +5,47 @@ import {renderToStaticMarkup} from 'react-dom/server';
+ import {getLang, setLang} from '../../src/i18n/index.js';
+ import {organizationBillingCopy} from '../../src/i18n/storyOrganization.js';
+ import StoryHistoryWindowNotice, {StoryReferencePanel} from '../../src/components/StoryHistoryWindowNotice.js';
++import type {StoryTurnPreview} from '../../src/lib/storyTurnPreview.js';
++
++const trial: StoryTurnPreview = {
++  total: 100, setup: 20, dialogue: 60, draft: 0, memoryTotal: 20, memoryLimit: 50, omittedItems: 0,
++  memory: {chapters: 20, pinned: 0, current: 0, historical: 0, retrieved: 0, format: 0},
++  retrievalPending: false,
++};
++
++test('compact references retain chapter boundaries, skipped ranges and the estimate vs receipt distinction', () => {
++  const original = getLang();
++  const historyWindow = {
++    retainedTurns: 3, retainedRanges: [{from: 61, to: 63}], chapterRanges: [{from: 1, to: 60}],
++    omittedTurns: 60, omittedRanges: [{from: 1, to: 60}],
++  };
++  const panel = (preview: StoryTurnPreview, withReceipt = false) => renderToStaticMarkup(createElement(StoryReferencePanel, {
++    preview, receipt: withReceipt ? {window: historyWindow} : null,
++    updating: false, onOrganize() {}, onHide() {},
++  }));
++  try {
++    for (const language of ['zh-CN', 'zh-TW', 'en'] as const) {
++      setLang(language);
++      const copy = organizationBillingCopy();
++      const simple = panel({...trial, historyWindow});
++      assert.match(simple, /data-detailed="false"/);
++      assert.match(simple, /data-reference="full".*61–63/);
++      assert.match(simple, /data-reference="summary".*1–60/);
++      assert.doesNotMatch(simple, /data-reference="uncovered"/);
++      const gap = panel({...trial, historyWindow: {...historyWindow, chapterRanges: [{from: 2, to: 51}]}}, true);
++      assert.match(gap, /data-detailed="true"/);
++      assert.match(gap, /data-reference="uncovered".*1.*52–60/);
++      for (const label of [copy.estimate, copy.receipt, copy.open]) assert.ok(gap.includes('aria-label="' + label + '"'));
++      const partial = panel({...trial, temporaryHistoryOmission: {
++        turns: 7, reason: 'chapter-organization-failed', ranges: [{from: 1, to: 4}, {from: 8, to: 10}],
++      }});
++      assert.match(partial, /story-temporary-history.*1–4.*8–10/);
++      assert.doesNotMatch(partial, /rp-reference-organize/);
++    }
++  } finally {
++    setLang(original);
++  }
++});
+ 
+ test('the automatic reference panel gives the hide duration and scope in each language', () => {
+   const original = getLang();
