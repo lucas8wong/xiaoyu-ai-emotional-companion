@@ -1,0 +1,268 @@
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index f5aa349d..0b048311 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -1325,7 +1325,8 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+    * 没点输入框就不显示，不给不写括号的人多一个常驻按钮。
+    */
+   const [composerFocused, setComposerFocused] = useState(false);
+-  const chatControlsHidden = useKeyboardVisible(viewportHeight, kbInset, composerFocused);
++  const [lengthInput, setLengthInput] = useState<HTMLInputElement | null>(null);
++  const chatControlsHidden = useKeyboardVisible(viewportHeight, kbInset, composerFocused || !!lengthInput);
+   const keyboardWasOpenRef = useRef(false);
+   useEffect(() => {
+     const open = chatControlsHidden;
+@@ -1884,6 +1885,32 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+    * 复用同文件 personalizationJump 的既有写法（pointerdown + keydown + 清理），不引新依赖。
+    */
+   const chatControlsRef = useRef<HTMLDivElement>(null);
++  // A keyboard opened inside the reader settings must not collapse its own input.
++  // Keep the panel interactive through the blur between tapping Save and its click.
++  const hideReadingControls = chatControlsHidden && !chatControlsOpen;
++  useLayoutEffect(() => {
++    if (!lengthInput) return;
++    if (!chatControlsOpen || !lengthInput.isConnected) {
++      setLengthInput(null);
++      return;
++    }
++    if (!chatControlsHidden) return;
++    const panel = lengthInput.closest<HTMLElement>('#rp-chat-controls-panel');
++    if (!panel) return;
++    const keepFieldVisible = () => {
++      const field = lengthInput.getBoundingClientRect();
++      const bounds = panel.getBoundingClientRect();
++      if (field.bottom > bounds.bottom || field.top < bounds.top) {
++        panel.scrollTop += field.top - bounds.top - (panel.clientHeight - field.height) / 2;
++      }
++    };
++    keepFieldVisible();
++    // The panel can finish resizing after the keyboard event.
++    if (typeof ResizeObserver === 'undefined') return;
++    const resize = new ResizeObserver(keepFieldVisible);
++    resize.observe(panel);
++    return () => resize.disconnect();
++  }, [lengthInput, chatControlsOpen, chatControlsHidden, viewportHeight]);
+   const chatControlsToggleRef = useRef<HTMLButtonElement>(null);
+   useModalBack(stage === 'chat' && chatControlsOpen, () => {
+     setChatControlsOpen(false);
+@@ -8605,8 +8632,6 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+             style={rpMorePos}
+             className="rp-reader-menu skin-popover-surface settings-modal-enter absolute z-50 overflow-y-auto overscroll-contain text-ink"
+           >
+-            <span className="pointer-events-none absolute -start-10 -top-12 h-28 w-28 rounded-full bg-primary/18 blur-2xl" aria-hidden="true" />
+-            <span className="pointer-events-none absolute -end-8 top-6 h-24 w-24 rounded-full bg-accent/10 blur-2xl" aria-hidden="true" />
+             {earlierCount > 0 && !earlierNoticeDismissed && (
+               <div data-testid="rp-earlier-notice" className="rp-menu-history" role="group">
+                 <button type="button" role="menuitem" data-testid="rp-earlier-notice-open"
+@@ -8706,8 +8731,8 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           + (showModeIdentity && !chatControlsHidden ? 'max-h-16 border-amber-200/70 bg-amber-50/85 opacity-100' : 'pointer-events-none max-h-0 border-transparent opacity-0')}
+       >
+         <div className="mx-auto flex max-w-2xl items-center gap-2 px-3 py-1.5">
+-          <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">{t('rpModeLabel')}</span>
+-          <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-amber-950/80">
++          <span className="shrink-0 rounded-full bg-amber-800 px-2 py-0.5 text-[10px] font-bold text-white">{t('rpModeLabel')}</span>
++          <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-amber-900">
+             {t('rpModeIdentity', { name: userName.trim() || s?.user.name || t('rpNameUnset'), title: s?.title || '' })}
+           </span>
+         </div>
+@@ -8715,10 +8740,10 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+ 
+       {/* 阅读控制坞：输入时收起整排；退出输入后恢复原来的设置展开状态。 */}
+       <div
+-        className={'relative z-20 grid flex-shrink-0 transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ' + (chatControlsHidden ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')}
+-        aria-hidden={chatControlsHidden}
++        className={'relative z-20 grid flex-shrink-0 transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ' + (hideReadingControls ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100')}
++        aria-hidden={hideReadingControls}
+         data-testid="rp-chat-controls-collapse"
+-        ref={el => { if (el) el.inert = chatControlsHidden; }}
++        ref={el => { if (el) el.inert = hideReadingControls; }}
+       >
+       <div className="min-h-0 overflow-hidden">
+       <div ref={chatControlsRef} className="relative z-20 flex-shrink-0 border-b border-gray-100/70 px-3 py-1.5 chrome-white-top backdrop-blur-md" data-testid="rp-chat-controls">
+@@ -8806,7 +8831,11 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+ 
+         {unlimitedNotice && <div className="mt-1 flex items-center gap-1 text-xs text-rose-700"><p role="alert" className="min-w-0 flex-1">{unlimitedNotice}</p><StoryNoticeClose testId="rp-model-notice-close" onClose={()=>setUnlimitedNotice('')}/></div>}
+         {chatControlsOpen && (
+-          <div id="rp-chat-controls-panel" data-testid="rp-chat-controls-panel" className="mt-1.5 space-y-1 rounded-[18px] bg-white/72 p-1.5 shadow-[inset_0_0_0_1px_rgba(36,59,46,0.08),0_8px_22px_rgba(36,59,46,0.08)]">
++          <div id="rp-chat-controls-panel" data-testid="rp-chat-controls-panel"
++            onFocusCapture={event => { if (event.target instanceof HTMLInputElement) setLengthInput(event.target); }}
++            onBlurCapture={() => setLengthInput(null)}
++            style={chatControlsHidden ? { maxHeight: Math.max(108, Math.min(300, viewportHeight - 210)) } : undefined}
++            className="mt-1.5 space-y-1 rounded-[18px] bg-white/72 p-1.5 shadow-[inset_0_0_0_1px_rgba(36,59,46,0.08),0_8px_22px_rgba(36,59,46,0.08)]">
+             <div role="group" aria-label={t('rpStyleSection')} className="flex min-h-11 items-center gap-1.5">
+               <span className="w-[4.25rem] shrink-0 px-1 text-[10px] font-semibold leading-tight text-gray-800">{t('rpStyleSection')}</span>
+               <div className="flex min-w-0 flex-1 rounded-full bg-gray-100/90 p-0.5">
+@@ -8988,7 +9017,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+                 <RPCover s={s} imgClass="w-full h-full" fallbackClass="text-base" />
+               </div>
+             )}
+-            <div className={'flex flex-col max-w-[85%] ' + (m.role === 'user' ? 'items-end' : 'items-start') + (canEdit && !branchOk ? ' rp-editable-line' : '')}>
++            <div className={'flex flex-col max-w-[85%] ' + (m.role === 'user' ? 'items-end' : 'items-start') + (multi ? ' rp-cast-column' : '') + (canEdit && !branchOk ? ' rp-editable-line' : '')}>
+               {multi ? (
+                 /* 群像：一段一个气泡。带标记的段落 = 该角色（自己的头像 + 名字 + 台词卡），
+                    没有标记的段落 = 旁白（缩进对齐台词、无名字、字色更淡）。
+diff --git a/src/components/story-composer.css b/src/components/story-composer.css
+index ec798b6f..84ac8dbe 100644
+--- a/src/components/story-composer.css
++++ b/src/components/story-composer.css
+@@ -216,3 +216,46 @@
+   .rp-ideas-sheet button, [data-testid="rp-composer"] .rp-message-editor { border:1px solid ButtonText; }
+   [data-testid="rp-composer"] .rp-message-editor > button[data-testid] { color:ButtonText; }
+ }
++
++/* Give translated tool labels their intrinsic width before splitting free space.
++   The balance and estimate must still fit when the reader scales up text. */
++@media (max-width:419px) {
++  [data-testid="rp-composer"] .rp-composer-tools[data-has-forecast="true"] {
++    grid-template-columns:minmax(47px,auto) 44px minmax(48px,auto) repeat(2,minmax(min-content,1fr));
++  }
++}
++[data-testid="rp-composer"] .rp-tools-forecast .rp-forecast-button > span:last-child > span {
++  max-width:100%; white-space:normal; overflow-wrap:anywhere;
++}
++@media (max-width: 359px) {
++  [data-testid="rp-composer"] .rp-forecast-button > svg { display: none; }
++}
++/* At magnified widths the old horizontal strip gives the plus button 100%
++   of the viewport. Keep balance and estimate together, then both actions. */
++@container rp-composer-panel (max-width:290px) {
++  [data-testid="rp-composer"] .rp-composer-tools[data-has-forecast] {
++    display:flex; flex-direction:column; overflow:visible; gap:0;
++  }
++  [data-testid="rp-composer"] .rp-energy-row {
++    display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr); gap:2px;
++  }
++  [data-testid="rp-composer"] .rp-composer-tools[data-has-forecast="false"] .rp-energy-row {
++    grid-template-columns:minmax(0,1fr) 44px;
++  }
++  [data-testid="rp-composer"] .rp-action-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
++}
++.rp-ideas-sheet > footer { flex-wrap:wrap; }
++.rp-ideas-sheet > footer > span { flex:1 0 5.8em; overflow-wrap:anywhere; }
++.rp-ideas-sheet > footer button { margin-inline-start:auto; max-width:100%; white-space:normal; }
++
++@media (max-width:359px) {
++  .rp-reference:lang(en) .rp-reference-switch { grid-template-columns:1.1fr .9fr; }
++  .rp-reference:lang(en) .rp-reference-organize,
++  .rp-reference:lang(en) [data-testid="story-reference-hide"] { padding-inline:4px; }
++}
++@media (max-width:319px) {
++  .rp-reference[data-detailed="true"] { display:flex; flex-wrap:wrap; gap:4px; }
++  .rp-reference[data-detailed="true"] .rp-reference-body, .rp-reference .rp-reference-help { flex:0 0 100%; order:1; }
++  .rp-reference[data-detailed="true"] .rp-reference-switch { max-width:none; }
++  .rp-reference[data-detailed="true"] [data-testid="story-reference-hide"] { margin-inline-start:auto; }
++}
+diff --git a/src/components/story-dialogs-finish.css b/src/components/story-dialogs-finish.css
+index 787032d0..74447165 100644
+--- a/src/components/story-dialogs-finish.css
++++ b/src/components/story-dialogs-finish.css
+@@ -506,3 +506,36 @@
+ @supports not (height: 100dvh) {
+   .rp-play-guide.skin-scene, .rp-status-panel { max-height: calc(100vh - 32px); }
+ }
++
++/* Respect the journal's sticky header when focusing an editor or jumping
++   from the saved list to an original scene and its local toolbar. */
++[data-testid="rp-memory-modal"] > .overflow-y-auto {
++  scroll-padding-block-start: min(144px, 40vh);
++}
++[data-testid="rp-memory-modal"] [data-testid="rp-memory-constellation"] h4[tabindex="-1"] {
++  scroll-margin-block-start: min(128px, 22vh);
++}
++
++/* The history column already includes its own breathing room. Keep the
++   ornamental edge and the selected-row ring inside that column. */
++:root[data-user-bubble] [data-testid="rp-chat-shell"] .history-reader .hr-row.is-me .hr-bubble::before {
++  left: 0;
++  right: 0;
++}
++[data-testid="rp-chat-shell"] .history-reader .hr-bubble[aria-current] {
++  outline-offset: 0;
++  outline-width: 2px;
++}
++
++@media (max-width: 379px) {
++  /* Native pickers reserve space for their own disclosure arrow. */
++  .story-archives .story-workspace .workspace-form select:lang(en) {
++    padding-inline: 7px 3px;
++    font-size: 14px;
++    min-height: 44px;
++    text-overflow: ellipsis;
++  }
++  .rp-rewrite-panel .rp-overlay-heading,
++  .rp-rewrite-panel > .overflow-y-auto { padding-inline: 16px; }
++  .rp-rewrite-panel .rp-sheet-actionbar { margin-inline: -16px; padding-inline: 16px; }
++}
+diff --git a/src/components/story-reader-finish.css b/src/components/story-reader-finish.css
+index f42237ca..0cb71ef6 100644
+--- a/src/components/story-reader-finish.css
++++ b/src/components/story-reader-finish.css
+@@ -215,19 +215,59 @@
+   [data-testid="rp-transcript"] .story-reply-primary button > svg { width: 15px; height: 15px; }
+ }
+ 
+-/* When the last cast line is dialogue, its avatar is inside the message column.
+-   A trailing status card or narration already starts at the column edge. */
+-[data-testid^="rp-cast-group-"]:has(> [data-testid^="rp-cast-seg-"]:last-child) + .rp-reply-actions {
+-  margin-inline-start: 2.25rem;
+-  width: calc(100% - 2.25rem);
++/* Each speaker owns their avatar. All following cards stay in the text column,
++   even when narration, a status card or a continuation sits between them. */
++[data-testid="rp-transcript"] .rp-cast-column {
++  --rp-cast-gutter: 2.25rem; /* w-7 and gap-2 */
++  min-width: 0;
++}
++[data-testid="rp-transcript"] .rp-cast-column > :not([data-testid^="rp-cast-group-"]),
++[data-testid="rp-transcript"] [data-testid^="rp-cast-narration-"] {
++  margin-inline-start: var(--rp-cast-gutter);
++  width: calc(100% - var(--rp-cast-gutter));
++}
++[data-testid="rp-transcript"] [data-testid^="rp-cast-narration-"] {
++  padding-inline-start: .875rem;
++  background: var(--color-surface);
++  color: var(--color-fg);
++}
++[data-testid="rp-transcript"] [data-testid^="rp-cast-seg-"] > div:last-child { overflow-wrap: anywhere; }
++:root[data-user-bubble] [data-testid="rp-transcript"] [data-rp-side="user"] .user-message-bubble::before {
++  left: 0;
++  right: 0;
++}
++[data-testid="rp-transcript"] div[data-testid^="rp-incomplete-"] > div:first-child {
++  flex: 1 1 9rem;
++  overflow-wrap: anywhere;
++}
++[data-testid="rp-transcript"] [data-testid^="rp-continue-"] { flex-grow: 1; justify-content: center; }
++[data-testid="rp-transcript"] div[data-testid^="rp-incomplete-"] + .rp-reply-actions .story-reply-primary {
++  flex-basis: 100%;
++  justify-content: space-around;
++  max-width: 100%;
+ }
++[data-testid="rp-transcript"] div[data-testid^="rp-incomplete-"] + .rp-reply-actions .rp-reply-audio-receipt {
++  flex-grow: 1;
++}
++@media (min-width: 310px) and (max-width: 480px) {
++  :root:lang(en) [data-testid="rp-chat-controls"] .rp-reading-controls {
++    grid-template-columns: minmax(72px, 1.03fr) minmax(0, 1.8fr) minmax(52px, .72fr) minmax(76px, 1.11fr);
++  }
++}
++
++/* A display card is nested inside a bubble. Keep its rows legible on dark skins. */
++[data-testid="rp-transcript"] .message-display-row { background: var(--color-surface); }
++[data-testid="rp-transcript"] .message-display-title { overflow-wrap: anywhere; }
+ 
+ /* Distribute spare room within the latest reply. Shorter, older toolbars stay compact. */
+ @media (max-width: 480px) {
+-  /* Count the cast avatar outside the same 85% text width as solo replies. */
+-  [data-rp-side="assistant"] > div:has(> [data-testid^="rp-cast-group-"] + .rp-reply-actions):has([data-testid^="rp-cast-seg-"]:last-child) {
+-    max-width: calc(85% + 2.25rem);
+-  }
++  [data-testid="rp-transcript"] .rp-cast-column { max-width: calc(85% + var(--rp-cast-gutter)); }
++  [data-testid="rp-transcript"] .rp-reading-bubble,
++  [data-testid="rp-transcript"] [data-testid^="rp-cast-seg-"]:last-child > div:last-child,
++  [data-testid="rp-transcript"] [data-testid^="rp-cast-seg-"]:last-child .card-white,
++  [data-testid="rp-transcript"] [data-rp-side="assistant"] > div:not(.rp-cast-column) > div[data-testid^="rp-incomplete-"] { width: 100%; }
++  [data-testid="rp-transcript"] .message-display { margin-block: 4px; padding: 9px; }
++  [data-testid="rp-transcript"] .message-display-labelled { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+   .rp-reply-actions[data-play-hint-latest] .story-reply-primary {
+     width: 100%;
+     justify-content: space-between;
