@@ -1,0 +1,101 @@
+diff --git a/src/components/story-reader-finish.css b/src/components/story-reader-finish.css
+index 3662eb59..f42237ca 100644
+--- a/src/components/story-reader-finish.css
++++ b/src/components/story-reader-finish.css
+@@ -172,8 +172,7 @@
+   background: var(--rp-tool-surface);
+ }
+ 
+-/* Retain the visible text for Branch and Perspective. On small phones the
+-   action row may use the empty avatar gutter below the message. */
++/* Reply tools share the bubble column, including when the avatar is present. */
+ [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary {
+   gap: 0;
+   padding: 0 2px;
+@@ -198,21 +197,14 @@
+   font-size: 12px;
+ }
+ [data-testid="rp-transcript"] .rp-reply-actions .voice-message-button > span { font-size: 11px; }
+-@media (min-width: 380px) and (max-width: 419px) {
++@media (min-width: 400px) and (max-width: 419px) {
+   :root:lang(en) [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button {
+     min-width: 36px;
+     padding-inline: 3px;
+     font-size: 11px;
+   }
+ }
+-@media (max-width: 379px) {
+-  [data-testid="rp-transcript"] [data-rp-side="assistant"] > div:not(:first-child) > .rp-reply-actions {
+-    margin-left: -40px;
+-    width: calc(100% + 40px);
+-  }
+-  [data-testid="rp-transcript"] [data-rp-side="assistant"] > div:only-child > .rp-reply-actions {
+-    width: 117%;
+-  }
++@media (max-width: 399px) {
+   [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button {
+     min-width: 36px;
+     padding-inline: 2px;
+@@ -223,6 +215,62 @@
+   [data-testid="rp-transcript"] .story-reply-primary button > svg { width: 15px; height: 15px; }
+ }
+ 
++/* When the last cast line is dialogue, its avatar is inside the message column.
++   A trailing status card or narration already starts at the column edge. */
++[data-testid^="rp-cast-group-"]:has(> [data-testid^="rp-cast-seg-"]:last-child) + .rp-reply-actions {
++  margin-inline-start: 2.25rem;
++  width: calc(100% - 2.25rem);
++}
++
++/* Distribute spare room within the latest reply. Shorter, older toolbars stay compact. */
++@media (max-width: 480px) {
++  /* Count the cast avatar outside the same 85% text width as solo replies. */
++  [data-rp-side="assistant"] > div:has(> [data-testid^="rp-cast-group-"] + .rp-reply-actions):has([data-testid^="rp-cast-seg-"]:last-child) {
++    max-width: calc(85% + 2.25rem);
++  }
++  .rp-reply-actions[data-play-hint-latest] .story-reply-primary {
++    width: 100%;
++    justify-content: space-between;
++  }
++  .rp-reply-actions[data-play-hint-latest] .rp-reply-audio-receipt:has(+ [data-testid="rp-daily-chat-entry"]) { flex-grow: 1; }
++  .rp-reply-actions[data-play-hint-latest] .rp-reply-receipt { flex-grow: 1; }
++  /* The transient copy confirmation must not displace the rewrite button. */
++  .story-reply-primary > button { position: relative; }
++  .story-reply-primary > button > .lucide-check + span {
++    position: absolute;
++    bottom: 100%;
++    padding: 5px 8px;
++    border-radius: 8px;
++    background: var(--color-surface);
++    box-shadow: var(--rp-tool-shadow);
++    white-space: nowrap;
++    pointer-events: none;
++  }
++}
++@media (max-width: 429px) {
++  [data-testid="rp-chat-shell"] .rp-reply-actions .voice-message-button { padding-inline: 4px; gap: 3px; }
++  [data-testid="rp-chat-shell"] .rp-reply-actions [data-testid="rp-daily-chat-entry"] {
++    padding-inline: 5px;
++    font-size: 11px;
++    gap: 3px;
++  }
++  [data-testid="rp-chat-shell"] .rp-reply-receipt > span { padding-inline: 4px; gap: 2px; font-size: 11px; }
++}
++@media (max-width: 389px) {
++  :root:lang(en) [data-testid="rp-chat-shell"] .rp-reply-receipt > span { flex-direction: column; gap: 0; min-height: 36px; }
++  :root:lang(en) [data-testid="rp-chat-shell"] .rp-reply-receipt > span > [aria-hidden="true"] { display: none; }
++}
++@media (max-width: 354px) {
++  [data-testid="rp-chat-shell"] .rp-reply-actions .story-reply-primary button { min-width: 34px; }
++  [data-testid="rp-chat-shell"] .rp-reply-receipt > span { flex-direction: column; gap: 0; min-height: 36px; }
++  [data-testid="rp-chat-shell"] .rp-reply-receipt > span > [aria-hidden="true"] { display: none; }
++}
++@media (max-width: 349px) {
++  :root:lang(en) [data-testid="rp-chat-shell"] .rp-reply-actions [data-testid="rp-daily-chat-entry"] svg,
++  :root:lang(en) [data-testid="rp-chat-shell"] .story-reply-primary .rp-message-branch svg,
++  :root:lang(en) [data-testid="rp-chat-shell"] [data-testid="recent-scene-perspective"] svg { display: none; }
++}
++
+ /* The reference and suggestion list can scroll when the keyboard or expanded
+    controls reduce the available height. Keep the editor in view. */
+ [data-testid="rp-chat-shell"] [data-testid="rp-composer"] {
