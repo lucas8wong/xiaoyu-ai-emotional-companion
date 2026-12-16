@@ -1,0 +1,263 @@
+diff --git a/src/components/LandlordDialog.css b/src/components/LandlordDialog.css
+index ac453169..4ce19f73 100644
+--- a/src/components/LandlordDialog.css
++++ b/src/components/LandlordDialog.css
+@@ -359,3 +359,14 @@
+   .ddz-table-surface .ddz-player bdi { font-size:12px; }
+   .ddz-table-surface .ddz-hand-label>span { font-size:11px; }
+ }
++
++@media (max-width:420px) and (orientation:portrait) {
++  .ddz-table-surface .ddz-hand-label {
++    display:grid; grid-template-columns:minmax(0,1fr) auto auto; column-gap:5px;
++  }
++  .ddz-table-surface .ddz-hand-label>span { min-width:0; overflow-wrap:anywhere; line-height:1.3; }
++  .ddz-table-surface .ddz-hand-label svg { flex:none; }
++  .ddz-table-surface .ddz-status { padding-inline:14px; gap:2px 8px; }
++  .ddz-table-surface .ddz-status strong { min-width:0; max-width:100%; text-align:center; }
++  .ddz-table-surface .ddz-result { margin-block-start:12px; }
++}
+diff --git a/src/components/PlayTogetherPage.css b/src/components/PlayTogetherPage.css
+index bbab868e..c5858ddd 100644
+--- a/src/components/PlayTogetherPage.css
++++ b/src/components/PlayTogetherPage.css
+@@ -210,10 +210,11 @@
+   .play-together-header p, .play-together-entry-copy { font-size: 12px; }
+   .play-together-header > div { margin-inline-end: 26%; }
+   .play-together-title strong { font-size: 17px; letter-spacing: 0; }
+-  .play-together-title svg { width: 21px; height: 21px; }
++  .play-together-title svg { display:none; }
+   .play-together-caption { inset-inline: 9px; bottom: 8px; }
+   .play-together-title { gap:4px; }
+-  .play-together-entry-copy { padding: 8px; gap:4px; }
++  .play-together-entry-copy { padding: 8px; gap:4px; align-items:flex-start; }
++  .play-together-entry-copy svg { margin-top:.18em; }
+   .play-together-entry-copy svg { height:13px; width:13px; }
+   .play-together-page:lang(en) .play-together-header > div { margin-inline-end: 23%; }
+   .play-together-page:lang(en) .play-together-title strong { font-size: 16px; }
+diff --git a/src/components/TableGameRoomPage.css b/src/components/TableGameRoomPage.css
+index e1eeae2f..af095cfd 100644
+--- a/src/components/TableGameRoomPage.css
++++ b/src/components/TableGameRoomPage.css
+@@ -276,10 +276,10 @@
+ .table-room-info svg { flex:none; margin-top:3px; color:var(--room-accent); }
+ .table-moves { font-variant-numeric:tabular-nums; }
+ .table-log-filters {
+-  display:flex; align-items:stretch; gap:8px; margin-bottom:9px; padding-bottom:5px;
++  display:flex; align-items:stretch; flex-wrap:wrap; gap:6px; margin-bottom:9px; padding-bottom:5px;
+   position:sticky; top:66px; background:var(--table-paper); z-index:1;
+ }
+-.table-log-filters label { flex:1; position:relative; min-width:0; display:flex; align-items:center; }
++.table-log-filters label { flex:1 1 146px; position:relative; min-width:0; display:flex; align-items:center; }
+ .table-log-filters svg { position:absolute; pointer-events:none; color:var(--room-accent); }
+ .table-log-filters svg:first-child { inset-inline-start:12px; }
+ .table-log-filters svg:last-child { inset-inline-end:10px; }
+@@ -288,7 +288,7 @@
+   min-height:44px; font-size:14px; font-weight:550;
+ }
+ .table-log-filters select { padding:7px 28px 7px 36px; width:100%; text-overflow:ellipsis; appearance:none; cursor:pointer; }
+-.table-log-filters button { display:flex; gap:6px; align-items:center; padding:7px 10px; font-size:13px; }
++.table-log-filters button { display:flex; flex:auto; justify-content:center; gap:6px; align-items:center; padding:7px 10px; font-size:13px; }
+ .table-log-filters button[aria-pressed=true] { color:var(--room-accent); background:var(--room-tint); border-color:currentColor; }
+ .table-log-filters button span { width:24px; height:15px; border-radius:20px; padding:2px; background:var(--table-muted); }
+ .table-log-filters button span::before { content:""; display:block; width:11px; height:11px; background:var(--table-paper); border-radius:50%; }
+@@ -333,18 +333,18 @@
+   .table-replay-controls { position:sticky; bottom:0; z-index:1; padding-block:5px; background:var(--table-paper); }
+ }
+ .table-moves ol+h3 { margin-top:16px; }
+-.table-moves li { display:flex; align-items:center; gap:10px; padding:11px 4px; flex-wrap:wrap; overflow-wrap:anywhere; }
++.table-moves li { display:flex; align-items:center; gap:10px; padding:11px 10px; flex-wrap:wrap; overflow-wrap:anywhere; }
+ .table-moves li+li { border-top:1px solid var(--table-line); }
+ .table-moves li small { color:var(--table-muted); min-width:3.5ch; }
+ .table-moves li>strong:last-child { margin-inline-start:auto; color:var(--room-accent); }
+-.table-moves ol>li:first-child { background:var(--room-tint); border-radius:14px; padding-inline:12px; font-weight:650; }
++.table-moves ol>li:first-child { background:var(--room-tint); border-radius:14px; font-weight:650; }
+ .table-moves ol>li:nth-child(2) { border:0; }
+ .table-moves [data-stone] {
+   width:17px; height:17px; flex:none; border-radius:50%; border:1px solid #868686;
+   background:radial-gradient(circle at 36% 30%,#5e646c,#161922 64%);
+ }
+ .table-moves [data-stone="2"] { background:radial-gradient(circle at 36% 30%,#fff 14%,#f4f4f2 44%,#bfc0c7); }
+-.table-moves .table-played-cards { display:flex; gap:3px; flex-wrap:wrap; margin-inline-start:auto; }
++.table-moves .table-played-cards { display:flex; max-width:100%; justify-content:flex-end; gap:3px; flex-wrap:wrap; margin-inline-start:auto; }
+ .table-played-cards span {
+   font-weight:650; font-size:13px; border-radius:5px; background:#fffdf8; color:#20262f; border:1px solid #cfc4b6;
+   line-height:1.7; padding:0 4px;
+@@ -353,6 +353,31 @@
+ .table-log-die { background:var(--table-paper); border:1px solid var(--table-line); border-radius:10px; width:34px; height:34px; display:grid; place-items:center; }
+ .table-log-die+div { flex:1; min-width:0; }
+ .table-log-die+div p { font-size:13px; font-weight:500; margin-top:2px; }
++/* Keep the move number, player and outcome on the same axes as rows wrap. */
++.table-log-position [data-stone], .table-log-die { flex:none; }
++.table-moves li bdi, .table-replay-step bdi { min-width:0; overflow-wrap:anywhere; }
++.table-log-position button small { width:4ch; }
++.table-log-flight summary { gap:10px; }
++.table-room-page[data-game="landlord"] .table-moves ol>li {
++  display:grid; grid-template-columns:4ch minmax(0,1fr) fit-content(52%); gap:6px;
++}
++.table-room-page[data-game="landlord"] .table-played-cards { min-width:0; }
++@media (max-width:420px) {
++  .is-playing button.table-room-seat-person {
++    display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:3px 9px;
++  }
++  .is-playing .table-room-seat-person > :first-child { grid-row:1/3; }
++  .is-playing .table-room-seat-person > svg { grid-column:3; grid-row:1/3; }
++  .is-playing .table-player-progress {
++    grid-column:2; max-width:100%; text-align:start; display:flex; flex-wrap:wrap; gap:2px 8px;
++  }
++  .table-room-seat-edit::after { content:none; }
++  .table-room-seat-edit { max-width:100%; overflow-wrap:anywhere; }
++  .table-room-sheet .table-moves li { padding-inline:8px; }
++  .table-log-position button { gap:6px; }
++  .table-replay-step { padding:7px 9px; gap:6px; }
++  .table-log-filters button { padding-inline:7px; }
++}
+ @media (min-width:640px) {
+   .table-room-sheet-backdrop { align-items:center; padding-bottom:14px; }
+   .table-room-sheet { border-radius:24px; }
+diff --git a/src/components/TableGameRoomPage.tsx b/src/components/TableGameRoomPage.tsx
+index fd12ccb8..ff9efe41 100644
+--- a/src/components/TableGameRoomPage.tsx
++++ b/src/components/TableGameRoomPage.tsx
+@@ -288,6 +288,11 @@ export default function TableGameRoomPage({ game, initialRoomId, invite, inviteS
+     setRandomResult('');
+     seatReturn.current = null;
+   }, [lobby]);
++  // A move near the bottom can leave the result and rematch above the viewport.
++  // Keep an open score sheet or replay intact when the round ends.
++  useEffect(() => {
++    if (panel.current && (table.phase === 'finished' || table.phase === 'ended')) panel.current.scrollTop = 0;
++  }, [table.phase]);
+   useEffect(() => { if (openSeats) setRandomResult(''); }, [openSeats]);
+   const selectedIds = new Set(table.seats.filter(s => s.kind === 'ai').map(s => s.characterId));
+   const title = c[table.game], Surface = table.game === 'gomoku' ? GomokuTable : table.game === 'landlord' ? LandlordTable : LudoTable;
+diff --git a/src/pages/story-rooms.css b/src/pages/story-rooms.css
+index 646bf810..66aa7b7c 100644
+--- a/src/pages/story-rooms.css
++++ b/src/pages/story-rooms.css
+@@ -614,3 +614,35 @@ details.room-panel[open] > :not(summary) { margin-block-start: 12px; }
+ .room-interruption .room-runtime-notice { padding:0; gap:4px 10px; color:var(--color-fg); font-size:13px; line-height:1.55; }
+ .room-interruption .room-button, .room-interruption button[aria-expanded=false] { background:var(--room-tint); color:var(--room-accent); min-height:44px; }
+ .room-interruption .room-button { padding-inline:8px; }
++
++/* In a short room the action area can expand when a player leaves or a
++   request fails. Let the feed and controls share the available height. */
++.room-shell-chat > .room-chat-dock {
++  position:static;
++  flex:0 1 auto;
++  min-height:0;
++  scroll-padding-block:10px;
++}
++.room-shell-chat > .room-feed-wrap { min-height:min(120px,28%); }
++.room-chat-dock :is(button,textarea) { scroll-margin-block:10px; }
++.room-unread { font-size:12px; min-width:18px; }
++.room-dialog .room-dialog-header h2 { min-width:0; text-wrap:balance; }
++.room-dialog .room-dialog-header .room-dialog-close { flex:none; }
++.room-dialog .room-deduction :is(h3,label) { scroll-margin-block:8px; }
++@media(max-width:420px) {
++  .room-chat-dock .room-interruption ~ .room-composer textarea,
++  .room-chat-dock .room-compose-guidance ~ .room-composer textarea { max-height:64px; }
++  .room-chat-dock .room-compose-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr)); gap:6px; }
++  .room-chat-dock .room-compose-actions > .room-button { min-width:0; padding-inline:5px; gap:4px; font-size:13px; line-height:1.35; }
++  .room-chat-dock .room-compose-guidance { gap:6px; padding-block:8px; }
++  .room-chat-dock .room-compose-guidance p { line-height:1.45; }
++  .room-chat-dock .room-runtime-notice .room-button { font-size:13px; gap:5px; }
++  .room-chat-dock .room-runtime-notice { line-height:1.4; }
++}
++@media(max-width:315px) {
++  .room-shell-chat > .room-header { gap:3px; padding-inline:5px; }
++  .room-shell-chat .room-members-trigger { padding-inline:6px; }
++  .room-shell-chat .room-members-trigger svg:last-child { display:none; }
++  .room-dialog .room-dialog-header h2 { font-size:16px; }
++  .room-shell-chat .room-channels { gap:2px; padding-inline:6px; }
++}
+diff --git a/src/wenyou/reader.css b/src/wenyou/reader.css
+index cef5c873..dfbd9b06 100644
+--- a/src/wenyou/reader.css
++++ b/src/wenyou/reader.css
+@@ -304,7 +304,7 @@ html[lang=en] .wy-root .vn .font-scale .font-scale-btn { font-size:11px;padding:
+ .wy-root .vn .vn-scroll-end { color:var(--gold-bright);background:var(--life-tint); }
+ .wy-root .vn .vn-vitals { align-items:stretch; }
+ html[lang=en] .wy-root .scenario-card.has-cover .scenario-title { font-size:clamp(14px,4.25vw,18px); }
+-html[lang=en] .wy-root .home .home-banner { right:-9px; }
++html[lang=en] .wy-root .home .home-banner { right:2px; }
+ html[lang=en] .wy-root .vn .vn-vital-name { flex-basis:100%; }
+ html[lang=en] .wy-root .vn .vn-vital { display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center; }
+ html[lang=en] .wy-root .vn .vn-vital-name { grid-column:1/-1; }
+diff --git a/src/wenyou/round.css b/src/wenyou/round.css
+index b2ec110a..38a3461d 100644
+--- a/src/wenyou/round.css
++++ b/src/wenyou/round.css
+@@ -45,6 +45,23 @@
+ .wy-root .vn .vn-scene-label { letter-spacing:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
+ .wy-root .vn .vn-prose button.cast-name { min-height:0;padding:0 1px;line-height:inherit;background:none;border-radius:2px;color:var(--gold-bright); }
+ .wy-root .vn .vn-body { overscroll-behavior:contain; }
++.wy-root .vn .vn-body,.wy-root .cast-card,.wy-root .memoir-card,.wy-root .ending,.wy-root .ending-detail { overflow-wrap:anywhere; }
++.wy-root .cast-overlay .cast-row > span { min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere; }
++.wy-root .cast-overlay .cast-card-head { display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:4px 8px; }
++.wy-root .cast-card-head .cast-card-close { grid-column:2;grid-row:1/3;align-self:start; }
++.wy-root .cast-card-head .cast-card-role { grid-column:1;line-height:1.45; }
++@media(max-width:480px){
++  .wy-root .cast-card .cast-card-fields { grid-template-columns:minmax(0,1fr);gap:2px; }
++  .wy-root .cast-card-fields dt { white-space:normal;font-size:13px; }
++  .wy-root .cast-card-fields dd { margin-bottom:8px;line-height:1.55; }
++  .wy-root .vn .vn-panel { margin-bottom:0;width:100%; }
++}
++@media(orientation:landscape) and (min-width:540px) and (max-height:460px) {
++  .wy-root .vn .vn-panel { padding-block:6px max(8px,env(safe-area-inset-bottom)); }
++  .wy-root .vn .round-summary { display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:6px; }
++  .wy-root .round-summary > .round-stats:only-child { grid-column:1/-1; }
++  .wy-root .vn .round-summary .round-index { margin:0; }
++}
+ .wy-root .vn .vn-body .error-box { font-size:14px;line-height:1.55;padding:12px;overflow-wrap:anywhere; }
+ .wy-root .round-error-actions,.wy-root .round-action-row { display:flex;gap:8px;margin-top:10px; }
+ .wy-root .vn .round-error-actions button,.wy-root .round-action-row button {
+diff --git a/src/wenyou/ui/Play.tsx b/src/wenyou/ui/Play.tsx
+index b0441a6e..0166a07e 100644
+--- a/src/wenyou/ui/Play.tsx
++++ b/src/wenyou/ui/Play.tsx
+@@ -480,7 +480,7 @@ export function Play({
+   }, [])
+ 
+   return (
+-    <div ref={vnRootRef} className={`play vn ${peek ? 'peek' : ''}`} style={{ height: vvHeight ? Math.max(0, vvHeight - 24) + 'px' : undefined }}>
++    <div ref={vnRootRef} className={`play vn ${peek ? 'peek' : ''}`} style={{ height: vvHeight ? vvHeight + 'px' : undefined }}>
+       {ambientBg && (
+         <div
+           className="play-ambient"
+diff --git a/src/wolfcha/mobile.css b/src/wolfcha/mobile.css
+index 850e9931..4ae08275 100644
+--- a/src/wolfcha/mobile.css
++++ b/src/wolfcha/mobile.css
+@@ -654,3 +654,31 @@
+   :root .ww-scope[data-wc-typing] .wc-dialog-bottom { max-height:92%!important; }
+   :root .ww-scope[data-wc-typing] .wc-compose-editor .wc-input-field { max-height:65px!important; }
+ }
++
++/* Game viewport bounds */
++@media (max-width:767px) {
++  /* The count is a separate column. Long names get the remaining space. */
++  :root .ww-scope .wc-voting-progress-row { flex-wrap:nowrap; }
++  :root .ww-scope .wc-voting-progress-row > div:first-child {
++    display:grid;
++    grid-template-columns:minmax(0,1fr) auto;
++    gap:6px;
++    width:100%;
++    align-items:center;
++  }
++  :root .ww-scope .wc-voting-progress-row > div:first-child > div { min-width:0; }
++  :root .ww-scope .wc-voting-progress-row .truncate { min-width:0; }
++  /* Reserve the event switch outside both independently scrolling panes. */
++  :root .ww-scope .wc-dialog-history > div.absolute.inset-0,
++  :root .ww-scope .wc-dialog-history > div.absolute.inset-0.wc-event-pane {
++    top:48px!important;
++    padding-top:0!important;
++  }
++  :root .ww-scope .wc-topbar__row-1 { padding-left:92px; }
++  :root .ww-scope .wc-topbar__title { min-width:0; }
++  :root .ww-scope .wc-selection-confirm { flex:none; }
++  :root .ww-scope .wc-selection-label > span { overflow-wrap:anywhere; }
++  :root .ww-scope .wc-dialog-area:has(> .wc-selection-confirm) .wc-dialog-bottom {
++    max-height:50%!important;
++  }
++}
