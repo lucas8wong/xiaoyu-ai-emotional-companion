@@ -1,0 +1,1343 @@
+diff --git a/src/components/RoleplayInstructionEditor.tsx b/src/components/RoleplayInstructionEditor.tsx
+index 2d626d99..37d2fe79 100644
+--- a/src/components/RoleplayInstructionEditor.tsx
++++ b/src/components/RoleplayInstructionEditor.tsx
+@@ -1,6 +1,7 @@
+ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+ import { getRoleplayPromptConfig, getPreferences, savePreferences, type RoleplayPromptConfig, type UserPreferences } from '../services/api';
+ import { setCachedPreferences, getCachedPreferences } from '../lib/prefsCache';
++import './story-instruction-controls.css';
+ import { getLang } from '../i18n';
+ import RoleplayInstructionReference, { type InstructionCombination } from './RoleplayInstructionReference';
+ 
+@@ -27,9 +28,9 @@ const copy = {
+     error: '保存未完成，请检查输入后重试。',
+     unsafe: '指令触及安全底线，请调整后重试。',
+     units: [
+-      { title: '通用指令', desc: '所有模型共用的写作要求：人设、连续性、表达、对白与细节；完整保留详细要求。' },
+-      { title: '情感指令', desc: '亲密与情欲写作补充：描写细节、对白特点与意愿节奏；允许自然结束，不含词库。' },
+-      { title: '情感指令语料', desc: '直称词、动作与话语素材；单独开关，按需加入。' },
++      { title: '通用指令', desc: '保持人设、情节和对白连贯。完整版会细化写作要求。' },
++      { title: '情感指令', desc: '按双方意愿把握亲密场景的节奏、细节和对白，可自然收尾。' },
++      { title: '情感指令语料', desc: '可单独加入亲密场景的用词、动作与对白素材。' },
+     ],
+   },
+   'zh-TW': {
+@@ -51,14 +52,14 @@ const copy = {
+     error: '儲存未完成，請檢查輸入後重試。',
+     unsafe: '指令觸及安全底線，請調整後重試。',
+     units: [
+-      { title: '通用指令', desc: '所有模型共用的寫作要求：人設、連續性、表達、對白與細節；完整保留詳細要求。' },
+-      { title: '情感指令', desc: '親密與情慾寫作補充：描寫細節、對白特點與意願節奏；允許自然結束，不含詞庫。' },
+-      { title: '情感指令語料', desc: '直稱詞、動作與話語素材；單獨開關，按需加入。' },
++      { title: '通用指令', desc: '保持人設、情節和對白連貫。完整版會細化寫作要求。' },
++      { title: '情感指令', desc: '依雙方意願掌握親密場景的節奏、細節和對白，可自然收尾。' },
++      { title: '情感指令語料', desc: '可單獨加入親密場景的用詞、動作與對白素材。' },
+     ],
+   },
+   en: {
+     title: 'Instruction mix',
+-    adjust: 'Edit individual instructions',
++    adjust: 'Edit sections',
+     enabled: '{n}/3 enabled',
+     total: 'About {n} characters',
+     order: 'Safety, perspective, length and other settings still apply.',
+@@ -75,9 +76,9 @@ const copy = {
+     error: 'Could not save. Check your input and retry.',
+     unsafe: 'These instructions conflict with safety rules. Revise and retry.',
+     units: [
+-      { title: 'General instructions', desc: 'Shared writing requirements: persona, continuity, expression, dialogue and detail. Full keeps the detailed guidance.' },
+-      { title: 'Emotional instructions', desc: 'Intimate writing: descriptive detail, dialogue and player-led pacing. Allows natural endings; excludes the lexicon.' },
+-      { title: 'Emotional lexicon', desc: 'Direct terms, acts and sample lines. A separate switch, added only when you want it.' },
++      { title: 'General', desc: 'Sets character voice, continuity and dialogue. Full adds detail.' },
++      { title: 'Emotion', desc: 'Guides intimacy, dialogue and pacing. You choose when to stop.' },
++      { title: 'Lexicon', desc: 'Optional terms, actions and sample lines for intimate scenes.' },
+     ],
+   },
+ } as const;
+@@ -102,16 +103,16 @@ function UnitCard({ index, title, desc, value, shortCount, fullCount, onChange,
+             <span className="shrink-0 text-[11px] tabular-nums text-ink-soft">{count} {labels.chars}</span>
+           </div>
+           <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">{desc}</p>
+-          <div role="radiogroup" aria-label={title} className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-clay-bg/85 p-1">
++        </div>
++      </div>
++      <div role="radiogroup" aria-label={title} className="mt-2 grid grid-cols-6 gap-1 rounded-xl bg-clay-bg/85 p-1">
+             {([...VALUES, ...(onCustomText ? ['custom' as const] : []), ...(unit === 'shared' ? ['append' as const] : [])]).map(v => (
+               <button key={v} type="button" role="radio" aria-checked={value === v} data-testid={'rp-' + unit + '-' + v}
+                 onClick={() => onChange(v)} disabled={disabled}
+-                className={'min-h-11 rounded-lg px-1.5 text-[11px] font-semibold transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:opacity-50 ' + (value === v ? 'bg-primary-strong text-white shadow-[0_4px_10px_rgba(31,164,107,0.22)]' : 'text-ink-soft hover:bg-white/75 hover:text-ink')}>
++                className={(v === 'custom' || v === 'append' ? unit === 'shared' ? 'col-span-3 ' : 'col-span-6 ' : 'col-span-2 ') + 'min-h-11 rounded-lg px-1.5 text-[11px] font-semibold transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:opacity-50 ' + (value === v ? 'bg-primary-strong text-white shadow-[0_4px_10px_rgba(31,164,107,0.22)]' : 'text-ink-soft hover:bg-white/75 hover:text-ink')}>
+                 {labels[v]}
+               </button>
+             ))}
+-          </div>
+-        </div>
+       </div>
+       {onCustomText && (value === 'custom' || value === 'append') && <label className="mt-3 block text-xs text-ink-soft">
+         {title} · {labels.customLabel}
+@@ -224,16 +225,20 @@ export default forwardRef<RoleplayInstructionEditorHandle, { style: 'classic' |
+   const enabled = [shared, emotion, lexicon].filter(v => v !== 'none').length;
+   const disabled = loading || busy || !config;
+ 
+-  return <section data-testid="rp-public-instructions" className="space-y-2.5 rounded-xl border border-clay-border bg-clay-bg px-2.5 py-2.5" aria-busy={loading || busy}>
++  return <section data-testid="rp-public-instructions" className="rp-instruction-editor space-y-2.5" aria-busy={loading || busy}>
+     <div className="flex flex-wrap items-center justify-between gap-x-2">
+       <h3 className="text-sm font-semibold text-ink">{c.title}</h3>
+-      {config && <button type="button" data-testid="rp-edit-units" className="min-h-11 text-xs font-semibold text-primary-text underline" onClick={() => {
+-        manual.current?.focus({ preventScroll: true });
+-        manual.current?.scrollIntoView({ block: 'start' });
++      {config && <button type="button" data-testid="rp-edit-units" className="min-h-11 text-xs font-semibold text-primary-text underline underline-offset-4" onClick={() => {
++        const target = manual.current;
++        if (!target) return;
++        target.focus({ preventScroll: true });
++        const body = target.closest('.rp-model-workspace-body');
++        if (body) body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
++        else target.scrollIntoView({ block: 'start' });
+       }}>{c.adjust}</button>}
+     </div>
+     {!config && loading ? <p role="status" className="text-xs text-ink-soft">{c.loading}</p> : !config ? <button type="button" className="min-h-11 text-sm underline" onClick={() => void load()}>{c.retry}</button> : <>
+-      <div data-testid="rp-default-instructions" className="rounded-xl bg-white/80 px-2.5 py-2">
++      <div data-testid="rp-default-instructions" className="rounded-xl bg-primary/5 px-2.5 py-2">
+         <div className="flex items-center justify-between gap-2">
+           <p className="text-xs font-semibold text-ink">{c.enabled.replace('{n}', String(enabled))}</p>
+           <p className="text-[11px] tabular-nums text-ink-soft">{c.total.replace('{n}', String(total))}</p>
+diff --git a/src/components/RoleplayInstructionReference.tsx b/src/components/RoleplayInstructionReference.tsx
+index 29e352c0..8d4e00b5 100644
+--- a/src/components/RoleplayInstructionReference.tsx
++++ b/src/components/RoleplayInstructionReference.tsx
+@@ -32,31 +32,28 @@ const copy = {
+     heading: '一键选择', subtitle: '通用 · 情感 · 语料',
+     combos: [['完整体验', '完整 · 完整 · 完整', '细节最充分'], ['平衡细节', '完整 · 精简 · 精简', '人物细节优先'], ['节省元气', '精简 · 精简 · 精简', '三段都保留'], ['只要通用', '完整 · 不使用 · 不使用', '不加入亲密写作']],
+     apply: '立即应用', applied: '已应用', applying: '保存中…', estimate: '估算',
+-    priceHead: '各模型每轮多扣元气', priceIntro: '三段均从精简换完整 · 新增输入命中缓存',
++    priceHead: '每轮额外元气', priceIntro: '三段均从精简换完整 · 新增输入命中缓存',
+     detailHead: '查看逐段增耗与计算条件', units: ['通用', '情感', '语料'], modelHead: '模型', allHead: '合计',
+     tokenNote: '新增输入约 789 + 989 + 417 = 2195 tokens（按当前中文内置指令估算）。自定义内容另计。',
+     caveat: '2026-10-20 参考价，同轮回复等长；实际按 0.1 元气精度结算。首次请求、缓存失效或回复变长会增加消耗，命中率不保证；DeepSeek V3.2 无缓存输入折扣。',
+-    scrollHint: '左右滑动查看各段。',
+   },
+   'zh-TW': {
+     heading: '一鍵選擇', subtitle: '通用 · 情感 · 語料',
+     combos: [['完整體驗', '完整 · 完整 · 完整', '細節最充分'], ['平衡細節', '完整 · 精簡 · 精簡', '人物細節優先'], ['節省元氣', '精簡 · 精簡 · 精簡', '三段都保留'], ['只要通用', '完整 · 不使用 · 不使用', '不加入親密寫作']],
+     apply: '立即套用', applied: '已套用', applying: '儲存中…', estimate: '估算',
+-    priceHead: '各模型每輪多扣元氣', priceIntro: '三段均從精簡換完整 · 新增輸入命中快取',
++    priceHead: '每輪額外元氣', priceIntro: '三段均從精簡換完整 · 新增輸入命中快取',
+     detailHead: '查看逐段增耗與計算條件', units: ['通用', '情感', '語料'], modelHead: '模型', allHead: '合計',
+     tokenNote: '新增輸入約 789 + 989 + 417 = 2195 tokens（按目前中文內置指令估算）。自訂內容另計。',
+     caveat: '2026-10-20 參考價，同輪回覆等長；實際按 0.1 元氣精度結算。首次請求、快取失效或回覆變長會增加消耗，命中率不保證；DeepSeek V3.2 無快取輸入折扣。',
+-    scrollHint: '左右滑動查看各段。',
+   },
+   en: {
+-    heading: 'Choose in one tap', subtitle: 'General · emotional · lexicon',
+-    combos: [['Full experience', 'Full · Full · Full', 'Most detail'], ['Balanced', 'Full · Concise · Concise', 'Character detail first'], ['Save energy', 'Concise · Concise · Concise', 'Keep all three'], ['General only', 'Full · Off · Off', 'No intimacy guidance']],
++    heading: 'Presets', subtitle: 'General · Emotion · Lexicon',
++    combos: [['Full', 'All full', 'Most detail'], ['Balanced', 'Full · Concise · Concise', 'Character detail first'], ['Save energy', 'All concise', 'Keep all three'], ['General only', 'Full · Off · Off', 'No intimacy guidance']],
+     apply: 'Apply now', applied: 'Applied', applying: 'Saving…', estimate: 'estimate',
+-    priceHead: 'Extra energy per model and turn', priceIntro: 'All three: concise → full · added input cached',
+-    detailHead: 'Per-unit costs and assumptions', units: ['General', 'Emotional', 'Lexicon'], modelHead: 'Model', allHead: 'Total',
++    priceHead: 'Extra energy per turn', priceIntro: 'All three: concise → full · added input cached',
++    detailHead: 'Per-unit costs and assumptions', units: ['General', 'Emotion', 'Lexicon'], modelHead: 'Model', allHead: 'Total',
+     tokenNote: 'About 789 + 989 + 417 = 2,195 extra input tokens from the current Chinese built-in instructions. Custom text adds more.',
+     caveat: '2026-10-20 price reference, equal output length. Actual charges round to 0.1 energy. Cold requests, cache eviction or longer replies cost more; hits are not guaranteed. DeepSeek V3.2 has no cached-input discount.',
+-    scrollHint: 'Swipe to see each unit.',
+   },
+ } as const;
+ 
+@@ -66,15 +63,15 @@ export default function RoleplayInstructionReference({ current, dirty, busy, onA
+ }) {
+   const language = getLang();
+   const c = copy[language === 'en' ? 'en' : language === 'zh-TW' ? 'zh-TW' : 'zh'];
+-  return <section data-testid="rp-instruction-reference" className="space-y-3 rounded-xl border border-clay-border bg-white/80 px-3 py-3">
+-    <div><h4 className="text-[13px] font-bold text-ink">{c.heading}</h4><p className="text-[11px] text-ink-soft">{c.subtitle}</p></div>
++  return <section data-testid="rp-instruction-reference" className="space-y-2">
++    <div className="flex flex-wrap items-center justify-between gap-x-2"><h4 className="text-sm font-bold text-ink">{c.heading}</h4><span className="text-xs text-ink-soft">{c.subtitle}</span></div>
+     <div className="grid gap-1.5">{COMBINATIONS.map((combination, i) => {
+       const active = !dirty && Object.keys(combination).every(key => current[key as keyof InstructionCombination] === combination[key as keyof InstructionCombination]);
+       const [name, setting, benefit] = c.combos[i];
+       return <div key={name} className={'flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 ' + (active ? 'border-primary/50 bg-primary/5' : 'border-clay-border bg-clay-bg/50')}>
+-        <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-ink">{name} <span className="font-normal text-ink-soft">· {benefit}</span></p><p className="mt-0.5 text-[11px] leading-snug text-ink-soft">{setting}</p>{active && status === saved && <p role="status" className="mt-1 text-xs text-primary-strong">{status}</p>}</div>
++        <div className="min-w-0 flex-1"><p className="font-semibold text-ink">{name} <span className="inline-block text-xs font-normal text-ink-soft">· {benefit}</span></p><span className="block text-xs leading-snug text-ink-soft">{setting}</span>{active && status === saved && <p role="status" className="mt-1 text-xs text-primary-strong">{status}</p>}</div>
+         <button type="button" onClick={() => void onApply(combination)} disabled={busy || active} aria-label={`${c.apply}: ${name}, ${setting}`}
+-          data-testid={`rp-apply-combination-${i}`} className={'min-h-11 shrink-0 rounded-lg px-2 text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70 ' + (active ? 'bg-primary/10 text-primary-strong' : 'bg-primary-strong text-white hover:brightness-95')}>
++          data-testid={`rp-apply-combination-${i}`} className={'min-h-11 shrink-0 rounded-lg px-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70 ' + (active ? 'text-primary-text' : 'bg-primary/10 text-primary-text hover:bg-primary/20')}>
+           {active ? c.applied : busy ? c.applying : c.apply}
+         </button>
+       </div>;
+@@ -82,24 +79,26 @@ export default function RoleplayInstructionReference({ current, dirty, busy, onA
+     {status && status !== saved && <p role="alert" className="text-xs text-red-600">{status}</p>}
+     <details className="border-t border-clay-border pt-1">
+       <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-primary-text">{c.priceHead} · {c.estimate}</summary>
+-      <p className="mt-0.5 text-[11px] leading-snug text-ink-soft">{c.priceIntro}</p>
+-      <div className="mt-2 grid gap-1.5">{SORTED_ROWS.map(row => <div key={row.name} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-[11px] leading-4">
+-        <span className="truncate text-ink" title={row.name}>{row.name}</span><span className="tabular-nums font-semibold text-ink">+{row.energy[3].toFixed(2)}</span>
++      <p className="text-xs text-ink-soft">{c.priceIntro}</p>
++      <p className="mt-1 text-xs text-ink-soft">{c.caveat}</p>
++      <div className="mt-2 grid gap-1.5">{SORTED_ROWS.map(row => <div key={row.name} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs leading-4">
++        <span className="break-words text-ink" title={row.name}>{row.name}</span><span className="tabular-nums font-semibold text-ink">+{row.energy[3].toFixed(2)}</span>
+         <div className="col-span-2 mt-0.5 h-1.5 overflow-hidden rounded-full bg-clay-bg" aria-hidden="true"><div className={'h-full rounded-full ' + (row.energy[3] > 1 ? 'bg-amber-500' : 'bg-primary')} style={{ width: `${Math.max(4, row.energy[3] / MAX_ENERGY * 100)}%` }} /></div>
+       </div>)}</div>
+-      <details className="mt-3 text-[11px] text-ink-soft">
+-        <summary className="min-h-11 cursor-pointer rounded-lg font-semibold text-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{c.detailHead}</summary>
+-        <p className="mb-2">{c.tokenNote}</p><p className="mb-1">{c.scrollHint}</p>
+-        <div className="max-w-full overflow-x-auto rounded-lg border border-clay-border" tabIndex={0} role="region" aria-label={c.detailHead}>
+-          <table className="w-full min-w-[430px] border-collapse text-left text-[11px] leading-5">
+-            <thead className="bg-clay-bg text-ink"><tr><th scope="col" className="sticky left-0 bg-clay-bg px-2 py-1.5">{c.modelHead}</th>
+-              {c.units.map((unit, i) => <th key={unit} scope="col" className="whitespace-nowrap px-2 py-1.5 text-right">{unit}<br />+{TOKEN_DELTAS[i]} tokens</th>)}
+-              <th scope="col" className="px-2 py-1.5 text-right">{c.allHead}</th></tr></thead>
+-            <tbody>{SORTED_ROWS.map(row => <tr key={row.name} className="border-t border-clay-border/60"><th scope="row" className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-medium text-ink">{row.name}</th>
+-              {row.energy.map((amount, i) => <td key={i} className="px-2 py-1 text-right tabular-nums">+{amount.toFixed(2)}</td>)}</tr>)}</tbody>
+-          </table>
+-        </div>
+-        <p className="reading-copy mt-2">{c.caveat}</p>
++      <details className="mt-3 text-xs text-ink-soft">
++        <summary className="min-h-11 cursor-pointer rounded-lg py-3 font-semibold text-primary-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{c.detailHead}</summary>
++        <p className="mb-2">{c.tokenNote}</p>
++        <table className="rp-instruction-costs w-full text-left text-xs tabular-nums" aria-label={c.detailHead}>
++          <thead className="bg-clay-bg text-ink"><tr>
++            <th scope="col" className="sr-only">{c.modelHead}</th>
++            {c.units.map((unit, i) => <th key={unit} scope="col">{unit}<br />+{TOKEN_DELTAS[i]}<span className="sr-only"> tokens</span></th>)}
++            <th scope="col">{c.allHead}</th>
++          </tr></thead>
++          <tbody>{SORTED_ROWS.map(row => <tr key={row.name} className="border-t border-clay-border/60">
++            <th scope="row" className="font-medium text-ink">{row.name}</th>
++            {row.energy.map((amount, i) => <td key={i} className="last:font-semibold last:text-primary-text">+{amount.toFixed(2)}</td>)}
++          </tr>)}</tbody>
++        </table>
+       </details>
+     </details>
+   </section>;
+diff --git a/src/components/StoryBookExport.tsx b/src/components/StoryBookExport.tsx
+index 81a4e7d9..aee740b0 100644
+--- a/src/components/StoryBookExport.tsx
++++ b/src/components/StoryBookExport.tsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useRef, useState } from 'react';
++import { Download, Link2, Printer, Share } from 'lucide-react';
+ import Modal from './ui/Modal';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { getLang } from '../i18n';
+@@ -7,9 +8,9 @@ import { storyBookText, type StoryBookDocument } from '../lib/storyWorkspace';
+ export interface BookExportLink { url: string; filename: string; expiresAt: number }
+ export type BookExportFormat = 'html' | 'txt' | 'pdf';
+ const copies = {
+-  zh: { title: '保存成书', preparing: '正在生成文件…', retry: '重新生成', failed: '文件生成失败，请重试。', save: '保存文件', open: '打开文件／打印', share: '系统分享／存储到文件', link: '复制下载链接', copied: '链接已复制。', copyFailed: '请长按下方链接复制。', hint: '链接10分钟内有效，含本书内容，请勿转发。若应用拦截保存，可复制链接到系统浏览器打开，或使用系统分享。', text: '文字备用：可长按选择并复制', expired: '链接已失效，请重新生成。', shareFailed: '此环境未能分享，请用保存文件或复制链接。', partial: '仅导出已保存的章节，未完成的章节不包含在文件中。' },
+-  'zh-TW': { title: '儲存成書', preparing: '正在產生檔案…', retry: '重新產生', failed: '檔案產生失敗，請重試。', save: '儲存檔案', open: '開啟檔案／列印', share: '系統分享／儲存到檔案', link: '複製下載連結', copied: '連結已複製。', copyFailed: '請長按下方連結複製。', hint: '連結10分鐘內有效，含本書內容，請勿轉發。若應用程式攔截儲存，可複製連結到系統瀏覽器開啟，或使用系統分享。', text: '文字備用：可長按選取並複製', expired: '連結已失效，請重新產生。', shareFailed: '此環境未能分享，請使用儲存檔案或複製連結。', partial: '僅匯出已儲存的章節，未完成的章節不包含在檔案中。' },
+-  en: { title: 'Save book', preparing: 'Preparing file…', retry: 'Generate again', failed: 'Could not prepare the file. Please retry.', save: 'Save file', open: 'Open file / print', share: 'Share / save to Files', link: 'Copy download link', copied: 'Link copied.', copyFailed: 'Select and copy the link below.', hint: 'This private link contains your book and expires in 10 minutes. Do not forward it. If saving is blocked, open the link in your system browser or use system sharing.', text: 'Text alternative: select and copy', expired: 'Link expired. Please generate it again.', shareFailed: 'Sharing was unavailable. Save the file or copy its link instead.', partial: 'Only saved chapters are exported. Unfinished chapters are not included.' },
++  zh: { title: '保存成书', preparing: '正在生成文件…', retry: '重新生成', failed: '文件生成失败，请重试。', save: '保存文件', open: '打开 / 打印', share: '系统分享', link: '复制链接', copied: '链接已复制。', copyFailed: '请长按下方链接复制。', hint: '链接含本书内容，10 分钟内有效，请勿转发。', help: '保存受阻时，可复制链接到系统浏览器打开，或直接复制下方文字。', text: '复制纯文字', expired: '链接已失效，请重新生成。', shareFailed: '此环境未能分享，请用保存文件或复制链接。', partial: '仅导出已保存的章节。' },
++  'zh-TW': { title: '儲存成書', preparing: '正在產生檔案…', retry: '重新產生', failed: '檔案產生失敗，請重試。', save: '儲存檔案', open: '開啟 / 列印', share: '系統分享', link: '複製連結', copied: '連結已複製。', copyFailed: '請長按下方連結複製。', hint: '連結含本書內容，10 分鐘內有效，請勿轉傳。', help: '若無法儲存，可複製連結至系統瀏覽器開啟，或直接複製下方文字。', text: '複製純文字', expired: '連結已失效，請重新產生。', shareFailed: '此環境未能分享，請使用儲存檔案或複製連結。', partial: '僅匯出已儲存的章節。' },
++  en: { title: 'Save book', preparing: 'Preparing file…', retry: 'Generate again', failed: 'Could not prepare the file. Please retry.', save: 'Save file', open: 'Open / print', share: 'Share file', link: 'Copy link', copied: 'Link copied.', copyFailed: 'Select and copy the link below.', hint: 'Keep the link private. It gives access to your book for 10 minutes.', help: 'If saving is blocked, open the link in your browser or copy the text below.', text: 'Copy plain text', expired: 'Link expired. Please generate it again.', shareFailed: 'Sharing was unavailable. Save the file or copy its link instead.', partial: 'Only saved chapters are included.' },
+ };
+ export default function StoryBookExport({ book, format, prepare, onClose }: { book: StoryBookDocument; format: BookExportFormat; prepare: (format: BookExportFormat) => Promise<BookExportLink>; onClose: () => void }) {
+   const c = copies[getLang() as keyof typeof copies] || copies.zh;
+@@ -52,21 +53,23 @@ export default function StoryBookExport({ book, format, prepare, onClose }: { bo
+   }, [link]);
+   const url = link ? new URL(link.url, window.location.origin).href : '';
+   const action = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border border-current/20 px-3 py-2 text-sm font-semibold';
+-  return <Modal title={c.title + ' · ' + format.toUpperCase()} ariaLabel={c.title} panelRef={panel} onClose={onClose} width="max-w-xl" zClass="z-[100]">
++  return <Modal title={c.title + ' · ' + format.toUpperCase()} ariaLabel={c.title} panelRef={panel} onClose={onClose} width="max-w-md" panelClassName="story-file-dialog skin-scene" zClass="z-[100]">
+     <p className="mb-3 break-words">{book.title}</p>
+     {book.chapters.some(ch => ch.status !== 'done') && <p className="mb-3 text-sm">{c.partial}</p>}
+     <p role="status" className="mb-3">{busy ? c.preparing : error || (expired ? c.expired : notice)}</p>
+     {link && !expired && <>
+-      <div className="flex flex-wrap gap-3 mb-3">
+-        <a className={action} href={link.url} download={link.filename} referrerPolicy="no-referrer">{c.save}</a>
+-        <a className={action} href={link.url + '?view=1'} target="_blank" rel="noopener noreferrer">{c.open}</a>
+-        {file && <button className={action} type="button" onClick={() => { void navigator.share({ files: [file] }).catch(err => { if (err?.name !== 'AbortError') setNotice(c.shareFailed); }); }}>{c.share}</button>}
+-        <button className={action} type="button" onClick={() => { if (!navigator.clipboard) { setNotice(c.copyFailed); return; } void navigator.clipboard.writeText(url).then(() => setNotice(c.copied), () => setNotice(c.copyFailed)); }}>{c.link}</button>
++      <div className="book-file-actions">
++        <a className={action} href={link.url} download={link.filename} referrerPolicy="no-referrer"><Download size={16} aria-hidden="true"/>{c.save}</a>
++        <a className={action} href={link.url + '?view=1'} target="_blank" rel="noopener noreferrer"><Printer size={16} aria-hidden="true"/>{c.open}</a>
++        {file && <button className={action} type="button" onClick={() => { void navigator.share({ files: [file] }).catch(err => { if (err?.name !== 'AbortError') setNotice(c.shareFailed); }); }}><Share size={16} aria-hidden="true"/>{c.share}</button>}
++        <button className={action} type="button" onClick={() => { if (!navigator.clipboard) { setNotice(c.copyFailed); return; } void navigator.clipboard.writeText(url).then(() => setNotice(c.copied), () => setNotice(c.copyFailed)); }}><Link2 size={16} aria-hidden="true"/>{c.link}</button>
+       </div>
+       <p className="text-sm mb-3">{c.hint}</p>
+-      <input aria-label={c.link} readOnly value={url} onFocus={event => event.currentTarget.select()} className="w-full min-w-0 border rounded-lg p-2 mb-3 text-base" />
++      {notice === c.copyFailed && <input aria-label={c.link} readOnly value={url} onFocus={event => event.currentTarget.select()} className="w-full min-w-0 border rounded-lg p-2 mb-3 text-base" />}
+     </>}
+-    {!busy && <button type="button" className={action + ' mb-3'} onClick={() => setAttempt(value => value + 1)}>{c.retry}</button>}
+-    <details><summary className="cursor-pointer py-3">{c.text}</summary><textarea aria-label={c.text} readOnly value={storyBookText(book)} className="w-full border rounded-lg p-3 text-base" rows={8} /></details>
++    {!busy && (error || expired) && <button type="button" className={action + ' mb-3'} onClick={() => setAttempt(value => value + 1)}>{c.retry}</button>}
++    <details><summary className="cursor-pointer py-3">{c.text}</summary>
++      {link && !expired && <p className="mb-2 text-sm">{c.help}</p>}
++      <textarea aria-label={c.text} readOnly onFocus={event => event.currentTarget.select()} value={storyBookText(book)} className="w-full border rounded-lg p-3 text-base" rows={8} /></details>
+   </Modal>;
+ }
+diff --git a/src/components/StoryBookPanel.tsx b/src/components/StoryBookPanel.tsx
+index 5dc0cb12..5db734e2 100644
+--- a/src/components/StoryBookPanel.tsx
++++ b/src/components/StoryBookPanel.tsx
+@@ -1,5 +1,6 @@
+ import { bookDesignCss, bookDesignKicker, bookTextLayout, bookTextStyle, bookParagraphs, bookHeadingLayout, bookHeadingStyle } from "../lib/storyBookDesign";
+ import BookChoice from "./BookChoice";
++import "./story-book-mobile.css";
+ import { ChevronDown, CircleHelp } from "lucide-react";
+ import StoryBookExport, { type BookExportFormat, type BookExportLink } from './StoryBookExport';
+ import { storyJourneyCopy } from "../i18n/storyJourney";
+@@ -947,7 +948,7 @@ export default function StoryBookPanel({
+           </details>
+           <section className="workspace-book-step workspace-book-section">
+             <h4>{journey.generateStep}</h4>
+-          {book.kind === "novel" &&
++          {book.kind === "novel" && book.chapters.length > 1 &&
+             book.chapters.some((ch) => ch.status !== "done") && (
+               <div className="workspace-quote workspace-whole-book">
+                 {premium ||
+@@ -1037,6 +1038,15 @@ export default function StoryBookPanel({
+                         : c.pending}
+                 </span>
+               </summary>
++              {book.chapters.length === 1 && book.kind === 'novel' && ch.status !== 'done' && (
++                <div className="book-single-cost">
++                  <p className="workspace-hint">{g.costShort}</p>
++                  <details className="workspace-inline-help">
++                    <summary>{g.costDetails}</summary>
++                    <p className="workspace-hint">{c.costHint}</p>
++                  </details>
++                </div>
++              )}
+               {ch.kind === "ending" && (
+                 <p className="workspace-hint workspace-ending-badge">
+                   {g.endingBadge} · {g.endingHelp}
+@@ -1401,7 +1411,7 @@ export default function StoryBookPanel({
+             </div>
+           </details>
+           {book.chapters.some((x) => x.status === "done") && (
+-            <div className="workspace-actions">
++            <div className="workspace-actions book-downloads">
+               <button
+                 type="button"
+                 className="archive-action"
+@@ -1430,7 +1440,10 @@ export default function StoryBookPanel({
+           )}
+         </>
+       )}
+-      {book && exportFormat && <StoryBookExport book={book} format={exportFormat} onClose={() => setExportFormat(null)} prepare={format => call<BookExportLink>('books/export', { bookId: book.id, format, accent: storyBookAccent() })} />}
++      {book && exportFormat && createPortal(
++        <StoryBookExport book={book} format={exportFormat} onClose={() => setExportFormat(null)} prepare={format => call<BookExportLink>('books/export', { bookId: book.id, format, accent: storyBookAccent() })} />,
++        document.body
++      )}
+     </section>
+   );
+ }
+diff --git a/src/components/StoryBookRange.tsx b/src/components/StoryBookRange.tsx
+index 25489872..6f69adf8 100644
+--- a/src/components/StoryBookRange.tsx
++++ b/src/components/StoryBookRange.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { apiRequest, type RoleplayMessage } from "../services/api";
+ import { getLang } from "../i18n";
++import { useModalBack } from "../lib/modalBack";
+ import { archiveVisibleText } from "../lib/storyArchiveView";
+ import { bookGuideText, storyBookGuide } from "../i18n/storyBookGuide";
+ interface Props {
+@@ -47,7 +48,14 @@ export default function StoryBookRange({
+   const close = () => {
+     setPicking(null);
+     triggers.current[lastPicker.current]?.focus({ preventScroll: true });
++    triggers.current[lastPicker.current]?.scrollIntoView({ block: "nearest" });
+   };
++  useModalBack(!!picking, close);
++  useEffect(() => {
++    if (!picking) return;
++    const frame = requestAnimationFrame(() => picker.current?.scrollIntoView({ block: "start" }));
++    return () => cancelAnimationFrame(frame);
++  }, [picking]);
+   const load = useCallback(
+     async (start: number) => {
+       const query = new URLSearchParams({
+@@ -144,8 +152,7 @@ export default function StoryBookRange({
+       if (event.key !== "Escape") return;
+       event.preventDefault();
+       event.stopPropagation();
+-      setPicking(null);
+-      triggers.current[lastPicker.current]?.focus({ preventScroll: true });
++      close();
+     };
+     window.addEventListener("keydown", escape, true);
+     return () => window.removeEventListener("keydown", escape, true);
+diff --git a/src/components/StoryMemoryManager.tsx b/src/components/StoryMemoryManager.tsx
+index ce2e3728..00664bea 100644
+--- a/src/components/StoryMemoryManager.tsx
++++ b/src/components/StoryMemoryManager.tsx
+@@ -175,8 +175,6 @@ export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClos
+   };
+   const [allFactsOpen,setAllFactsOpen]=useState(false);
+   const [sourceEntry,setSourceEntry]=useState<StoryMemoryItem|null>(null);
+-  const sourceOpen=!!sourceEntry;
+-  useLayoutEffect(()=>{onSourceOpenChange?.(sourceOpen);return()=>onSourceOpenChange?.(false);},[sourceOpen,onSourceOpenChange]);
+   const [data, setData] = useState<StoryMemorySnapshot | null>(null);
+   const pinUpgrade=data&&data.pinChars>=data.pinLimit?SALE_MEMBER_PLANS.find(plan=>STORY_PIN_CHARS[plan]>data.pinChars):undefined;
+   const capacityUpgrade=data?.capacity?.upgradeAvailable&&isSaleMemberPlan(data.capacity.upgradePlan)?data.capacity.upgradePlan:undefined;
+@@ -200,6 +198,8 @@ export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClos
+   const draftRevision=useRef<number>();
+   const [setting,setSetting]=useState<StorySettingKind|''>('');
+   const [rewriting, setRewriting] = useState<StoryMemoryItem | null>(null);
++  const sourceOpen=!!sourceEntry || !!rewriting;
++  useLayoutEffect(()=>{onSourceOpenChange?.(sourceOpen);return()=>onSourceOpenChange?.(false);},[sourceOpen,onSourceOpenChange]);
+   const [showDisabled, setShowDisabled] = useState(false);
+   const input = useRef<HTMLTextAreaElement>(null), addButton = useRef<HTMLButtonElement>(null);
+   const surface = useRef<HTMLElement>(null);
+@@ -294,9 +294,9 @@ export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClos
+     if (mutation.current) return true;
+     // The parent owns the discard guard for whole settings/detail panels.
+     // An editor is its own layer, so keep the rest of memory open on discard.
+-    if ((editing || rewriting) && !window.confirm(c.discardConfirm)) return true;
++    if (rewriting) return true; // The rewrite dialog owns its draft and the Back action.
++    if (editing && !window.confirm(c.discardConfirm)) return true;
+     if (editing) { closeEditor(); return true; }
+-    if (rewriting) { setRewriting(null); returnToEditorTrigger(); return true; }
+     if (settingsDirty||detailDirty) return false;
+     if (destination) { backToSettings(); return true; }
+     if (view==='settings' && sendingOrigin.current && sendingOrigin.current.view !== 'settings') { returnFromSendingSettings(); return true; }
+@@ -638,7 +638,7 @@ export default function StoryMemoryManager({ scenarioId, mode, sessionId, onClos
+       </div>
+       {loading && <p role="status" className="text-sm text-white/75">{c.loading}</p>}
+       {error && (!editing||editorPlace==='top') && <div role="alert" className="rounded-xl border border-amber-300/50 bg-amber-200/10 p-3 text-sm"><p id={uid + '-error'}>{error}</p>{errorRetry && <button type="button" className={button + ' mt-2'} disabled={busy} onClick={() => void load()}>{c.retry}</button>}</div>}
+-        {rewriting && <StoryRecapRewritePanel entry={rewriting} scenarioId={scenarioId} mode={mode} runId={runId} onClose={() => { setRewriting(null); returnToEditorTrigger(); }} onApplied={snapshot => { epoch.current++; setData(snapshot);  setRewriting(null); setNotice(storyRecapRewriteCopy().applied); returnToEditorTrigger(); }} />}
++        {rewriting && <StoryRecapRewritePanel entry={rewriting} themeId={themeId} scenarioId={scenarioId} mode={mode} runId={runId} onClose={() => { setRewriting(null); returnToEditorTrigger(); }} onApplied={snapshot => { epoch.current++; setData(snapshot); setRewriting(null); setNotice(storyRecapRewriteCopy().applied); returnToEditorTrigger(); }} />}
+         {editorPlace==='top'&&editor}
+       {!loading && data && <>
+         {destination?<MemoryEntryBrowser key={destination} entries={visible} query={search} pageSize={5} showPreview={destination==='omitted'} actionsWhenOpen initialOpen={destination==='omitted'} compactBody unboundedBody={destination==='omitted'} label={i=>i.range?c.referenceRange.replace('{from}',String(i.range.from)).replace('{to}',String(i.range.to)):storyMemoryLabel(i,c.manual)} expandedLabel={i=>i.kind==='recap'?undefined:presentation.details} renderHeaderActions={destination==='disabled'?renderDeleteAction:destination==='omitted'?entry=><>{renderPinAction(entry)}{!entry.readingLocked&&<button type="button" data-edit-memory={entry.id} className={button+' min-h-11 !rounded-lg !text-xs'} disabled={locked} onClick={()=>startEdit(entry)}>{c.edit}</button>}</>:renderPinAction} renderActions={entry=>renderActions(entry,true,destination==='omitted')} renderBody={entry=>renderItem(entry,true)} copy={{...browserCopy,empty:destination==='omitted'?turnCopy.omittedEmpty:drill.empty}}/>:<>
+diff --git a/src/components/StoryMemorySourceDialog.tsx b/src/components/StoryMemorySourceDialog.tsx
+index 085dc689..1b0460a4 100644
+--- a/src/components/StoryMemorySourceDialog.tsx
++++ b/src/components/StoryMemorySourceDialog.tsx
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { createPortal } from 'react-dom';
+-import { X } from 'lucide-react';
++import { ChevronDown, X } from 'lucide-react';
+ import Modal from './ui/Modal';
+ import MemorySky, { memorySkyAction } from './RoleplayMemorySky';
+ import { useDialogFocus } from '../hooks/useDialogFocus';
+@@ -10,6 +10,7 @@ import { memoryEvidenceCopy } from '../i18n/memoryEvidence';
+ import { storyMemoryCopy } from '../i18n/storyMemoryManager';
+ import type { StoryMemoryItem } from '../lib/storyMemoryManagement';
+ import type { KeepsakeThemeId } from '../lib/keepsakeThemes';
++import './story-chapter-reader.css';
+ 
+ type SourceMessage = { index: number; role: string; content: string };
+ export default function StoryMemorySourceDialog({ entry, endpoint, query, runId, sessionId, themeId, onClose }: {
+@@ -21,6 +22,9 @@ export default function StoryMemorySourceDialog({ entry, endpoint, query, runId,
+   const [loading, setLoading] = useState(true), [error, setError] = useState(false);
+   const c = storyMemoryCopy(), e = memoryEvidenceCopy(), lang = getLang();
+   const title = lang === 'en' ? 'Original dialogue' : lang === 'zh-TW' ? '原始對話' : '原始对话';
++  const summary = entry.kind === 'recap'
++    ? lang === 'en' ? 'Chapter summary' : lang === 'zh-TW' ? '章節摘要' : '章节摘要'
++    : lang === 'en' ? 'Memory' : lang === 'zh-TW' ? '記憶內容' : '记忆内容';
+   const retry = lang === 'en' ? 'Retry' : lang === 'zh-TW' ? '重試' : '重试';
+   const empty = lang === 'en' ? 'This memory has no linked original dialogue.' : lang === 'zh-TW' ? '這條記憶沒有關聯的原始對話記錄。' : '这条记忆没有关联的原始对话记录。';
+   const messageLabel = lang === 'en' ? 'Message {n}' : lang === 'zh-TW' ? '第 {n} 則訊息' : '第 {n} 条消息';
+@@ -45,14 +49,18 @@ export default function StoryMemorySourceDialog({ entry, endpoint, query, runId,
+   };
+   return createPortal(<Modal panelRef={panel} onClose={onClose} ariaLabel={title} showClose={false} width="max-w-2xl" padding="p-0" layout="flex" overflow="overflow-hidden" surface="bg-[#0d1026]" zClass="z-[130]" panelClassName="text-white" maxHeight="max-h-[90vh]">
+     <MemorySky themeId={themeId}>
+-      <div className="flex max-h-[90vh] flex-col" data-testid="memory-source-dialog" data-source-memory={entry.id}>
++      <div className="flex max-h-[90vh] flex-col" data-testid="memory-source-dialog" data-source-memory={entry.id} data-story-source={!sessionId || undefined}>
+         <header className="flex shrink-0 items-center gap-3 border-b border-white/15 px-4 py-2">
+           <h2 className="min-w-0 flex-1 break-words text-base font-semibold">{title}{entry.range ? ' · ' + c.referenceRange.replace('{from}', String(entry.range.from)).replace('{to}', String(entry.range.to)) : ''}</h2>
+           <button type="button" aria-label={t('authClose')} className={memorySkyAction + ' flex h-11 w-11 shrink-0 items-center justify-center !px-0'} onClick={onClose}><X className="h-5 w-5" aria-hidden="true"/></button>
+         </header>
+         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4" tabIndex={0}>
+-          <p className="my-3 whitespace-pre-wrap break-words rounded-xl bg-white/5 p-3 text-xs leading-relaxed text-white/75">{entry.text}</p>
+-          <div className="space-y-4">{messages.map(message => <article key={message.index} data-source-message={message.index} className="border-s-2 border-white/25 ps-3">
++          {sessionId ? <p className="my-3 whitespace-pre-wrap break-words rounded-xl bg-white/5 p-3 text-xs leading-relaxed text-white/75">{entry.text}</p> :
++            <details className="chapter-source-summary">
++              <summary>{summary}<ChevronDown size={16} aria-hidden="true"/></summary>
++              <p>{entry.text}</p>
++            </details>}
++          <div className="space-y-4">{messages.map(message => <article key={message.index} data-source-message={message.index} data-speaker={message.role} className="border-s-2 border-white/25 ps-3">
+             <p className="mb-1 text-xs text-white/65">{messageLabel.replace('{n}', String(message.index + 1))} · {message.role === 'user' ? e.user : e.assistant}</p>
+             <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{originalText(message)}</p>
+           </article>)}</div>
+diff --git a/src/components/StoryPacingPresets.tsx b/src/components/StoryPacingPresets.tsx
+index 71a8b537..d5cf43bc 100644
+--- a/src/components/StoryPacingPresets.tsx
++++ b/src/components/StoryPacingPresets.tsx
+@@ -2,7 +2,32 @@ import { getLang } from '../i18n';
+ /** Explicit draft insertion follows the existing preference save, safety and canonical forecast path. */
+ export default function StoryPacingPresets({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+   const en = getLang() === 'en', tw = getLang() === 'zh-TW';
+-  const labels = en ? ['Slow burn', 'Natural pace', 'Brisk pace', 'More dialogue', 'Less inner monologue', 'Leave my choices to me'] : tw ? ['慢熱', '自然', '明快', '多些對白', '少些心理描寫', '不替我做決定'] : ['慢热', '自然', '明快', '多些对白', '少些心理描写', '不替我做决定'];
++  const labels = en ? ['Slow burn', 'Natural', 'Brisk', 'More dialogue', 'Less inner monologue', 'I make my choices'] : tw ? ['慢熱', '自然', '明快', '多些對白', '少些心理描寫', '不替我做決定'] : ['慢热', '自然', '明快', '多些对白', '少些心理描写', '不替我做决定'];
+   const texts = en ? ['Let relationships develop slowly through small, grounded interactions.', 'Let events progress naturally according to character motives and the situation.', 'Reduce repetitive transitions and move toward meaningful developments when justified.', 'Prefer dialogue over exposition where appropriate, without a rigid ratio.', 'Use fewer internal explanations; express emotions through speech and observable actions.', 'Do not invent my speech, actions or decisions; leave choices to me.'] : tw ? ['關係慢慢發展，以細微互動鋪墊，不跳過必要過程。', '依照人物動機與當前情境自然推進，不強制每輪發生轉折。', '減少重複過場，在合理時機推進有意義的事件。', '適當提高對白比例，少些旁白，不強求固定比例。', '減少心理解說，以對白及可觀察的行動表達情緒。', '不替我編造說話、行動或決定，把選擇留給我。'] : ['关系慢慢发展，以细微互动铺垫，不跳过必要过程。', '依照人物动机与当前情境自然推进，不强制每轮发生转折。', '减少重复过场，在合理时机推进有意义的事件。', '适当提高对白比例，少些旁白，不强求固定比例。', '减少心理解说，以对白及可观察的行动表达情绪。', '不替我编造说话、行动或决定，把选择留给我。'];
+-  return <div className="space-y-2"><p className="text-xs text-ink-soft">{en ? 'Save to apply. A new pace replaces the previous one.' : tw ? '儲存後生效；切換節奏會替換原模板。' : '保存后生效；切换节奏会替换原模板。'}</p><div className="flex flex-wrap gap-2">{labels.map((label, i) => <button key={label} type="button" aria-pressed={value.split('\n').includes(texts[i])} className={'min-h-11 rounded-xl border px-3 py-2 text-sm text-ink disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ' + (value.split('\n').includes(texts[i]) ? 'border-primary bg-primary/15 font-semibold' : 'border-clay-border bg-clay-bg')} disabled={value.length + texts[i].length + 1 > 2000} onClick={() => { const lines = value.split('\n').filter(line => !(i < 3 && texts.slice(0, 3).includes(line))); if (!lines.includes(texts[i])) lines.push(texts[i]); onChange(lines.filter(Boolean).join('\n')); }}>{label}</button>)}</div></div>;
++  const pace = en ? 'Story pace' : tw ? '故事節奏' : '故事节奏';
++  const options = en ? 'Writing style' : tw ? '寫作偏好' : '写作偏好';
++  const lines = value.split('\n');
++  function insert(i: number) {
++    const next = lines.filter(line => !(i < 3 && texts.slice(0, 3).includes(line)));
++    if (!next.includes(texts[i])) next.push(texts[i]);
++    onChange(next.filter(Boolean).join('\n'));
++  }
++  return <div className="space-y-2">
++    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
++      <h3 className="text-sm font-semibold text-ink">{pace}</h3>
++      <span className="text-xs text-ink-soft">{en ? 'Choose one pace. Save to apply.' : tw ? '節奏擇一，儲存後生效' : '节奏选一项，保存后生效'}</span>
++    </div>
++    {[pace, options].map((title, group) => (
++      <div key={title} role="group" aria-label={title} className={'grid gap-1 rounded-xl ' + (group ? 'grid-cols-[0.8fr_1.1fr_1.1fr]' : 'grid-cols-3 bg-primary/5 p-1')}>
++        {labels.slice(group * 3, group * 3 + 3).map((label, n) => {
++          const i = group * 3 + n;
++          const selected = lines.includes(texts[i]);
++          return <button key={label} type="button" aria-pressed={selected} title={texts[i]}
++            className={'min-h-11 rounded-lg border px-1 py-1.5 text-xs font-medium leading-snug disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary ' +
++              (selected ? 'border-primary bg-primary-strong font-semibold text-white' : group ? 'border-clay-border text-ink' : 'border-transparent text-ink')}
++            disabled={value.length + texts[i].length + 1 > 2000} onClick={() => insert(i)}>{label}</button>;
++        })}
++      </div>
++    ))}
++  </div>;
+ }
+diff --git a/src/components/StoryPresetLibrary.tsx b/src/components/StoryPresetLibrary.tsx
+index 6d8d2705..0577ad5b 100644
+--- a/src/components/StoryPresetLibrary.tsx
++++ b/src/components/StoryPresetLibrary.tsx
+@@ -1,12 +1,12 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+-import { Pencil, Copy, Trash2, Check, X } from 'lucide-react';
++import { Pencil, Copy, Trash2, Check, X, ChevronDown, BookMarked } from 'lucide-react';
+ import { apiRequest, getResolvedUserId } from '../services/api';
+ import { getLang } from '../i18n';
+ import type { StoryPreset } from '../lib/storyPresets';
+ 
+ export default function StoryPresetLibrary({ kind, value, onApply }: { kind: 'writing'; value: Record<string, string>; onApply: (value: Record<string, string>) => void }) {
+   const lang = getLang(), en = lang === 'en', tw = lang === 'zh-TW';
+-  const c = en ? { name: 'Preset name', rename: 'Rename', copy: 'Duplicate', remove: 'Delete', apply: 'Apply to draft', hint: 'Apply, then save preferences for future replies.', error: 'Could not save or load. Sign in and check your text, then retry.', retry: 'Retry', empty: 'No saved presets yet.', cancel: 'Cancel', confirm: 'Confirm deletion', saved: 'Saved', limit: '100 presets per account.' } : tw ? { name: '預設名稱', rename: '重新命名', copy: '複製', remove: '刪除', apply: '套用至草稿', hint: '套用後需儲存偏好，僅影響後續回覆。', error: '讀取或儲存未完成，請確認已登入及內容合規後重試。', retry: '重試', empty: '還沒有儲存的預設。', cancel: '取消', confirm: '確認刪除', saved: '已儲存', limit: '帳號上限100套。' } : { name: '预设名称', rename: '重命名', copy: '复制', remove: '删除', apply: '应用至草稿', hint: '应用后需保存偏好，仅影响后续回复。', error: '读取或保存未完成，请确认已登录及内容合规后重试。', retry: '重试', empty: '还没有保存的预设。', cancel: '取消', confirm: '确认删除', saved: '已保存', limit: '账号上限100套。' };
++  const c = en ? { name: 'Preset name', rename: 'Rename', copy: 'Duplicate', remove: 'Delete', apply: 'Apply to draft', hint: 'Applying replaces this draft. Save preferences to use it.', error: 'Could not save or load. Sign in and check your text, then retry.', retry: 'Retry', empty: 'No saved presets yet.', cancel: 'Cancel', confirm: 'Confirm deletion', saved: 'Saved', limit: 'Up to 100 per account' } : tw ? { name: '預設名稱', rename: '重新命名', copy: '複製', remove: '刪除', apply: '套用至草稿', hint: '套用會替換上方草稿，儲存偏好後生效。', error: '讀取或儲存未完成，請確認已登入及內容合規後重試。', retry: '重試', empty: '還沒有儲存的預設。', cancel: '取消', confirm: '確認刪除', saved: '已儲存', limit: '每個帳號最多 100 套' } : { name: '预设名称', rename: '重命名', copy: '复制', remove: '删除', apply: '应用至草稿', hint: '应用会替换上方草稿，保存偏好后生效。', error: '读取或保存未完成，请确认已登录及内容合规后重试。', retry: '重试', empty: '还没有保存的预设。', cancel: '取消', confirm: '确认删除', saved: '已保存', limit: '每个账号最多 100 套' };
+   const [rows, setRows] = useState<StoryPreset[]>([]), [name, setName] = useState(''), [selected, setSelected] = useState<StoryPreset | null>(null), [busy, setBusy] = useState(false), [status, setStatus] = useState(''), [deleting, setDeleting] = useState(false), [renaming, setRenaming] = useState(false);
+   const owner = getResolvedUserId();
+   const [renameDraft, setRenameDraft] = useState('');
+@@ -23,25 +23,30 @@ export default function StoryPresetLibrary({ kind, value, onApply }: { kind: 'wr
+     try { const r = await apiRequest('/api/story-presets', { method, body: JSON.stringify(body), retries: 0 }); if (!r.success) throw Error(); if (!await load()) return; setSelected(null); setDeleting(false); setRenaming(false); setStatus(c.saved); } catch { setStatus(c.error); } finally { setBusy(false); }
+   }
+   const button = 'min-h-11 rounded-xl border border-clay-border px-3 py-2 text-xs text-ink disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary';
+-  return <section className="space-y-2 pt-3" data-testid={'story-presets-' + kind}>
+-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+-      <h3 className="text-sm font-semibold text-ink">{en ? 'Writing presets' : tw ? '偏好預設' : '偏好预设'}</h3>
+-      <span className="text-xs text-ink-soft">{en ? 'Across stories' : tw ? '跨故事使用' : '跨故事使用'}</span>
+-    </div>
+-    <p className="text-xs leading-relaxed text-ink-soft">{en ? 'Saves only the writing preferences above.' : tw ? '僅儲存上方寫作偏好。' : '仅保存上方写作偏好。'}</p>
++  const writing = rows.filter(row => row.kind === kind);
++  return <section data-testid={'story-presets-' + kind}>
+     <details className="group">
+-    <summary className="min-h-11 cursor-pointer rounded-xl bg-primary/10 px-3 py-3 text-sm font-semibold text-primary-text focus-visible:ring-2 focus-visible:ring-primary">{en ? 'Save / manage presets' : tw ? '儲存 / 管理預設' : '保存 / 管理预设'}</summary>
++    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-sm font-semibold text-primary-text focus-visible:ring-2 focus-visible:ring-primary">
++      <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
++      {en ? 'Writing presets' : tw ? '偏好預設' : '偏好预设'}
++      <span className="ml-auto text-xs font-normal text-ink-soft">{en ? 'Across stories' : tw ? '跨故事使用' : '跨故事使用'}</span>
++      <ChevronDown className="h-4 w-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
++    </summary>
+     <div className="space-y-2 pt-3">
+-    <p className="text-sm leading-relaxed text-ink-soft">{c.hint} {c.limit}</p>
++    <p className="text-xs leading-relaxed text-ink-soft">{c.hint}</p>
+     {status && <div ref={statusRef} tabIndex={-1} role={status === c.error ? 'alert' : 'status'} className="flex flex-wrap items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-sm leading-relaxed text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><span className="min-w-0 flex-1">{status}</span>{status === c.error && <button type="button" className={button} disabled={busy} onClick={() => void load()}>{c.retry}</button>}</div>}
+-    <div className="flex flex-wrap items-center gap-2">
+-      <input aria-label={c.name} maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder={en ? 'Preset name' : tw ? '預設名稱' : '预设名称'} className="min-h-11 min-w-0 flex-[1_1_10rem] rounded-xl border border-clay-border bg-white px-3 text-base" />
++    <div className="flex items-center gap-2">
++      <input aria-label={c.name} maxLength={40} value={name} onChange={e => setName(e.target.value)} placeholder={c.name} className="min-h-11 min-w-0 flex-1 rounded-xl border border-clay-border bg-white px-3 text-base" />
+       <button type="button" className={button + ' shrink-0'} disabled={busy || !name.trim()} onClick={() => void mutate('POST', { name, kind, value })}>{en ? 'Save preset' : tw ? '存為預設' : '存为预设'}</button>
+     </div>
+-    <ul className="divide-y divide-clay-border">{rows.filter(row => row.kind === kind).map(row => <li key={row.id} className="py-2">
+-      <p className="mb-2 min-w-0 break-words text-sm font-semibold leading-relaxed text-ink">{row.name}</p>
++    <p className="text-xs text-ink-soft">{c.limit}</p>
++    <ul className="divide-y divide-clay-border">{writing.map(row => <li key={row.id} className="py-2">
++      <p className="min-w-0 break-words text-sm font-semibold leading-relaxed text-ink">{row.name}</p>
++      <p className="mb-2 line-clamp-2 break-words text-xs leading-relaxed text-ink-soft">{row.value.preference}</p>
+       <div className="flex flex-wrap items-center gap-2">
+-        <button type="button" className={button + ' shrink-0 !px-2'} aria-label={c.apply + ': ' + row.name} disabled={busy} onClick={() => { onApply(row.value); setSelected(null); }}>{en ? 'Use' : tw ? '套用' : '应用'}</button>
++        <button type="button" className={button + ' flex-1 !border-transparent bg-primary/10 !px-2 font-semibold !text-primary-text'} aria-label={c.apply + ': ' + row.name} disabled={busy} onClick={() => { onApply(row.value); setSelected(null); setStatus(''); }}>
++          {row.value.preference === value.preference ? (en ? 'In draft' : tw ? '已套用' : '已应用') : c.apply}
++        </button>
+         <button type="button" className={button + ' flex w-11 shrink-0 items-center justify-center !px-0'} aria-label={c.rename + ': ' + row.name} title={c.rename} disabled={busy} onClick={() => { setSelected(row); setRenameDraft(row.name); setRenaming(true); setDeleting(false); }}><Pencil className="h-4 w-4" aria-hidden="true" /></button>
+         <button type="button" className={button + ' flex w-11 shrink-0 items-center justify-center !px-0'} aria-label={c.copy + ': ' + row.name} title={c.copy} disabled={busy} onClick={() => void mutate('POST', { kind, value: row.value, name: row.name.slice(0, 35) + ' (2)' })}><Copy className="h-4 w-4" aria-hidden="true" /></button>
+         <button type="button" className={button + ' flex w-11 shrink-0 items-center justify-center !px-0'} aria-label={c.remove + ': ' + row.name} title={c.remove} disabled={busy} onClick={() => { setSelected(row); setDeleting(true); setRenaming(false); }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+@@ -52,12 +57,12 @@ export default function StoryPresetLibrary({ kind, value, onApply }: { kind: 'wr
+           <button type="button" className={button} aria-label={c.rename} disabled={busy || !renameDraft.trim()} onClick={() => void mutate('POST', { ...row, name: renameDraft })}><Check className="h-4 w-4" aria-hidden="true" /></button>
+           <button type="button" className={button} aria-label={c.cancel} disabled={busy} onClick={() => { setRenaming(false); setSelected(null); }}><X className="h-4 w-4" aria-hidden="true" /></button>
+         </div> : deleting ? <div className="flex flex-wrap items-center gap-2">
+-          <button type="button" className={button} disabled={busy} onClick={() => void mutate('DELETE', { id: row.id })}>{c.confirm}</button>
++          <button type="button" className={button + ' !text-red-700 bg-red-50'} disabled={busy} onClick={() => void mutate('DELETE', { id: row.id })}>{c.confirm}</button>
+           <button type="button" className={button} disabled={busy} onClick={() => { setDeleting(false); setSelected(null); }}>{c.cancel}</button>
+         </div> : null}
+       </div>}
+     </li>)}</ul>
+-    {!rows.some(row => row.kind === kind) && <p className="text-xs text-ink-soft">{c.empty}</p>}
++    {!writing.length && status !== c.error && <p className="text-xs text-ink-soft">{c.empty}</p>}
+ 
+     </div></details>
+   </section>;
+diff --git a/src/components/StoryRecapLengthSettings.tsx b/src/components/StoryRecapLengthSettings.tsx
+index ab0f0a16..080c8f6e 100644
+--- a/src/components/StoryRecapLengthSettings.tsx
++++ b/src/components/StoryRecapLengthSettings.tsx
+@@ -1,7 +1,7 @@
+ import {storyMemoryOutcomeCopy} from '../i18n/storyMemoryOutcome';
+ import './story-memory-settings.css';
+ import MemorySettingsHelp from './MemorySettingsHelp';
+-import {ChevronUp,PencilLine} from 'lucide-react';
++import {ChevronDown,ChevronUp,PencilLine} from 'lucide-react';
+ import {storyRecapAdvice,type RecapSampleMessage} from '../lib/storyRecapAdvice';
+ import {storyRecapAdviceCopy} from '../i18n/storyRecapAdvice';
+ import {useCallback,useEffect,useId,useRef,useState,useSyncExternalStore} from 'react';
+@@ -16,8 +16,8 @@ const copies={
+ };
+ function owner(){return getToken()?getStoredUser()?.userId||'guest':'guest';}
+ function subscribe(fn:()=>void){window.addEventListener('auth-changed',fn);window.addEventListener('storage',fn);return()=>{window.removeEventListener('auth-changed',fn);window.removeEventListener('storage',fn);};}
+-export default function StoryRecapLengthSettings({scenarioId,mode,compact=false,embedded=false,onDirtyChange,recentMessages=[]}:{scenarioId:string;mode:string;compact?:boolean;embedded?:boolean;onDirtyChange?:(dirty:boolean)=>void;recentMessages?:readonly RecapSampleMessage[]}){const key=useSyncExternalStore(subscribe,owner,()=> 'guest');return <AccountSettings key={JSON.stringify([key,scenarioId,mode])} scenarioId={scenarioId} mode={mode} compact={compact} embedded={embedded} onDirtyChange={onDirtyChange} recentMessages={recentMessages}/>;}
+-function AccountSettings({scenarioId,mode,compact,embedded,onDirtyChange,recentMessages}:{scenarioId:string;mode:string;compact:boolean;embedded:boolean;onDirtyChange?:(dirty:boolean)=>void;recentMessages:readonly RecapSampleMessage[]}){
++export default function StoryRecapLengthSettings({scenarioId,mode,compact=false,compactTitle,quoteRange,embedded=false,onDirtyChange,recentMessages=[]}:{scenarioId:string;mode:string;compact?:boolean;compactTitle?:string;quoteRange?:StoryRecapLength;embedded?:boolean;onDirtyChange?:(dirty:boolean)=>void;recentMessages?:readonly RecapSampleMessage[]}){const key=useSyncExternalStore(subscribe,owner,()=> 'guest');return <AccountSettings key={JSON.stringify([key,scenarioId,mode])} scenarioId={scenarioId} mode={mode} compact={compact} compactTitle={compactTitle} quoteRange={quoteRange} embedded={embedded} onDirtyChange={onDirtyChange} recentMessages={recentMessages}/>;}
++function AccountSettings({scenarioId,mode,compact,compactTitle,quoteRange,embedded,onDirtyChange,recentMessages}:{scenarioId:string;mode:string;compact:boolean;compactTitle?:string;quoteRange?:StoryRecapLength;embedded:boolean;onDirtyChange?:(dirty:boolean)=>void;recentMessages:readonly RecapSampleMessage[]}){
+   const endpoint='/api/roleplay/memory/recap-length';
+   const advice=storyRecapAdvice(recentMessages),a=storyRecapAdviceCopy();
+   const c=copies[getLang()==='en'?'en':getLang()==='zh-TW'?'zh-TW':'zh'],id=useId();
+@@ -52,7 +52,7 @@ function AccountSettings({scenarioId,mode,compact,embedded,onDirtyChange,recentM
+   function applyAdvice(){if(!advice)return;setAutomatic(false);setMin(String(advice.range.min));setMax(String(advice.range.max));setNotice(a.draft);setError('');}
+   const control='min-h-11 rounded-lg border border-current/30 bg-transparent px-3 py-2 text-base disabled:opacity-50';
+   const integrated=english?{title:'Summary length',scope:'This story only · existing chapters stay unchanged',default:'Default',edit:'Adjust',close:'Close',save:'Save length',unit:'characters/chapter'}:tw?{title:'摘要篇幅',scope:'僅此劇情，已有章節不變。',default:'預設',edit:'調整',close:'收起',save:'儲存篇幅',unit:'字／章'}:{title:'摘要篇幅',scope:'仅此剧情，已有章节不变。',default:'默认',edit:'调整',close:'收起',save:'保存篇幅',unit:'字／章'};
+-  const fields=<section className={embedded?'memory-recap-fields':'memory-settings-card'}>{!embedded&&<h3 className="mb-3 text-sm font-semibold">{short.title}</h3>}<fieldset className="min-w-0 space-y-3" disabled={busy} aria-describedby={id+'-hint'}>
++  const fields=<section className={embedded?'memory-recap-fields':'memory-settings-card'}>{!embedded&&!compactTitle&&<h3 className="mb-3 text-sm font-semibold">{short.title}</h3>}<fieldset className="min-w-0 space-y-3" disabled={busy} aria-describedby={id+'-hint'}>
+     <legend className="sr-only">{short.title}</legend>
+     {!embedded&&<p className="text-xs leading-relaxed" data-testid="story-recap-saved-scope">{!loaded?c.loading:savedRange?(english?'Saved for this story: {min}–{max} characters':tw?'此劇情已儲存：{min}–{max}字':'此剧情已保存：{min}–{max}字').replace('{min}',String(savedRange.min)).replace('{max}',String(savedRange.max)):(english?'Using account default: 500–1000 characters (may be shorter)':tw?'目前跟隨帳號預設：500–1000字（可更短）':'当前跟随账号默认：500–1000字（可更短）')}</p>}
+     <select aria-label={c.title} className={control+' w-full bg-inherit'} value={automatic?'auto':'custom'} disabled={!loaded||busy} onChange={e=>{setAutomatic(e.target.value==='auto');setNotice('');}}><option value="auto">{c.automatic}</option><option value="custom">{c.custom}</option></select>
+@@ -62,9 +62,17 @@ function AccountSettings({scenarioId,mode,compact,embedded,onDirtyChange,recentM
+       <p>{a.scope}</p>
+     </div></details>
+     <details className="memory-settings-help"><summary>{short.help}</summary><div id={id+'-hint'}><p>{c.cost}</p><p>{c.hint}</p><p>{a.caveat}</p></div></details>
+-    {(!embedded||changed||!loaded)&&<div className="flex flex-wrap gap-2"><button type="button" data-primary className={control+' text-sm'} disabled={loaded&&!changed} onClick={()=>void(loaded?save():load())}>{loaded?(embedded?integrated.save:short.save):c.retry}</button>{changed&&<button type="button" className={control+' text-sm'} onClick={cancel}>{short.cancel}</button>}</div>}
++    {((!embedded&&!compactTitle)||changed||!loaded)&&<div className="flex flex-wrap gap-2"><button type="button" data-primary className={control+' text-sm'} disabled={loaded&&!changed} onClick={()=>void(loaded?save():load())}>{loaded?(embedded?integrated.save:short.save):c.retry}</button>{changed&&<button type="button" className={control+' text-sm'} onClick={cancel}>{short.cancel}</button>}</div>}
+     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+   </fieldset></section>;
+   if(embedded)return <section className="memory-recap-integrated" data-testid="chapter-summary-length"><div className="memory-help-row memory-recap-heading"><strong>{integrated.title}</strong><MemorySettingsHelp label={integrated.title}>{integrated.scope}</MemorySettingsHelp></div><p className="memory-settings-scope" data-testid="summary-length-scope">{storyMemoryOutcomeCopy().lengthScope}</p><details open={expanded||changed} data-testid="chapter-summary-length-editor"><summary aria-label={integrated.title} aria-expanded={expanded||changed} aria-disabled={changed||undefined} onClick={event=>{event.preventDefault();if(!changed)setExpanded(value=>!value);}}><span className="memory-recap-value">{loaded?`${savedRange?'':integrated.default+' · '}${savedRange?.min??500}–${savedRange?.max??1000} ${integrated.unit}`:c.loading}</span><span className="memory-recap-adjust">{changed?(english?'Unsaved':tw?'待儲存':'待保存'):expanded?integrated.close:integrated.edit}{!changed&&(expanded?<ChevronUp size={15} aria-hidden="true"/>:<PencilLine size={14} aria-hidden="true"/>)}</span></summary><div>{fields}</div></details></section>;
++  if(compact && compactTitle)return <details className="chapter-length" data-testid="story-recap-length-notice">
++    <summary>
++      <span>{compactTitle}</span>
++      <strong data-testid="recap-rewrite-range">{quoteRange?quoteRange.min+'–'+quoteRange.max+' '+integrated.unit:loaded?(savedRange?.min??500)+'–'+(savedRange?.max??1000)+' '+integrated.unit:c.loading}</strong>
++      <ChevronDown size={16} aria-hidden="true"/>
++    </summary>
++    {fields}
++  </details>;
+   return compact?<details className="story-recap-length-inline mb-2 rounded-xl px-3" data-testid="story-recap-length-notice"><summary className="min-h-11 cursor-pointer py-3 text-xs leading-relaxed focus-visible:outline focus-visible:outline-2">{loaded?c.entry.replace('{min}',String(savedRange?.min??500)).replace('{max}',String(savedRange?.max??1000)):c.loading}<span className="mt-1 block">{c.brief}</span></summary><div className="pb-3">{fields}</div></details>:fields;
+ }
+diff --git a/src/components/StoryRecapRewritePanel.tsx b/src/components/StoryRecapRewritePanel.tsx
+index bc6a5769..01a04612 100644
+--- a/src/components/StoryRecapRewritePanel.tsx
++++ b/src/components/StoryRecapRewritePanel.tsx
+@@ -1,18 +1,23 @@
+ import { useEffect, useId, useRef, useState } from 'react';
+ import { apiRequest, getStoredUser, getToken } from '../services/api';
+ import { refreshQuota } from '../lib/quotaStore';
+-import { getLang } from '../i18n';
+-import { storyRecapRewriteCopy } from '../i18n/storyRecapRewrite';
++import { getLang, t } from '../i18n';
++import {createPortal} from 'react-dom';
++import {X} from 'lucide-react';
++import {useDialogFocus} from '../hooks/useDialogFocus';
++import Modal from './ui/Modal';
++import type {KeepsakeThemeId} from '../lib/keepsakeThemes';
++import { chapterReviewCopy, storyRecapRewriteCopy } from '../i18n/storyRecapRewrite';
+ import { energyNumber } from '../lib/energyNumber';
+-import { memorySkyAction } from './RoleplayMemorySky';
++import MemorySky from './RoleplayMemorySky';
+ import type { StoryMemoryItem, StoryMemorySnapshot } from '../lib/storyMemoryManagement';
+ import type { RecapRewriteQuote, RecapRewriteDraft } from '../lib/storyRecapRewrite';
+ import StoryRecapLengthSettings from './StoryRecapLengthSettings';
+ import {DEFAULT_STORY_RECAP_LENGTH} from '../lib/storyRecapLength';
+ 
+-const button = memorySkyAction + ' border border-white/25 text-sm';
+-export default function StoryRecapRewritePanel({ entry, scenarioId, mode, runId, onClose, onApplied }: {
+-  entry: StoryMemoryItem; scenarioId: string; mode: string; runId: string; onClose: () => void; onApplied: (data: StoryMemorySnapshot) => void;
++
++export default function StoryRecapRewritePanel({ entry, themeId, scenarioId, mode, runId, onClose, onApplied }: {
++  entry: StoryMemoryItem; themeId: KeepsakeThemeId; scenarioId: string; mode: string; runId: string; onClose: () => void; onApplied: (data: StoryMemorySnapshot) => void;
+ }) {
+   const c = storyRecapRewriteCopy(), uid = useId();
+   const [quote, setQuote] = useState<RecapRewriteQuote | null>(null), [draft, setDraft] = useState<RecapRewriteDraft | null>(null);
+@@ -47,7 +52,7 @@ export default function StoryRecapRewritePanel({ entry, scenarioId, mode, runId,
+   }
+   const initialQuote = useRef(() => act('quote'));
+   useEffect(() => {
+-    alive.current = true; heading.current?.focus(); heading.current?.scrollIntoView({ block: 'nearest' });
++    alive.current = true;
+     void initialQuote.current(); return () => { alive.current = false; };
+   }, []);
+   useEffect(()=>{
+@@ -55,24 +60,75 @@ export default function StoryRecapRewritePanel({ entry, scenarioId, mode, runId,
+       quoteEpoch.current++;if(draftRef.current){setStale(true);setError(c.changed);}else{setQuote(null);setRangeChanged(true);setError('');}};
+     window.addEventListener('story-recap-length-changed',changed);return()=>window.removeEventListener('story-recap-length-changed',changed);
+   },[scenarioId,mode,c.changed]);
+-  return <section aria-labelledby={uid + '-title'} data-testid="recap-rewrite-panel" className="space-y-3 rounded-2xl border border-white/25 bg-black/15 p-3">
+-    <h3 ref={heading} tabIndex={-1} id={uid + '-title'} className="text-sm font-semibold focus-visible:outline focus-visible:outline-2">{c.title} · {entry.title}</h3>
+-    <p className="text-xs leading-relaxed text-white/85">{c.free}</p>
+-    {!draft && <>
+-      <fieldset disabled={!!busy} className="min-w-0"><legend className="sr-only">{c.lengthSettings}</legend><StoryRecapLengthSettings scenarioId={scenarioId} mode={mode} compact onDirtyChange={setRangeDirty}/></fieldset>
+-      {quote && <div className="space-y-1 rounded-xl bg-black/15 p-3"><p className="text-sm font-semibold">{c.estimate.replace('{n}', String(energyNumber(quote.estimatedEnergy)))}</p><p className="break-words text-xs">{c.model.replace('{model}', quote.model)}</p><p className="text-xs" data-testid="recap-rewrite-range">{c.length.replace('{min}',String((quote.recapLength??DEFAULT_STORY_RECAP_LENGTH).min)).replace('{max}',String((quote.recapLength??DEFAULT_STORY_RECAP_LENGTH).max))}</p></div>}
+-      <p className="text-xs leading-relaxed text-white/85">{rangeDirty?c.rangeUnsaved:rangeChanged?c.rangeChanged:c.lengthHint}</p>
+-      <p className="text-xs leading-relaxed text-white/85">{c.rule}</p>
+-    </>}
+-    <p role="status" className="text-xs leading-relaxed">{busy ? busy === 'quote' ? c.quoting : busy === 'generate' ? c.generating : c.applying : draft ? draft.unchanged ? c.unchanged : c.charged.replace('{n}', String(energyNumber(draft.billing.chargedEnergy))) : ''}</p>
+-    {error && <p role="alert" className="text-sm leading-relaxed text-amber-100">{error}</p>}
+-    {draft && !draft.unchanged && <>
+-      <div className="grid min-w-0 gap-4 sm:grid-cols-2">{[[c.before, entry.text], [c.after, draft.text]].map(([label, text]) => <div key={label} className="min-w-0 space-y-2"><h4 className="text-xs font-semibold">{label}</h4><div role="region" aria-label={label} tabIndex={0} className="max-h-64 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words rounded-xl bg-black/15 p-3 text-sm leading-relaxed focus-visible:outline focus-visible:outline-2">{text}</div></div>)}</div>
+-      <p className="text-xs leading-relaxed text-white/85">{c.preview} {c.characters.replace('{n}',String(draft.text.length))}</p>
+-    </>}
+-    <div className="flex flex-wrap gap-2">
+-      {!stale && !draft?.unchanged && <button type="button" disabled={!!busy||rangeDirty} className={button + ' bg-[var(--rp-memory-accent)] text-[var(--rp-memory-accent-fg)]'} onClick={() => void act(draft ? 'apply' : quote ? 'generate' : 'quote')}>{draft ? c.apply : quote ? c.confirm : rangeChanged?c.refreshQuote:c.retry}</button>}
+-      <button type="button" disabled={!!busy} className={button} onClick={onClose}>{draft ? c.discard : c.cancel}</button>
+-    </div>
+-  </section>;
++  const panel=useRef<HTMLDivElement>(null);
++  const [original,setOriginal]=useState(false);
++  const [leaving,setLeaving]=useState(false);
++  const copy=chapterReviewCopy();
++  const reviewing=!!draft && !draft.unchanged;
++  const processing=busy==='generate'||busy==='apply';
++  const dismiss=()=>{
++    if(processing)return;
++    if(leaving){setLeaving(false);return}
++    if(reviewing||rangeDirty)setLeaving(true);
++    else onClose();
++  };
++  useDialogFocus(true,panel,dismiss);
++  const primary=draft?c.apply:quote?copy.confirm:rangeChanged?c.refreshQuote:c.retry;
++  const receipt=busy ? busy==='quote'?c.quoting:busy==='generate'?c.generating:c.applying :
++    draft?draft.unchanged?c.unchanged:c.charged.replace('{n}',String(energyNumber(draft.billing.chargedEnergy))):'';
++  return createPortal(
++    <Modal panelRef={panel} showClose={false} onClose={dismiss} ariaLabel={copy.summary}
++      padding="p-0" width="max-w-lg" overflow="overflow-hidden" radius="rounded-[24px]"
++      surface="bg-[#0d1026]" zClass="z-[130]" maxHeight="max-h-[90vh]">
++      <MemorySky themeId={themeId}>
++        <section aria-labelledby={uid+'-title'} data-testid="recap-rewrite-panel" className="chapter-review">
++          <header>
++            <div>
++              <h3 ref={heading} tabIndex={-1} id={uid+'-title'}>{copy.summary}</h3>
++              <p>{entry.title}</p>
++            </div>
++            <button type="button" disabled={processing} aria-label={t('authClose')} onClick={dismiss}><X size={19}/></button>
++          </header>
++          <div className="chapter-review-body" hidden={leaving}>
++            {!draft && <>
++              {quote && <div className="chapter-quote">
++                <div><span>{copy.price}</span><strong>{energyNumber(quote.estimatedEnergy)} <small>{copy.unit}</small></strong></div>
++                <div><span>{copy.model}</span><b>{quote.model}</b></div>
++              </div>}
++              <fieldset disabled={!!busy} className="min-w-0">
++                <legend className="sr-only">{c.lengthSettings}</legend>
++                <StoryRecapLengthSettings scenarioId={scenarioId} mode={mode} compact onDirtyChange={setRangeDirty}
++                  compactTitle={copy.size} quoteRange={quote?(quote.recapLength??DEFAULT_STORY_RECAP_LENGTH):undefined}/>
++              </fieldset>
++              <p>{rangeDirty?c.rangeUnsaved:rangeChanged?c.rangeChanged:copy.length}</p>
++              {!stale && <p className="chapter-billing">{copy.rule}</p>}
++            </>}
++            <div role="status" className="chapter-result">{receipt}</div>
++            {error && <p role="alert">{error}</p>}
++            {draft && !draft.unchanged && <>
++              <div className="chapter-versions" role="group" aria-label={copy.summary}>
++                <button type="button" aria-pressed={!original} onClick={()=>setOriginal(false)}>{c.after}</button>
++                <button type="button" aria-pressed={original} onClick={()=>setOriginal(true)}>{c.before}</button>
++              </div>
++              <div key={original?'before':'after'} className="chapter-text" role="region" aria-label={original?c.before:c.after} tabIndex={0}>
++                {original?entry.text:draft.text}
++              </div>
++              <p>{c.characters.replace('{n}',String(draft.text.length))} {copy.saved}</p>
++            </>}
++          </div>
++          {leaving && <p className="chapter-leave" role="alert">{reviewing?copy.discard:copy.discardLength}</p>}
++          <footer>
++            {leaving ? <>
++              <button type="button" className="chapter-primary" onClick={()=>setLeaving(false)}>{copy.back}</button>
++              <button type="button" onClick={onClose}>{reviewing?c.discard:copy.leave}</button>
++            </> : <>
++              {!stale && !draft?.unchanged && <button type="button" disabled={!!busy||rangeDirty}
++                className="chapter-primary" onClick={()=>void act(draft?'apply':quote?'generate':'quote')}>{primary}</button>}
++              <button type="button" disabled={processing} onClick={dismiss}>{reviewing?c.discard:c.cancel}</button>
++            </>}
++          </footer>
++        </section>
++      </MemorySky>
++    </Modal>,document.body
++  );
+ }
+diff --git a/src/components/WorldSettingsPanel.tsx b/src/components/WorldSettingsPanel.tsx
+index db014dae..569b7c4d 100644
+--- a/src/components/WorldSettingsPanel.tsx
++++ b/src/components/WorldSettingsPanel.tsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useId, useRef, useState } from 'react';
++import { BookOpen, ChevronDown, FileUp, Plus, RefreshCw } from 'lucide-react';
+ import WorldbookStorySettings from './WorldbookStorySettings';
+ import { apiRequest, type ApiResponse, type RoleplayScenarioInfo } from '../services/api';
+ import { getLang } from '../i18n';
+@@ -7,10 +8,12 @@ import { diagnosticSnapshot, reportAutomaticError } from '../lib/automaticFeedba
+ import type { StoryMemoryItem, StoryMemorySnapshot } from '../lib/storyMemoryManagement';
+ import { normalizeWorldSetting, type WorldSetting } from '../lib/worldSettings';
+ 
++import './world-settings.css';
++
+ type Action = 'refresh' | 'save' | 'file' | 'preview' | 'import';
+ type DraftFields = { title: string; text: string; keywords: string; enabled: boolean };
+ type EditDraft = DraftFields & { entry: StoryMemoryItem | null; revision: number };
+-type ImportDraft = { source: string; revision: number; preview?: WorldSetting[] };
++type ImportDraft = { name: string; source: string; revision: number; preview?: WorldSetting[] };
+ type Failure = { action: Action; code?: string };
+ 
+ const endpoint = '/api/roleplay/memory';
+@@ -181,7 +184,7 @@ export default function WorldSettingsPanel({ data, scenarioId, mode, runId, onCh
+       }
+       if (!alive.current) return;
+       if (!source.trim()) { setFailure({ action: 'file', code: 'MEMORY_INVALID' }); return; }
+-      setFile({ source, revision: data.revision });
++      setFile({ name: selected.name, source, revision: data.revision });
+     });
+   }
+ 
+@@ -231,55 +234,71 @@ export default function WorldSettingsPanel({ data, scenarioId, mode, runId, onCh
+     failure?.action === 'refresh' && failure.code !== 'MEMORY_CHANGED' ? actionError :
+     needsRefresh ? c.revisionChanged :
+     entryChanged ? (latest ? c.entryChanged : c.entryMissing) : actionError;
+-  const button = 'min-h-11 rounded-xl border border-white/20 px-3 py-2 text-sm disabled:opacity-50';
+-  const input = 'mt-1 min-h-11 w-full rounded-xl border border-white/20 bg-black/20 p-3 text-base';
++  const button = 'world-button';
++  const input = 'world-field';
+   const rows = data.items.filter(item => item.world);
+   // API requests already report technical failures with their endpoint and status.
+   const alert = error && <p role="alert" data-support-diagnostic data-code={runChanged ? 'STORY_RUN_CHANGED' : failure?.code} className="text-amber-200">{error}</p>;
+ 
+-  return <section className="space-y-3 px-3 pb-5" aria-label={c.title} data-testid="world-settings-panel">
+-    <h3 className="text-lg font-semibold">{c.title}</h3>
+-    <p className="text-sm text-white/75">{c.hint}</p>
+-    <p className="text-xs text-white/60">{c.legacy}</p>
+-    <button type="button" className={button} disabled={!!busy || runChanged} onClick={refresh}>{c.refresh}</button>
+-    <details open className="rounded-xl border border-white/15 p-3" data-testid="worldbook-story-settings">
+-      <summary className="min-h-11 cursor-pointer py-2 font-semibold">{c.builtIn}</summary>
+-      <p className="mb-3 text-xs text-white/60">{c.builtInSource}</p>
+-      <WorldbookStorySettings scenario={scenario} mode={mode} onEdit={onEditScenario} disabled={dirty || runChanged}/>
+-    </details>
+-    <h4 className="pt-3 text-base font-semibold">{c.supplement}</h4>
++  const task = edit ? (edit.entry ? c.editSetting : c.add) : file ? c.import : null;
++  const heading = useRef<HTMLHeadingElement>(null);
++  useEffect(() => { if (task) heading.current?.focus({preventScroll:true}); }, [task]);
++  const keys = (list: string[]) => list.length > 0 && <div className="world-keywords">
++    <span>{c.referenceKeys}</span>
++    {list.map((key,i) => <span key={i}>{key}</span>)}
++  </div>;
++
++  return <section className="world-panel" aria-label={c.title} data-testid="world-settings-panel">
++    <div className="world-heading">
++      {task ? <h3 ref={heading} tabIndex={-1}>{task}</h3> : <p>{c.hint}</p>}
++      <button type="button" className={button} aria-label={c.refresh} title={c.refresh}
++        disabled={!!busy || runChanged} onClick={refresh}><RefreshCw size={16} aria-hidden="true"/>{needsRefresh && c.refresh}</button>
++    </div>
+     <div role="status">{busy === 'refresh' ? c.refreshing : notice}</div>
+-    {!edit && !file && alert}
+-    {!edit && !file && <div className="flex flex-wrap gap-2">
+-      <button type="button" className={button} disabled={!!busy || runChanged} onClick={() => start(null)}>{c.add}</button>
+-      <label className={button + ' min-w-0 max-w-full cursor-pointer'}>{c.import}
++    {!task && alert}
++    {!task && <div className="world-actions">
++      <button type="button" className={button+' world-primary'} disabled={!!busy || runChanged}
++        onClick={() => start(null)}><Plus size={16} aria-hidden="true"/>{c.add}</button>
++      <label className={button+' world-import'} title={c.file}>
++        <FileUp size={16} aria-hidden="true"/>{c.import}
+         <input aria-label={c.file} type="file" accept=".json,application/json" disabled={!!busy || runChanged}
+-          className="block w-full min-w-0 max-w-full text-xs" onChange={event => {
++          onChange={event => {
+             const selected = event.currentTarget.files?.[0];
+             event.currentTarget.value = '';
+             if (selected) selectFile(selected);
+           }}/>
+       </label>
+     </div>}
+-    {file && <div className="space-y-3 rounded-xl border border-white/20 p-3">
+-      <p className="text-sm">{c.limits}</p>
+-      {file.preview && <div className="max-h-80 overflow-auto" tabIndex={0}>{file.preview.map((entry, i) =>
+-        <article key={i} className="mb-3 whitespace-pre-wrap break-words">
+-          <strong>{entry.title || c.title} · {entry.enabled ? c.enabled : c.disabled}</strong><p>{entry.text}</p>
+-        </article>)}</div>}
++    {!task && <p className="world-note world-format">{c.file}</p>}
++    <details hidden={!!task} open className="world-built" data-testid="worldbook-story-settings">
++      <summary><BookOpen size={16} aria-hidden="true"/>{c.builtIn}<ChevronDown aria-hidden="true" size={16}/></summary>
++      <WorldbookStorySettings scenario={scenario} mode={mode} onEdit={onEditScenario} disabled={dirty || runChanged}/>
++    </details>
++    {file && <div className="world-draft">
++      <strong>{file.name}</strong>
++      <p className="world-note">{c.limits}</p>
++      {file.preview && <div className="world-preview" tabIndex={0} aria-label={c.preview}>
++        {file.preview.map((entry,i) => <article key={i}>
++          <strong>{i+1}. {entry.title || c.title}</strong>
++          <span className="world-state" data-on={entry.enabled}>{entry.enabled ? c.enabled : c.disabled}</span>
++          <p className="world-text">{entry.text}</p>{keys(entry.keywords)}
++        </article>)}
++      </div>}
+       {alert}
+-      <div className="flex flex-wrap gap-2">
+-        <button type="button" className={button} disabled={!canWrite} onClick={importFile}>{file.preview ? c.confirm : c.preview}</button>
++      <div className="world-actions">
++        <button type="button" className={button+' world-primary'} disabled={!canWrite} onClick={importFile}>
++          {file.preview ? c.confirm+' ('+file.preview.length+')' : c.preview}
++        </button>
+         <button type="button" className={button} disabled={!!busy} onClick={discard}>{c.cancel}</button>
+       </div>
+     </div>}
+-    {edit && <form className="space-y-3 rounded-xl border border-white/20 p-3" onSubmit={event => { event.preventDefault(); save(); }}>
++    {edit && <form className="world-draft" onSubmit={event => { event.preventDefault(); save(); }}>
+       <label className="block" htmlFor={id + 'title'}>{c.titleField}
+         <input id={id + 'title'} className={input} value={edit.title} maxLength={150} readOnly={!!busy}
+           onChange={e => setEdit({ ...edit, title: e.target.value })}/>
+       </label>
+       <label className="block" htmlFor={id + 'text'}>{c.text}
+-        <textarea id={id + 'text'} className={input} rows={6} required maxLength={30000} value={edit.text} readOnly={!!busy}
++        <textarea id={id + 'text'} className={input} rows={4} required maxLength={30000} value={edit.text} readOnly={!!busy}
+           onChange={e => setEdit({ ...edit, text: e.target.value })}/>
+       </label>
+       <label className="block" htmlFor={id + 'keys'}>{c.keywords}
+@@ -300,18 +319,26 @@ export default function WorldSettingsPanel({ data, scenarioId, mode, runId, onCh
+           <button type="button" className={button} disabled={!!busy || needsRefresh} onClick={() => resolveEdit(true)}>{c.useSaved}</button>
+         </div>
+       </div>}
+-      <div className="flex gap-2">
+-        <button type="submit" className={button} disabled={!canWrite}>{c.save}</button>
++      <div className="world-actions">
++        <button type="submit" className={button+' world-primary'} disabled={!canWrite}>{c.save}</button>
+         <button type="button" className={button} disabled={!!busy} onClick={discard}>{c.cancel}</button>
+       </div>
+     </form>}
+-    {!rows.length && !edit && <p>{c.empty}</p>}
+-    {rows.map(row => <details key={row.id} className="rounded-xl border border-white/15 p-3">
+-      <summary className="min-h-11 cursor-pointer break-words py-2">{row.title || row.text.slice(0,45)} · {row.enabled ? c.enabled : c.disabled}</summary>
+-      <p className="text-xs text-white/60">{row.world?.source === 'tavern' ? c.source : c.manual}</p>
+-      <p className="whitespace-pre-wrap break-words py-3">{row.text}</p>
+-      {!!row.world?.keywords.length && <p className="break-words text-xs">{c.keywords} {row.world.keywords.join('、')}</p>}
+-      <button type="button" className={button + ' mt-2'} disabled={dirty || runChanged} onClick={() => start(row)}>{c.edit}</button>
+-    </details>)}
++    {!task && <div className="world-supplement">
++      <h4>{c.supplement} <span>{rows.length}</span></h4>
++      {!rows.length && <p className="world-note">{c.empty}</p>}
++      {rows.map(row => <details key={row.id}>
++        <summary>
++          <span className="world-row-title">{row.title || row.text.slice(0,45)}
++            <small>{row.world?.source === 'tavern' ? c.source : c.manual}</small>
++          </span>
++          <span className="world-state" data-on={row.enabled}>{row.enabled ? c.enabled : c.disabled}</span>
++          <ChevronDown size={16} aria-hidden="true"/>
++        </summary>
++        <p className="world-text">{row.text}</p>
++        {keys(row.world?.keywords || [])}
++        <button type="button" className={button} disabled={dirty || runChanged} onClick={() => start(row)}>{c.edit}</button>
++      </details>)}
++    </div>}
+   </section>;
+ }
+diff --git a/src/components/WorldbookStorySettings.tsx b/src/components/WorldbookStorySettings.tsx
+index 2211f9b6..01950969 100644
+--- a/src/components/WorldbookStorySettings.tsx
++++ b/src/components/WorldbookStorySettings.tsx
+@@ -1,3 +1,4 @@
++import { ChevronDown } from 'lucide-react';
+ import {getLang} from '../i18n';
+ import type {RoleplayScenarioInfo} from '../services/api';
+ import {storyPersonalizationCopy} from '../i18n/storyPersonalization';
+@@ -16,9 +17,18 @@ export default function WorldbookStorySettings({scenario,mode,onEdit,disabled}:{
+  {label:c.background,text:saved?.background??scenario.background},
+  {label:c.opening,text:saved?.opening??(mode==='multi'?(scenario.multiOpeningAssistant||scenario.multiOpeningScene||scenario.openingAssistant||scenario.openingScene):(scenario.openingAssistant||scenario.openingScene))}];
+  const cast=saved?.cast??scenario.cast?.filter(m=>!m.lead);
+- return <div className="space-y-3" data-testid="worldbook-story-content">
+-  {rows.filter(row=>row.text).map(row=><details key={row.label} className="rounded-xl bg-black/10 p-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">{row.label}</summary><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{row.text}</p></details>)}
+-  {!!cast?.length&&<details className="rounded-xl bg-black/10 p-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">{c.cast} · {cast.length}</summary>{cast.map(member=><div key={member.id} className="mb-3 whitespace-pre-wrap break-words"><p className="text-sm font-medium">{[member.name,member.role].filter(Boolean).join(' · ')}</p><p className="text-sm leading-relaxed">{member.desc}</p></div>)}</details>}
+-  {onEdit&&<button type="button" disabled={disabled} className="min-h-11 rounded-xl border border-white/20 px-3 py-2 text-sm disabled:opacity-50" onClick={onEdit}>{storyPersonalizationCopy().edit}</button>}
++ return <div className="world-sections" data-testid="worldbook-story-content">
++  {rows.filter(row=>row.text).map(row=><details key={row.label}>
++    <summary>{row.label}<ChevronDown size={16} aria-hidden="true"/></summary>
++    <p className="world-text">{row.text}</p>
++  </details>)}
++  {!!cast?.length&&<details>
++    <summary>{c.cast} · {cast.length}<ChevronDown size={16} aria-hidden="true"/></summary>
++    {cast.map(member=><div key={member.id} className="world-text">
++      <strong>{[member.name,member.role].filter(Boolean).join(' · ')}</strong>
++      <p>{member.desc}</p>
++    </div>)}
++  </details>}
++  {onEdit&&<button type="button" disabled={disabled} className="world-button" onClick={onEdit}>{storyPersonalizationCopy().edit}</button>}
+  </div>;
+ }
+diff --git a/src/components/story-book-mobile.css b/src/components/story-book-mobile.css
+new file mode 100644
+index 00000000..a32e9940
+--- /dev/null
++++ b/src/components/story-book-mobile.css
+@@ -0,0 +1,71 @@
++.story-archives:has(.story-book-panel) .payment-dialog-header [data-payment-title] {
++  display: -webkit-box;
++  -webkit-box-orient: vertical;
++  -webkit-line-clamp: 2;
++  overflow: hidden;
++  overflow-wrap: anywhere;
++}
++.story-book-panel .book-message-picker { scroll-margin-block-start: 5px; min-width: 0; }
++.story-book-panel .book-picker-tools button { min-height: 44px; }
++.story-book-panel .book-message-list { max-height: min(320px, 38vh); max-height: min(320px, 38dvh); }
++.story-book-panel .workspace-reading-controls { align-items: end; }
++.story-book-panel .workspace-reading-controls input { display: block; margin-top: 4px; }
++.story-book-panel .workspace-reading-hint button { min-height: 44px; }
++.story-book-panel .workspace-chapter > summary { align-items: flex-start; }
++.story-book-panel .workspace-book-section > .workspace-chapter > summary {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  gap: 4px 8px;
++  align-items: center;
++}
++.story-book-panel .workspace-book-section > .workspace-chapter > summary::after {
++  grid-row: 1;
++  grid-column: 2;
++}
++.story-book-panel .workspace-book-section > .workspace-chapter > summary > strong {
++  line-height: 1.38;
++  overflow-wrap: anywhere;
++}
++.story-book-panel .workspace-book-section > .workspace-chapter > summary > span {
++  grid-column: 1 / -1;
++  font-size: 12px;
++}
++.story-book-panel .workspace-design-sample { padding-inline: 2px; }
++.story-book-panel .book-downloads { align-items: stretch; }
++.story-file-dialog[role="dialog"] {
++  background: var(--color-surface);
++  color: var(--color-fg);
++  padding: 18px;
++  border-radius: 22px;
++  overscroll-behavior: contain;
++}
++.story-file-dialog > p { line-height: 1.55; font-size: 13px; color: var(--color-muted-fg); }
++.story-file-dialog > p:first-of-type { font-size: 15px; color: var(--color-fg); font-weight: 600; }
++.story-file-dialog > p:empty { margin: 0; }
++.story-file-dialog .book-file-actions {
++  display: grid;
++  grid-template-columns: repeat(2,minmax(0,1fr));
++  gap: 8px;
++  margin-block-end: 12px;
++}
++.book-file-actions > :is(a,button) {
++  gap: 6px;
++  padding-inline: 6px;
++  text-align: center;
++  color: var(--color-primary-text);
++  background: var(--color-primary-lighter);
++  border-color: var(--color-border);
++  line-height: 1.4;
++  min-width: 0;
++  overflow-wrap: anywhere;
++}
++.book-file-actions > a:first-child { background: var(--color-primary-strong); color: white; }
++.book-file-actions svg { flex-shrink: 0; }
++@media (max-width: 350px) {
++  .book-file-actions > :is(a,button) { font-size: 13px; gap: 4px; }
++}
++.book-file-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
++.story-file-dialog > details { border-top: 1px solid var(--color-border); font-size: 13px; }
++.story-file-dialog > details > summary { min-height: 44px; color: var(--color-primary-text); }
++.story-file-dialog > input { min-height: 44px; margin-bottom: 12px; }
++.story-file-dialog > input, .story-file-dialog textarea { background: var(--color-surface); color: var(--color-fg); }
+diff --git a/src/components/story-chapter-reader.css b/src/components/story-chapter-reader.css
+new file mode 100644
+index 00000000..8323f4b4
+--- /dev/null
++++ b/src/components/story-chapter-reader.css
+@@ -0,0 +1,86 @@
++/* Article text has its own scroll area. Keep actions outside it on a phone. */
++.chapter-review,[data-story-source] {
++  max-height:90vh;
++  max-height:min(90dvh,calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
++  color:#fff; --chapter-ink:var(--rp-memory-accent,#daccff);
++}
++.chapter-review { display:flex; flex-direction:column; overflow-wrap:anywhere; }
++.chapter-review > header,.chapter-review > footer {
++  display:flex; align-items:center; flex:none; gap:8px;
++  border-color:#ffffff1e; padding:10px 14px;
++}
++.chapter-review > header { border-bottom-width:1px; padding-right:9px; }
++.chapter-review > header > div { min-width:0; flex:1; }
++.chapter-review h3 { font-weight:650; font-size:16px; }
++.chapter-review > header p { font-size:12px; color:#ffffffc9; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
++.chapter-review button { min-height:44px; line-height:1.35; border-radius:13px; font-size:13px; font-weight:600; padding:6px 10px; }
++.chapter-review > header button { display:grid; place-items:center; width:44px; background:#ffffff0f; }
++.chapter-review button:disabled { opacity:.55; }
++.chapter-review :is(button,summary,select,input,[tabindex]):focus-visible,
++.chapter-source-summary summary:focus-visible { outline:2px solid var(--chapter-ink); outline-offset:-2px; }
++.chapter-review-body {
++  min-height:0; overflow-y:auto; overscroll-behavior:contain;
++  padding:12px 15px 14px; font-size:13px; line-height:1.6; color:#ffffffda;
++}
++.chapter-review-body > * + * { margin-top:9px; }
++.chapter-review-body [role=alert] { color:#ffe1a9; }
++.chapter-quote { display:grid; grid-template-columns:minmax(0,.83fr) minmax(0,1.17fr); padding:12px; background:#ffffff0f; border-radius:15px; }
++.chapter-quote > div + div { padding-inline-start:12px; border-inline-start:1px solid #ffffff2b; }
++.chapter-quote > div:first-child { padding-inline-end:8px; }
++.chapter-quote span { display:block; font-size:12px; color:#ffffffbf; }
++.chapter-quote strong { color:var(--chapter-ink); font-size:20px; line-height:1.35; }
++.chapter-quote small { font-weight:500; font-size:12px; }
++.chapter-quote b { display:block; font-weight:600; color:white; line-height:1.4; }
++.chapter-length { border:1px solid #ffffff29; border-radius:14px; }
++.chapter-length > summary,.chapter-source-summary > summary {
++  display:flex; cursor:pointer; min-height:44px; align-items:center; color:#fff;
++  font-size:13px; padding:8px 11px; gap:7px; list-style:none;
++}
++.chapter-length > summary::-webkit-details-marker,.chapter-source-summary > summary::-webkit-details-marker { display:none; }
++.chapter-length > summary strong { margin-inline-start:auto; font-weight:550; color:var(--chapter-ink); }
++.chapter-length > summary svg,.chapter-source-summary > summary svg { flex:none; }
++.chapter-length[open] > summary svg,.chapter-source-summary[open] > summary svg { transform:rotate(180deg); }
++.chapter-length[open] > section { margin:0; padding:8px 10px 12px; min-width:0; border:0; background:none; }
++.chapter-length fieldset { min-width:0; }
++.chapter-length :is(input,select) { max-width:100%; color:#fff; background:#191d30; min-height:44px; }
++.chapter-length .memory-settings-help summary { display:flex; align-items:center; min-height:44px; }
++.chapter-billing { color:#fff; padding:9px 11px; border-radius:12px; background:#0002; }
++.chapter-result { font-size:13px; color:var(--chapter-ink); font-variant-numeric:tabular-nums; }
++.chapter-result:empty { display:none; }
++.chapter-versions { display:flex; gap:4px; background:#0003; padding:3px; border-radius:15px; }
++.chapter-versions button { flex:1; color:#ffffffc0; }
++.chapter-versions button[aria-pressed=true] { background:#ffffff1a; color:var(--chapter-ink); }
++.chapter-text {
++  font-size:15px; color:#fff; line-height:1.78; white-space:pre-wrap;
++  max-height:36vh; max-height:36dvh; overflow-y:auto; padding:6px 4px;
++}
++.chapter-leave { padding:18px; overflow-y:auto; font-size:14px; line-height:1.65; }
++.chapter-review > footer { border-top-width:1px; padding-block:12px; }
++.chapter-review > footer button { flex:1; box-shadow:inset 0 0 0 1px #ffffff40; }
++.chapter-review > footer .chapter-primary {
++  flex:1.55; background:var(--chapter-ink); color:#12162b; box-shadow:none;
++}
++@media(max-height:480px) {
++  .chapter-review > header,.chapter-review > footer { padding-block:5px; }
++  .chapter-text { max-height:none; }
++}
++[data-story-source] .chapter-source-summary { border-radius:14px; background:#ffffff0e; margin:10px 0; }
++.chapter-source-summary > summary { justify-content:space-between; color:var(--chapter-ink); font-weight:600; }
++.chapter-source-summary p { padding:0 12px 12px; white-space:pre-wrap; font-size:14px; line-height:1.72; }
++[data-story-source] article { border:none; padding:0 2px; }
++[data-story-source] article > p:first-child { font-weight:550; color:#ffffffaf; }
++[data-story-source] article > p + p { font-size:15px; line-height:1.72; }
++[data-story-source] article[data-speaker=user] { padding:10px 12px; border-radius:14px; background:#ffffff0f; }
++[data-story-source] article[data-speaker=user] > p:first-child { color:var(--chapter-ink); }
++[data-story-source] [role=alert] button,[data-story-source] [tabindex] > button {
++  width:100%; background:#ffffff0f; font-size:13px; color:var(--chapter-ink);
++}
++[data-testid=rp-memory-modal] [data-browser-entry] [data-memory-actions][role=group] {
++  display:flex; gap:6px; padding:6px 0; flex-wrap:wrap;
++}
++[data-testid=rp-memory-modal] [data-browser-entry] [data-memory-actions][role=group] button {
++  flex:auto; min-height:44px; font-weight:550; font-size:12px; padding-inline:8px; line-height:1.4;
++}
++[data-testid=rp-memory-modal] [data-browser-entry] [data-memory-actions] button[data-view-memory-source] {
++  background:#ffffff10; color:var(--rp-memory-accent);
++}
+diff --git a/src/components/story-instruction-controls.css b/src/components/story-instruction-controls.css
+new file mode 100644
+index 00000000..57b6584a
+--- /dev/null
++++ b/src/components/story-instruction-controls.css
+@@ -0,0 +1,30 @@
++/* Keep fragment jumps inside the body, with the tabs and save controls in place. */
++.rp-model-workspace[data-context="story"].rp-model-workspace-editing {
++  overflow: clip;
++}
++.rp-model-workspace[data-context="story"] [data-testid="rp-public-instructions"].rp-instruction-editor {
++  padding: 0;
++}
++.rp-model-workspace[data-context="story"] .rp-instruction-editor[data-testid] :is(p, label) {
++  line-height: 1.5;
++}
++.rp-model-workspace[data-context="story"] .rp-instruction-editor [data-testid^="rp-instruction-unit-"] {
++  min-width: 0;
++  padding: 10px;
++}
++.rp-model-workspace[data-context="story"] .rp-instruction-editor button:disabled[data-testid^="rp-apply-combination-"] {
++  opacity: .92;
++}
++.rp-instruction-costs tr {
++  display: grid;
++  grid-template-columns: repeat(4,minmax(0,1fr));
++  align-items: center;
++  padding: 6px 4px;
++}
++.rp-instruction-costs tr > * { text-align: center; overflow-wrap: anywhere; }
++.rp-instruction-costs [scope="row"] {
++  text-align: left;
++  grid-column: 1 / -1;
++  margin-bottom: 2px;
++}
++.rp-instruction-costs thead { position: sticky; top: 0; }
+diff --git a/src/components/story-workspace.css b/src/components/story-workspace.css
+index 41f0e8a7..968bacad 100644
+--- a/src/components/story-workspace.css
++++ b/src/components/story-workspace.css
+@@ -718,8 +718,6 @@
+ .story-book-panel .workspace-book-reading { margin-block: 4px; }
+ .story-book-panel .workspace-book-reading > summary { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding-block: 8px; list-style: none; }
+ .story-book-panel .workspace-book-reading > summary::-webkit-details-marker { display: none; }
+-.story-book-panel .workspace-book-reading > summary::after { content: '⌄'; font-size: 1rem; }
+-.story-book-panel .workspace-book-reading[open] > summary::after { content: '⌃'; }
+ .workspace-live-cover { display: block; max-width: 100%; max-height: 160px; object-fit: contain; margin-block-end: 10px; border-radius: 8px; }
+ .workspace-preview-subtitle { font-size: .85em; margin-block-start: 4px; }
+ .workspace-preview-author { font-size: .75em; margin-block-start: 4px; color: var(--archive-secondary); }
+diff --git a/src/components/world-settings.css b/src/components/world-settings.css
+new file mode 100644
+index 00000000..9c0f1861
+--- /dev/null
++++ b/src/components/world-settings.css
+@@ -0,0 +1,80 @@
++/* The journal uses a dark canvas with its own accent for each binding. */
++.world-panel {
++  --world-ink: color-mix(in srgb,var(--rp-memory-accent, white) 60%,white);
++  --world-edge: 1px solid #ffffff25;
++  --world-dim: #ffffffc2;
++  color:white; min-width:0; padding:10px 12px 24px; overflow-wrap:anywhere;
++  font-size:14px; line-height:1.5;
++}
++.world-panel :is(button,summary,input,textarea,[tabindex="0"]):focus-visible,
++.world-import:focus-within { outline:2px solid var(--world-ink); outline-offset:-2px; }
++.world-panel [role="status"]:not(:empty), .world-panel [role="alert"] {
++  padding:8px 10px; margin-block:8px; font-size:13px; border-radius:10px; background:#ffffff0e;
++}
++.world-panel [role="alert"] { color:#ffe2b0; border-inline-start:3px solid currentColor; }
++.world-heading,.world-actions,.world-panel .world-button,.world-panel summary {
++  display:flex; align-items:center; gap:8px;
++}
++.world-heading { justify-content:space-between; gap:12px; }
++.world-heading p,.world-note { color:var(--world-dim); font-size:12.5px; line-height:1.55; }
++.world-heading h3,.world-supplement h4 { font-size:15px; font-weight:650; }
++.world-heading .world-button { flex:none; min-width:44px; padding:0 6px; }
++.world-format { margin:-3px 0 10px; text-align:end; }
++.world-actions { margin-block:10px; align-items:stretch; }
++.world-actions > * { min-width:0; flex:1; }
++.world-panel .world-button {
++  min-height:44px; justify-content:center; text-align:center; cursor:pointer;
++  border-radius:12px; padding:7px 9px; border:var(--world-edge);
++  background:#ffffff0b; font-size:13px; font-weight:600; color:white; line-height:1.4;
++}
++.world-panel .world-button:disabled { opacity:.55; cursor:default; }
++.world-panel .world-primary { background:#e1eaf5; background:var(--world-ink); color:#10151c; border-color:transparent; }
++.world-import { position:relative; }
++.world-panel .world-import input[type=file] {
++  position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; min-width:0;
++}
++.world-panel .world-button svg,.world-panel summary svg { flex:none; }
++.world-built,.world-supplement details,.world-draft {
++  border:var(--world-edge); border-radius:16px; background:#12172542; padding:0 12px;
++}
++.world-panel summary {
++  min-height:46px; cursor:pointer; list-style:none; font-size:14px; font-weight:550;
++  padding-block:7px;
++}
++.world-panel summary::-webkit-details-marker { display:none; }
++.world-panel summary svg:last-child { margin-inline-start:auto; color:#ffffffbf; }
++.world-panel details[open] > summary svg:last-child { transform:rotate(180deg); }
++.world-built > summary { color:var(--world-ink); }
++.world-sections details { border-top:var(--world-edge); }
++.world-sections summary { font-size:13.5px; font-weight:500; }
++.world-text { font-size:14px; white-space:pre-wrap; line-height:1.7; padding-bottom:10px; color:#ffffffe6; }
++.world-panel details .world-button { width:100%; margin-bottom:10px; }
++.world-supplement h4 { display:flex; align-items:center; gap:7px; margin:16px 0 8px 2px; }
++.world-supplement h4 span,.world-state { font-variant-numeric:tabular-nums; border-radius:9px; padding:2px 7px; font-weight:500; font-size:12px; background:#ffffff12; }
++.world-supplement details + details { margin-top:7px; }
++.world-row-title { flex:1; min-width:0; }
++.world-row-title small { display:block; margin-top:2px; color:var(--world-dim); font-weight:400; }
++.world-state { flex:none; color:var(--world-dim); }
++.world-state[data-on=true] { color:var(--world-ink); background:color-mix(in srgb,var(--rp-memory-accent,white) 14%,transparent); }
++.world-keywords { display:flex; flex-wrap:wrap; gap:4px; font-size:12px; margin-bottom:12px; }
++.world-keywords span { color:var(--world-ink); padding:2px 7px; border-radius:8px; background:#ffffff0c; min-width:0; }
++.world-keywords span:first-child { color:var(--world-dim); padding-inline-start:0; background:none; }
++.world-draft { margin-top:6px; padding-block:11px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
++.world-panel .world-field {
++  display:block; box-sizing:border-box; width:100%; min-width:0; min-height:44px;
++  padding:8px 10px; border-radius:11px; border:var(--world-edge); background:#070b1744;
++  color:white; font-size:16px; line-height:1.55; margin-top:4px;
++}
++.world-draft > label { font-size:13px; color:#ffffffdb; }
++.world-draft input[type=checkbox] { width:18px; height:18px; accent-color:var(--rp-memory-accent); }
++.world-draft .world-actions { margin:0; }
++.world-preview { max-height:34vh; max-height:34dvh; overflow:auto; overscroll-behavior:contain; }
++.world-preview article + article { border-top:var(--world-edge); padding-top:10px; }
++.world-preview .world-state { display:inline-block; margin-inline-start:6px; }
++.world-preview .world-text { padding-top:4px; }
++@media (max-width:349px) {
++  .world-panel { padding-inline:9px; }
++  .world-actions { gap:5px; }
++  .world-panel .world-button { gap:5px; padding-inline:6px; }
++}
++@media (forced-colors:active) { .world-panel .world-button { border:1px solid ButtonText; } }
+diff --git a/src/i18n/storyRecapRewrite.ts b/src/i18n/storyRecapRewrite.ts
+index a982a43f..e575d084 100644
+--- a/src/i18n/storyRecapRewrite.ts
++++ b/src/i18n/storyRecapRewrite.ts
+@@ -44,3 +44,27 @@ const copy = {
+   },
+ };
+ export function storyRecapRewriteCopy() { return copy[getLang() === 'en' ? 'en' : getLang() === 'zh-TW' ? 'zh-TW' : 'zh']; }
++const details = {
++  'zh-CN': {
++    summary: '重写摘要', price: '预计消耗', unit: '元气', size: '调整篇幅', model: '模型',
++    rule: '生成和核对合并按量计费，享受缓存优惠。新稿有实质变化就会扣费，即使不采用。失败或无实质变化不扣费。',
++    length: '只重写本章。保存的篇幅也用于本剧情后续摘要，内容少时会更短。手动修改免费。',
++    confirm: '确认消耗元气并重写', back: '继续查看', discard: '放弃新稿？原回顾会保留，本次已扣元气不退回。',
++    discardLength: '放弃未保存的篇幅修改？', leave: '放弃修改', saved: '原回顾未变，采用后才用于后续剧情。原文保留。',
++  },
++  'zh-TW': {
++    summary: '重寫摘要', price: '預計消耗', unit: '元氣', size: '調整篇幅', model: '模型',
++    rule: '生成和核對合併按量計費，享有快取優惠。新稿有實質變化就會扣費，即使不採用。失敗或無實質變化不扣費。',
++    length: '只重寫本章。儲存的篇幅也用於本劇情後續摘要，內容少時會更短。手動修改免費。',
++    confirm: '確認消耗元氣並重寫', back: '繼續查看', discard: '放棄新稿？原回顧會保留，本次已扣元氣不會退回。',
++    discardLength: '放棄尚未儲存的篇幅修改？', leave: '放棄修改', saved: '原回顧未變，採用後才用於後續劇情。原文保留。',
++  },
++  en: {
++    summary: 'Rewrite summary', price: 'Estimate', unit: 'energy', size: 'Adjust length', model: 'Model',
++    rule: 'One charge covers writing and checking, based on usage and cache savings. A meaningful rewrite is charged even if you keep the original. Failed or unchanged results are free.',
++    length: 'Only this chapter is rewritten. Saved length settings apply to future summaries too. Short chapters may need fewer words. Manual edits are free.',
++    confirm: 'Use energy to rewrite', back: 'Keep reviewing', discard: 'Discard the draft? Your original stays. Energy already used won’t be refunded.',
++    discardLength: 'Discard your unsaved length changes?', leave: 'Discard changes', saved: 'Apply to use the new summary in future turns. The original dialogue stays intact.',
++  },
++};
++export const chapterReviewCopy = () => details[getLang()];
+diff --git a/src/i18n/worldSettings.ts b/src/i18n/worldSettings.ts
+index 59309b64..e52ab2b3 100644
+--- a/src/i18n/worldSettings.ts
++++ b/src/i18n/worldSettings.ts
+@@ -1,6 +1,6 @@
+ import {getLang} from './index';
+ export function worldSettingsCopy(){return getLang()==='en'?{
+- title:'Worldbook',memory:'Story memory',hint:'Fictional people, places and rules. These are not events that have already happened. Enabled added entries share the memory budget; saving does not guarantee inclusion in every reply.',import:'Import Tavern worldbook',file:'Worldbook or character JSON',preview:'Preview import',confirm:'Import into this save',source:'Source: Tavern worldbook',manual:'Source: manual',limits:'Keywords are reference cues, not Tavern activation rules. Scripts, probability and insertion positions are not executed. Keep the original file for unsupported settings.',add:'Add setting',titleField:'Title',text:'Setting text',keywords:'Reference keywords (comma separated)',enabled:'Enabled',save:'Save',cancel:'Cancel',edit:'Edit',empty:'No added settings. See the story settings above.',
++ title:'Worldbook',memory:'Story memory',hint:'World details describe the setting. Added entries share memory space and may not appear in every reply.',editSetting:'Edit setting',referenceKeys:'Keywords',import:'Import JSON',file:'Worldbook or character JSON',preview:'Preview import',confirm:'Import into this save',source:'Tavern worldbook',manual:'Manual',limits:'Keywords are hints only. Tavern scripts, probability and insertion rules do not run. Keep the original file for other settings.',add:'Add setting',titleField:'Title',text:'Setting text',keywords:'Keywords (comma separated)',enabled:'Enabled',save:'Save',cancel:'Cancel',edit:'Edit',empty:'No added settings yet.',
+  refreshing:'Refreshing worldbook…',
+  revisionChanged:'This save was updated. Refresh the worldbook to continue with your draft.',
+  runChanged:'The active save has changed. Copy any edits you want to keep, then re-enter the story and open the journal again.',
+@@ -20,9 +20,9 @@ export function worldSettingsCopy(){return getLang()==='en'?{
+  previewFailed:'Could not preview the worldbook. Try again.',
+  importFailed:'Could not confirm the import. Refresh the worldbook to check the saved settings.',
+  saveFailed:'Could not confirm the save. Your draft is still open. Refresh to check the saved settings.',
+- refresh:'Refresh',saved:'Saved',disabled:'Disabled',legacy:'Story settings are shown from the current save without duplicating them. Added entries share the existing memory budget.',builtIn:'Story settings',builtInSource:'Source: story settings',supplement:'Added settings'
++ refresh:'Refresh',saved:'Saved',disabled:'Disabled',builtIn:'Story settings',supplement:'Added settings'
+ }:getLang()==='zh-TW'?{
+- title:'世界書',memory:'劇情記憶',hint:'人物、地點與世界規則，不代表已發生的劇情。補充條目按現有預算參考，不保證每輪全部帶入。',import:'匯入酒館世界書',file:'世界書或角色卡JSON',preview:'預覽匯入',confirm:'匯入目前存檔',source:'來源：酒館世界書',manual:'來源：手動新增',limits:'關鍵詞作參考線索，不等於酒館觸發規則；腳本、機率、插入位置不執行。請保留原檔中的其他設定。',add:'新增設定',titleField:'標題',text:'設定內容',keywords:'參考詞（逗號分隔）',enabled:'啟用',save:'儲存',cancel:'取消',edit:'修改',empty:'尚無補充設定，可在上方查看劇本自帶內容。',
++ title:'世界書',memory:'劇情記憶',hint:'設定用來描述世界，不代表已發生的劇情。補充設定共用記憶額度，未必每輪都會採用。',editSetting:'修改設定',referenceKeys:'參考詞',import:'匯入 JSON',file:'世界書或角色卡 JSON',preview:'預覽匯入',confirm:'匯入目前存檔',source:'酒館世界書',manual:'手動新增',limits:'關鍵詞僅供參考，不執行酒館腳本、機率或插入規則。請保留原檔中的其他設定。',add:'新增設定',titleField:'標題',text:'設定內容',keywords:'參考詞（逗號分隔）',enabled:'啟用',save:'儲存',cancel:'取消',edit:'修改',empty:'尚無補充設定。',
+  refreshing:'正在重新整理世界書…',
+  revisionChanged:'存檔已更新。重新整理世界書後可繼續編輯草稿。',
+  runChanged:'目前存檔已切換。請先複製要保留的內容，重新進入劇情後再開啟故事手帳。',
+@@ -42,9 +42,9 @@ export function worldSettingsCopy(){return getLang()==='en'?{
+  previewFailed:'無法預覽世界書。請再試一次。',
+  importFailed:'無法確認匯入結果。請重新整理世界書，查看已儲存的設定。',
+  saveFailed:'無法確認儲存結果。草稿仍在目前頁面，可重新整理查看已儲存的設定。',
+- refresh:'重新整理',saved:'已儲存',disabled:'已停用',legacy:'直接查看目前存檔的劇本設定，不重複儲存或帶入；補充條目共用現有記憶預算。',builtIn:'劇本自帶設定',builtInSource:'來源：劇本設定',supplement:'補充設定'
++ refresh:'重新整理',saved:'已儲存',disabled:'已停用',builtIn:'劇本自帶設定',supplement:'補充設定'
+ }:{
+- title:'世界书',memory:'剧情记忆',hint:'人物、地点与世界规则，不代表已发生的剧情。补充条目按现有预算参考，不保证每轮全部带入。',import:'导入酒馆世界书',file:'世界书或角色卡JSON',preview:'预览导入',confirm:'导入当前存档',source:'来源：酒馆世界书',manual:'来源：手动添加',limits:'关键词作参考线索，不等于酒馆触发规则；脚本、概率、插入位置不执行。请保留原文件中的其他设定。',add:'添加设定',titleField:'标题',text:'设定内容',keywords:'参考词（逗号分隔）',enabled:'启用',save:'保存',cancel:'取消',edit:'修改',empty:'暂无补充设定，可在上方查看剧本自带内容。',
++ title:'世界书',memory:'剧情记忆',hint:'设定用来描述世界，不代表已发生的剧情。补充设定共用记忆额度，未必每轮都会采用。',editSetting:'修改设定',referenceKeys:'参考词',import:'导入 JSON',file:'世界书或角色卡 JSON',preview:'预览导入',confirm:'导入当前存档',source:'酒馆世界书',manual:'手动添加',limits:'关键词仅供参考，不执行酒馆脚本、概率或插入规则。请保留原文件中的其他设定。',add:'添加设定',titleField:'标题',text:'设定内容',keywords:'参考词（逗号分隔）',enabled:'启用',save:'保存',cancel:'取消',edit:'修改',empty:'暂无补充设定。',
+  refreshing:'正在刷新世界书…',
+  revisionChanged:'存档已更新。刷新世界书后可继续编辑草稿。',
+  runChanged:'当前存档已切换。请先复制要保留的内容，重新进入剧情后再打开故事手帐。',
+@@ -64,5 +64,5 @@ export function worldSettingsCopy(){return getLang()==='en'?{
+  previewFailed:'无法预览世界书。请再试一次。',
+  importFailed:'无法确认导入结果。请刷新世界书，查看已保存的设定。',
+  saveFailed:'无法确认保存结果。草稿仍在当前页面，可刷新查看已保存的设定。',
+- refresh:'刷新',saved:'已保存',disabled:'已停用',legacy:'直接查看当前存档的剧本设定，不重复保存或带入；补充条目共用现有记忆预算。',builtIn:'剧本自带设定',builtInSource:'来源：剧本设定',supplement:'补充设定'
++ refresh:'刷新',saved:'已保存',disabled:'已停用',builtIn:'剧本自带设定',supplement:'补充设定'
+ };}
