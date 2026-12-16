@@ -1,0 +1,1646 @@
+diff --git a/api/app.ts b/api/app.ts
+index 2f9d1fd8..7df57b2b 100644
+--- a/api/app.ts
++++ b/api/app.ts
+@@ -9,6 +9,7 @@ import {withRetailSnapshot} from './services/commercialTariffs.js';
+ import {retailProjectForRequest} from './services/commercialTariffRequest.js';
+ import { withRequestUsage } from './services/inferenceBudget.js';
+ import {withFailureFeedbackContext} from './services/featureFailureFeedback.js';
++import { apiFailureObserver } from './services/apiFailureFeedback.js';
+ import { withPremiumFundingRequest } from './services/premiumFunding.js';
+ import premiumFundingRoutes from './routes/premiumFunding.js';
+ import { featureUsageObserver } from './services/featureUsageRequest.js';
+@@ -105,7 +106,7 @@ app.use((req: Request, res: Response, next: NextFunction): void => {
+   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+   res.setHeader('Vary', 'Origin');
+   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Device-Id');
++  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Device-Id, X-Xiaoyu-Test-Run, X-Xiaoyu-Feedback');
+   res.setHeader('Access-Control-Max-Age', '86400');
+   if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+   next();
+@@ -141,6 +142,7 @@ function sendHealth(_req: Request, res: Response): void {
+   res.status(200).json({ success: true, message: 'ok', cacheRelease: CACHE_RELEASE });
+ }
+ app.get('/api/health', sendHealth);
++app.use('/api', apiFailureObserver);
+ app.use(express.json({ limit: '10mb', verify: (req: Request, _res: Response, buf: Buffer) => { (req as Request & { rawBody?: Buffer }).rawBody = buf; } }));
+ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+ app.use((error: Error & { status?: number }, _req: Request, res: Response, next: NextFunction): void => {
+diff --git a/api/routes/analysis.ts b/api/routes/analysis.ts
+index c9e87fb1..8f4aeb66 100644
+--- a/api/routes/analysis.ts
++++ b/api/routes/analysis.ts
+@@ -1,4 +1,5 @@
+ import { estimateDispatch, reserveMeteredTurn, holdMessage } from '../services/turnReservation.js';
++import { reportStreamFailure } from '../services/apiFailureFeedback.js';
+ import { StoryInputBudgetError } from '../services/storyInputBudget.js';
+ import { isAutomatedVisitor } from '../services/visitorRequestPolicy.js';
+ import { chatMemoryIdentity } from '../services/chatMemoryIdentity.js';
+@@ -1328,6 +1329,9 @@ router.post('/chat/stream', async (req: Request, res: Response): Promise<void> =
+     console.error('Chat stream error:', error);
+     const rejection = error instanceof StoryInputBudgetError || error instanceof ChatModelError ? { code: error.code } : error instanceof Error && (error.message === 'CONTENT_REJECTED' || error instanceof UpstreamApiError && error.code === 'MODEL_REFUSED') ? { code: 'CONTENT_REJECTED' } : error instanceof UpstreamApiError ? { code: error.code } : generationRetryHandled(error) ? { code: 'UPSTREAM_UNAVAILABLE' } : {};
+     if (res.headersSent) {
++      if (!turn?.controller.signal.aborted && !(error instanceof Error && error.message === 'CHAT_GENERATION_CHANGED')) {
++        reportStreamFailure(req, res, rejection.code || 'CHAT_GENERATION_FAILED', backgroundTurn ? 'durable' : 'live');
++      }
+       send({ type: 'error', error: safeError('ai', error), ...rejection });
+       res.end();
+     } else {
+diff --git a/api/routes/roleplay.ts b/api/routes/roleplay.ts
+index 3c4acf2d..dd0b8c8a 100644
+--- a/api/routes/roleplay.ts
++++ b/api/routes/roleplay.ts
+@@ -1,4 +1,5 @@
+ import { energyControlLimit } from '../services/energyControls.js';
++import { reportStreamFailure } from '../services/apiFailureFeedback.js';
+ import { localizeSharedStory, needsStoryEnglish, readStoryEnglish } from '../services/storyEnglish.js';
+ import {sta1nAvailability} from '../services/sta1n.js';
+ import { rateLimit as settingEditRateLimit } from '../middleware/rateLimit.js';
+@@ -2011,10 +2012,10 @@ const applyRepeatGate = async (
+     const generationConflict = ['GENERATION_ACTIVE', 'GENERATION_ALREADY_ACCEPTED'].includes(String((error as { code?: string })?.code || ''));
+     const boostFailure=String((error as {code?:string})?.code||'').startsWith('STORY_BOOST_');
+     const failureCode = boostFailure ? (error as {code:string}).code : generationConflict ? (error as { code: string }).code : inputTooLarge ? memoryLimit?'STORY_MEMORY_LIMIT':'STORY_INPUT_TOO_LARGE' : safetyBlocked ? (error as { code: string }).code : refused ? 'MODEL_REFUSED' : error instanceof UpstreamApiError ? error.code : 'UPSTREAM_UNAVAILABLE';
++    const archiveCode = error instanceof Error && ['GENERATION_STOPPED', 'GENERATION_OWNER_CHANGED', 'GENERATION_EMPTY', 'ARCHIVE_REVISION_CONFLICT'].includes(error.message)
++      ? error.message : failureCode;
+     if (durableTurn) {
+       // Recovery is client-visible. Keep local archive state codes, never supplier error text.
+-      const archiveCode = error instanceof Error && ['GENERATION_STOPPED', 'GENERATION_OWNER_CHANGED', 'GENERATION_EMPTY', 'ARCHIVE_REVISION_CONFLICT'].includes(error.message)
+-        ? error.message : failureCode;
+       try { roleplayGeneration.fail(durableTurn.userId, durableTurn.sid, durableTurn.mode, durableTurn.id, archiveCode); }
+       catch (storageError) { console.error('Generation state persistence failed:', storageError); }
+     }
+@@ -2027,6 +2028,7 @@ const applyRepeatGate = async (
+     const msg = memoryLimit ? '固定记忆或替代原文所需的章节超过你设置的记忆上限。请在统一记忆输入中提高上限，或精简固定记忆。本轮未生成回复，原文与记忆保留。' : inputTooLarge ? '本轮输入、设定或未整理前文超过输入容量。可在剧情记忆中查看整理状态或待确认结果，也可缩短本次输入、精简设定。原文与已有记忆保留，本轮未生成回复，未扣元气。' : safetyBlocked ? '本次回复未通过安全检查，未保存为剧情，本轮未扣元气。' : error instanceof UpstreamApiError ? error.publicMessage : refused ? '这一轮被模型的内容审核挡下了。' : safeError('ai', error);
+     if (res.headersSent) {
+       // 流式已开始（可能因客户端断开/上游中断）：不再尝试 JSON 响应，只尽力写一条 error 并收尾
++      reportStreamFailure(req, res, archiveCode, durableTurn ? 'durable' : 'live');
+       try {
+         if (safetyBlocked) res.write('data: ' + JSON.stringify({ type: 'reset' }) + '\n\n');
+         res.write('data: ' + JSON.stringify({ type: 'error', error: msg, code: failureCode }) + '\n\n');
+diff --git a/api/routes/roleplayRoomGeneration.ts b/api/routes/roleplayRoomGeneration.ts
+index 4399d2bf..5df84584 100644
+--- a/api/routes/roleplayRoomGeneration.ts
++++ b/api/routes/roleplayRoomGeneration.ts
+@@ -12,6 +12,7 @@ import {storyContextLimits} from '../services/roleplayContextPolicy.js';
+ import {refreshModelPricing} from '../services/modelPricing.js';
+ import {retailVersion} from '../services/commercialTariffs.js';
+ import {withEnergyObservation} from '../services/energyObservationContext.js';
++import {captureFeatureFailure,withFailureFeedbackContext} from '../services/featureFailureFeedback.js';
+ import type {RoomQuote,RoomGeneration} from '../../src/lib/roleplayRooms.js';
+ 
+ interface RoomJob {
+@@ -106,17 +107,25 @@ function applyHolds(room:RoleplayRoomRecord,operation:RoomBillingOperation,settl
+   }
+ }
+ function failJob(job:RoomJob,code:string){
++  let failed=false;
+   roleplayRooms.billingTransaction(()=>cancelRoomTurn(job.quote.id,operation=>{
+     const room=roleplayRooms.read(job.roomId);
+     if(room){applyHolds(room,operation,true);roleplayRooms.save(room);roleplayRooms.failGeneration(room.id,job.quote.id,code);}
+-    job.state='failed';job.failure=code;saveJob(job);
++    job.state='failed';job.failure=code;saveJob(job);failed=true;
+   }));
++  return failed;
+ }
+ function failureCode(error:unknown){
+   const code=String((error as {code?:string})?.code||(error as Error)?.message||'ROOM_GENERATION_FAILED');
+   return /^(?:ROOM_|SUMMARY_|STORY_|ENERGY_CONTROL_|CONTENT_REJECTED|MODEL_REFUSED|AI_BUDGET_)[A-Z0-9_]*$/.test(code)?code:'ROOM_GENERATION_FAILED';
+ }
+-async function execute(job:RoomJob,signal:AbortSignal){
++function reportRoomFailure(owner:string,id:string,code:string){
++  // No messages, invite IDs, participant lists or supplier error strings.
++  if(code==='SUMMARY_SOURCE_CHANGED'||!(/^(?:ROOM_(?:GENERATION_FAILED|SETTLEMENT_FAILED|USAGE_UNKNOWN|OUTPUT_INVALID|OUTPUT_INCOMPLETE|PLAYER_AGENCY|MEMORY_INCOMPLETE|MEMORY_UNAVAILABLE|BILLING_INVALID|BILLING_STORAGE_INVALID)|SUMMARY_[A-Z_]{1,48})$/.test(code)))return;
++  const reason=code.startsWith('SUMMARY_')?'ROOM_MEMORY_FAILED':code;
++  captureFeatureFailure(owner,{eventId:'room-'+id,operation:'room-story-generation',code:reason,error:'好友共演剧情推进失败（'+reason+'）'});
++}
++async function execute(job:RoomJob,signal:AbortSignal,owner:string){
+   try{
+     await withEnergyObservation(()=>withRoomBilling(async()=>{
+       const reply=await generateRoleplayRoomReply(job.prepared,signal);
+@@ -131,7 +140,11 @@ async function execute(job:RoomJob,signal:AbortSignal){
+         job.state='complete';saveJob(job);
+       }));
+     }),job.quote.id);
+-  }catch(error){failJob(job,failureCode(error));}
++  }catch(error){
++    const code=failureCode(error);
++    // A replay, account cancellation or startup refund cannot open another incident.
++    if(failJob(job,code)&&!signal.aborted)reportRoomFailure(owner,job.quote.id,code);
++  }
+   finally{runtime.delete(job.quote.id);}
+ }
+ 
+@@ -165,9 +178,9 @@ export function advanceRoomStory(roomId:string,userId:string,input:Record<string
+   }));
+   if(accepted){
+     const {job,run}=accepted,controller=new AbortController();
+-    const promise=Promise.resolve().then(()=>run(()=>execute(job,controller.signal)));
++    const promise=Promise.resolve().then(()=>run(()=>execute(job,controller.signal,userId)));
+     runtime.set(job.quote.id,{controller,promise});
+-    void promise.catch(()=>{ /* A storage outage retains the durable hold for recovery. */ });
++    void promise.catch(()=>{if(!controller.signal.aborted)reportRoomFailure(userId,job.quote.id,'ROOM_SETTLEMENT_FAILED');});
+   }
+   return roleplayRooms.snapshot(roomId,userId);
+ }
+@@ -218,7 +231,8 @@ const action=(work:(roomId:string,userId:string,input:Record<string,unknown>)=>u
+     if(!room)throw new RoleplayRoomError('ROOM_NOT_FOUND',404);
+     roleplayRooms.assertMember(room,userId);
+     if(room.testRunId&&req.get('X-Xiaoyu-Test-Run')!==room.testRunId)throw new RoleplayRoomError('ROOM_TEST_CONTEXT_REQUIRED',409);
+-    return work(roomId,userId,req.body||{});
++    const marker=req.get('X-Xiaoyu-Test-Run');
++    return marker===undefined?work(roomId,userId,req.body||{}):withFailureFeedbackContext(marker,()=>work(roomId,userId,req.body||{}));
+   }).then(data=>res.json({success:true,data})).catch(error=>respond(res,error));
+ };
+ router.post('/:id/quote',action(quoteRoomAdvance));
+diff --git a/api/routes/station.ts b/api/routes/station.ts
+index 3e0ca91e..1af5e6c8 100644
+--- a/api/routes/station.ts
++++ b/api/routes/station.ts
+@@ -10,6 +10,7 @@ import { Router, type Request, type Response } from 'express';
+ import crypto from 'node:crypto';
+ import { once } from 'node:events';
+ import { getAuthUser } from '../services/session.js';
++import { captureFeatureFailure } from '../services/featureFailureFeedback.js';
+ import { stationDispatch } from '../services/stationDispatch.js';
+ import { quotaStore, UNIT_CREDIT, pointsToYuanqi } from '../services/quota.js';
+ import { usageStore, type UsageLike } from '../services/usage.js';
+@@ -233,8 +234,15 @@ relay.post('/chat/completions', async (req: Request, res: Response): Promise<voi
+     costYuan: 0, chargedPoints: 0, expectedPoints: 0 };
+   res.setHeader('X-Request-Id', id);
+   res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id');
++  const report = (code: string, httpStatus: number) => {
++    if (!userId) return;
++    captureFeatureFailure(userId, {
++      testRunId, eventId: 'station-' + id, operation:'POST ' + initial.endpoint,
++      code, error:'小愈API站调用异常', context:'【请求编号】' + id + '\n【HTTP】' + httpStatus,
++    });
++  };
+   try { stationMonitoring.start(initial); }
+-  catch { res.status(503).json({ error: { message: '调用记录暂不可用，请稍后重试', type: 'monitoring_unavailable' } }); return; }
++  catch { report('STATION_MONITORING_UNAVAILABLE',503); res.status(503).json({ error: { message: '调用记录暂不可用，请稍后重试', type: 'monitoring_unavailable' } }); return; }
+   const update = (patch: Partial<StationRequestRecord>) => {
+     try { stationMonitoring.update(id, { ...patch, updatedAt: Date.now() }); }
+     catch { console.error('[Station] request evidence could not be persisted'); }
+@@ -249,6 +257,10 @@ relay.post('/chat/completions', async (req: Request, res: Response): Promise<voi
+     if (completed) return; completed = true;
+     clearTimeout(watchdog);
+     endSta1nAttempt(attemptId,clientClosed||['upstream_error','stream_error'].includes(status));
++    if (!clientClosed && (httpStatus >= 500 || ['billing_error','accounting_error','missing_usage','invalid_usage','stream_error'].includes(status)
++        || (status === 'upstream_error' && ![400,404,413,422].includes(httpStatus)))) {
++      report(upstreamTimeout ? 'UPSTREAM_TIMEOUT' : extra.errorCode || 'STATION_' + status.toUpperCase(), httpStatus);
++    }
+     const now = Date.now();
+     if (transcript && userId && accountStore.getById(userId)) {
+       try { transcript.save(status === 'success' && (!wantStream || transcriptStreamDone)); }
+diff --git a/api/routes/textgame.ts b/api/routes/textgame.ts
+index 2f8d80d5..aa3b5d01 100644
+--- a/api/routes/textgame.ts
++++ b/api/routes/textgame.ts
+@@ -1,5 +1,6 @@
+ import { requestUsageCost, requestCacheSavingsEnergy, withInferenceBudget, type InferenceBudget } from '../services/inferenceBudget.js';
+ import { energyObservationId } from '../services/energyObservationContext.js';
++import { reportStreamFailure } from '../services/apiFailureFeedback.js';
+ /**
+  * AI 文游（人生模拟器）API，千世书引擎回合代理
+  * POST /api/textgame/chat  { messages: [{role:'user'|'assistant', content}], lang?, json? } → { reply }
+@@ -302,6 +303,7 @@ router.post('/chat', async (req: Request, res: Response): Promise<void> => {
+         if (autoConsumed && quotaUserId) quotaStore.rollbackAutoPlay(quotaUserId);
+         if (creditToken && quotaUserId) { quotaStore.rollbackCredit(quotaUserId, creditToken); creditToken = null; }
+         if (res.headersSent) {
++          if (!streamAbort.signal.aborted) reportStreamFailure(req, res, 'UPSTREAM_STREAM_INTERRUPTED');
+           try { res.write('data: ' + JSON.stringify({ type: 'error', error: msg }) + '\n\n'); } catch { /* */ }
+           try { res.end(); } catch { /* */ }
+         } else {
+@@ -542,6 +544,7 @@ router.post('/generate-scenario', async (req: Request, res: Response): Promise<v
+     if (userId) creationPromptLog.add({ userId, kind: 'wenyou-generate', prompt: req.body?.theme, outcome: 'error', lang: typeof req.body?.lang === 'string' ? req.body.lang : undefined });
+     // 已开流（SSE）：错误也以 error 事件下发，前端据此给出真实原因而不是笼统的「生成失败」
+     if (streamMode && res.headersSent && !res.writableEnded) {
++      if (!streamAbort.signal.aborted) reportStreamFailure(req, res, 'UPSTREAM_STREAM_INTERRUPTED');
+       sseSend({ type: 'error', error: safeError('ai', error) });
+       sseEnd();
+     } else if (!res.headersSent) {
+diff --git a/api/routes/tts.ts b/api/routes/tts.ts
+index b03c31d3..20b01564 100644
+--- a/api/routes/tts.ts
++++ b/api/routes/tts.ts
+@@ -6,6 +6,7 @@
+ 
+ import { Router } from 'express';
+ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
++import { reportStreamFailure } from '../services/apiFailureFeedback.js';
+ import { DEFAULT_XIAOYU_VOICE_ID, voiceById } from '../../src/lib/characterVoice.js';
+ import { resolveUserId, getAuthUser } from '../services/session.js';
+ import { quoteReadAloud, generateReadAloud } from '../services/readAloud.js';
+@@ -94,6 +95,7 @@ router.post('/tts', limitTts, async (req, res) => {
+       if (!ended && !res.headersSent) {
+         res.status(502).json({ error: 'tts failed' });
+       } else if (!ended) {
++        reportStreamFailure(req, res, 'VOICE_PROVIDER_FAILED', 'audio');
+         res.end();
+       }
+       ended = true;
+diff --git a/api/routes/wolfchaCompat.ts b/api/routes/wolfchaCompat.ts
+index 1a1503ce..3862d1b9 100644
+--- a/api/routes/wolfchaCompat.ts
++++ b/api/routes/wolfchaCompat.ts
+@@ -1,4 +1,5 @@
+ import {DEEPSEEK_PROVIDER} from '../services/deepseek.js';
++import { reportStreamFailure } from '../services/apiFailureFeedback.js';
+ import { isProPlan } from '../../src/lib/memberPlans.js';
+ import { randomUUID } from 'node:crypto';
+ import {beginUsageAttempt,captureSta1nIds,endSta1nAttempt,rejectUsageAttempt} from '../services/usageIntegrity.js';
+@@ -659,6 +660,7 @@ router.post('/chat', async (req: Request, res: Response): Promise<void> => {
+       const reader = upstream.body?.getReader();
+       if (!reader) {
+         clearInterval(keepAlive);
++        reportStreamFailure(req, res, 'UPSTREAM_BODY_MISSING');
+         res.end();
+         return;
+       }
+@@ -689,6 +691,9 @@ router.post('/chat', async (req: Request, res: Response): Promise<void> => {
+         reader.releaseLock();
+         if(!capture.done)capture.pushText(framing.finishBufferedReceipt());
+         capture.finish();
++        if (!disconnected.signal.aborted && (capture.hasError || !capture.done)) {
++          reportStreamFailure(req, res, capture.hasError ? 'UPSTREAM_ERROR_FRAME' : 'UPSTREAM_STREAM_INTERRUPTED');
++        }
+         u=usageOf({usage:receipt?.usage});
+         if(!u&&capture.output){estimated=true;u={prompt_tokens:estimateTextTokens(outMessages.map(m=>typeof m.content==='string'?m.content:JSON.stringify(m.content||'')).join(' ')),completion_tokens:Math.max(1,estimateTextTokens(capture.output))};}
+         recordAttempt(u,estimated);
+diff --git a/api/services/apiFailureFeedback.ts b/api/services/apiFailureFeedback.ts
+new file mode 100644
+index 00000000..89b5b8ac
+--- /dev/null
++++ b/api/services/apiFailureFeedback.ts
+@@ -0,0 +1,74 @@
++import { randomUUID } from 'node:crypto';
++import type { NextFunction, Request, Response } from 'express';
++import { diagnosticReference, isAutomaticSystemFailure, isRestartWindowFailure } from '../../src/lib/feedbackDiagnostics.js';
++import { feedbackAudience } from './feedbackAudience.js';
++import { testFeedbackStore } from './feedback.js';
++import { getAuthUser } from './session.js';
++import { getClientIp } from './geo.js';
++import { quotaStore } from './quota.js';
++import { SERVER_BOOT_AT } from './restartWindow.js';
++
++// Only registered route patterns and fixed server codes. Never pass req.body, a
++// raw URL, the original exception or a possibly private response to the store.
++function routeOperation(req: Request): string {
++  const pattern: unknown = req.route?.path;
++  const route = typeof pattern === 'string' && /^\/[\w/:.-]*$/.test(pattern) ? pattern : '';
++  const prefix = /^\/api(?:\/[a-z-]+){0,3}$/i.test(req.baseUrl) ? req.baseUrl : '/api';
++  return req.method + ' ' + prefix + route;
++}
++
++function report(req: Request, status: number, rawCode: unknown, stream: boolean, reference?: string) {
++  try {
++    const operation = routeOperation(req);
++    const code = typeof rawCode === 'string' && /^[A-Z][A-Z0-9_]{1,70}$/.test(rawCode)
++      ? rawCode : stream ? 'UPSTREAM_STREAM_INTERRUPTED' : 'HTTP_' + status;
++    const error = stream ? '流式响应未完成' : '接口返回异常 HTTP ' + status;
++    const occurredAt = Date.now();
++    if (!isAutomaticSystemFailure({ operation, code, status, error })) return;
++    // Generic requests have no trusted client diagnostic envelope. Use the
++    // explicit request marker / account, not arbitrary business body fields.
++    const target = feedbackAudience(req, {});
++    const transient = !target.testing && isRestartWindowFailure({ status, code, error, occurredAt }, SERVER_BOOT_AT);
++    const owner = getAuthUser(req)?.userId || quotaStore.identify(req.get('X-Device-Id') || '', getClientIp(req) || '');
++    (transient ? testFeedbackStore : target.store).automatic(owner, {
++      operation, code, error, status, occurredAt, eventId: randomUUID(),
++      context: '【服务端】' + (stream ? '流式输出' : '接口响应') + (reference ? '\n【诊断编号】' + reference : ''),
++      ...(transient ? { testRunId:'restart-window', transient:true } : { testRunId:target.testRunId }),
++    });
++  } catch { /* A diagnostic failure must never change a response or settlement. */ }
++}
++
++/** A durable generation can fail after the browser leaves. A transport close
++ * alone is never evidence of failure. Call only on a confirmed error path. */
++export function reportStreamFailure(req: Request, res: Response, code: unknown, mode: 'live'|'durable'|'audio' = 'live') {
++  const closed = res.destroyed || !!res.socket?.destroyed;
++  // A partially delivered MP3 has no client-visible error frame.
++  if (closed ? mode !== 'durable' : mode !== 'audio' && req.get('X-Xiaoyu-Feedback') === 'client') return;
++  report(req, res.statusCode, code, true);
++}
++
++/** Fallback for direct downloads, raw fetch, integrations and older clients.
++ * The current browser's shared transport waits until its retry budget is spent. */
++export function apiFailureObserver(req: Request, res: Response, next: NextFunction): void {
++  const path = req.originalUrl.split('?')[0];
++  if (req.get('X-Xiaoyu-Feedback') === 'client' || req.method === 'OPTIONS' ||
++      /\/admin(?:\/|$)|^\/api\/(?:station\/v1|ai-failure|feature-usage|acquisition|health|feedback\/(?:automatic|rewrite)|payment\/features\/qr-observation)(?:\/|$)/i.test(path)) {
++    next();
++    return;
++  }
++  let code: unknown, reference: string | undefined, failed = false, reported = false;
++  const json = res.json;
++  res.json = function (body) {
++    if (res.statusCode >= 400 || body?.success === false || body?.ok === false) {
++      failed = true;
++      reported = body?.data?.diagnosticReported === true;
++      code = body?.code ?? (/^NOVEL_(?:REQUEST_FAILED|PRICE_UNAVAILABLE|USAGE_UNKNOWN)$/.test(body?.error) ? body.error : undefined);
++      reference = diagnosticReference(body);
++    }
++    return json.call(this, body);
++  };
++  res.once('finish', () => {
++    if (!reported && (failed || res.statusCode >= 500 || res.statusCode === 408)) report(req, res.statusCode, code, false, reference);
++  });
++  next();
++}
+diff --git a/api/services/chatLongMemory.ts b/api/services/chatLongMemory.ts
+index c67e045d..a6263092 100644
+--- a/api/services/chatLongMemory.ts
++++ b/api/services/chatLongMemory.ts
+@@ -28,6 +28,7 @@ import {memoryFailureCode,MEMORY_JOB_POLICY} from './memoryChapterPolicy.js';
+ import {chatMemoryCatchups} from './chatMemoryActivity.js';
+ import {automaticChatClient,automaticChatLimit,discardChatDraft} from './chatMemoryRetry.js';
+ import {requestProcurementCost,withMemoryInferenceUsage} from './inferenceBudget.js';
++import {captureFeatureFailure,failureFeedbackTestRun} from './featureFailureFeedback.js';
+ 
+ /** Additive session field: no second transcript or migration of legacy memories. */
+ export interface ChatLongMemory {
+@@ -36,8 +37,8 @@ export interface ChatLongMemory {
+   generation: number;
+   after: number;
+   memory: StoryMemory;
+-  /** Only the range fingerprint and known spend survive a failed automatic run. */
+-  automatic?: {source:string; knownYuan:number};
++  /** Keep the test origin with this range across automatic retries, never its draft. */
++  automatic?: {source:string; knownYuan:number; testRunId?:string};
+   managed?: ManagedStoryMemory;
+   state?: ChatState;
+   /** Only an unambiguous pre-upgrade archive may use the earlier character background. */
+@@ -204,6 +205,16 @@ export function recordChatMemoryUse(userId: string, sessionId: string, character
+     lastUse: { at: Date.now(), revision: m.managed?.revision || 0, sections: block ? [{ kind: 'chat', text: block }] : [],
+       estimatedInputTokens: inputTokens,estimatedWorkingTokens, inputBudget: conversationContextLimits(quotaStore.planOf(userId),userId).inputTokens,rawInput,memoryCapacity,capacityLimited } } } });
+ }
++/** Normalize technical causes without forwarding model responses or chat content. */
++export function captureChatMemoryFailure(owner:string,error:unknown,job:{id:string;automatic?:boolean;attempts?:number;testRunId?:string}){
++  const raw=String((error as {code?:unknown})?.code||(error instanceof Error?error.message:''));
++  if(/^(?:CONTENT_REJECTED|MODEL_REFUSED|SUMMARY_SOURCE_CHANGED|MEMORY_(?:NOT_FOUND|CANCELLED|INTERRUPTED|AUTO_DISABLED|AUTHORIZATION_CHANGED)|REQUEST_CANCELLED|USER_STOP|AI_BUDGET_EXHAUSTED|ENERGY_CONTROL_LIMIT)$/.test(raw))return;
++  const code=memoryFailureCode(error);
++  const reason=/^(?:MEMORY_(?:USAGE_UNKNOWN|COST_LIMIT|RETRY_LIMIT)|UPSTREAM_(?:TIMEOUT|UNAVAILABLE|MODEL_UNAVAILABLE|REQUEST_REJECTED)|SUMMARY_(?:AUDIT_REJECTED|AUDIT_INCOMPLETE|FACTS?_INVALID|EMPTY_MISMATCH|INVALID|UNVERIFIED|OUTPUT_INCOMPLETE|RECAP_TOO_LONG))$/.test(code)?code:'SUMMARY_FAILED';
++  captureFeatureFailure(owner,{eventId:'chat-memory-'+job.id,testRunId:job.testRunId,
++    operation:job.automatic?'chat-memory-automatic':'chat-memory-organization',code:'MEMORY_ORGANIZATION_FAILED',
++    error:'小微信聊天回顾失败（'+reason+'）',context:JSON.stringify({reason,attempts:job.attempts})});
++}
+ export function summarizeChatOnce(userId: string, sessionId: string, characterId: string): Promise<void> {
+   if(chatMemoryCatchups.has(sessionId))return Promise.resolve();
+   const key = JSON.stringify([userId, sessionId, characterId]);
+@@ -216,6 +227,9 @@ export function summarizeChatOnce(userId: string, sessionId: string, characterId
+     retries.set(key,Date.now()+60000);
+     if(version!==chatMemoryVersion(userId,sessionId,characterId,false))return;
+     const current=chatMemorySession(userId,sessionId,characterId),m=current&&validMemory(current);
++    if(!current)return;
++    // Unexpected work/storage exceptions escape the bounded chapter retry path below.
++    captureChatMemoryFailure(userId,error,{automatic:true,id:createHash('sha256').update(JSON.stringify([key,version,Date.now()])).digest('hex'),testRunId:m?.automatic?.testRunId});
+     try{if(m?.memory.job)memoryStorage.updateSession(sessionId,{chatLongMemory:{...m,memory:{...m.memory,
+       job:{...m.memory.job,state:'failed',errorCode:memoryFailureCode(error),updatedAt:Date.now(),retryAfter:Date.now()+memoryRetryDelay(m.memory.job.attempts)}}}});}catch{/* A status failure never becomes business dialogue. */}
+   }).finally(() => pending.delete(key));
+@@ -336,9 +350,10 @@ async function summarizeVerifiedChat(userId:string,sessionId:string,characterId:
+       return;
+     }
+     const attempts=(prior?.attempts??0)+1;
++    const testRunId=(prior&&memory.automatic?.testRunId)||failureFeedbackTestRun(userId);
+     const isCurrent=()=>chatMemoryVersion(userId,sessionId,characterId,false)===version;
+     const client=automaticChatClient(upstream,session,key,knownYuan,isCurrent,lookupSession);
+-    memoryStorage.updateSession(sessionId,{chatLongMemory:{...memory,automatic:{source:key,knownYuan},memory:{...memory.memory,
++    memoryStorage.updateSession(sessionId,{chatLongMemory:{...memory,automatic:{source:key,knownYuan,testRunId},memory:{...memory.memory,
+       job:{state:'running',from:chunk.from,to:chunk.to,policyVersion:MEMORY_JOB_POLICY,attempts,updatedAt:Date.now()}}}});
+     const result=await withMemoryInferenceUsage(async()=>{
+       try{
+@@ -354,9 +369,10 @@ async function summarizeVerifiedChat(userId:string,sessionId:string,characterId:
+       if(!job||current?.automatic?.source!==key)return;
+       const limit=automaticChatLimit(attempts,result.spent);
+       if(limit)discardChatDraft(session);
+-      memoryStorage.updateSession(sessionId,{chatLongMemory:{...current,automatic:{source:key,knownYuan:result.spent},memory:{...current.memory,
++      memoryStorage.updateSession(sessionId,{chatLongMemory:{...current,automatic:{source:key,knownYuan:result.spent,testRunId},memory:{...current.memory,
+         job:{...job,state:'failed',errorCode:limit??memoryFailureCode(result.error),updatedAt:Date.now(),
+           retryAfter:limit?undefined:Date.now()+memoryRetryDelay(attempts)}}}});
++      if(limit)captureChatMemoryFailure(userId,result.error,{id:key,automatic:true,attempts,testRunId});
+       return;
+     }
+     const {summary}=result;
+diff --git a/api/services/chatMemoryOrganization.ts b/api/services/chatMemoryOrganization.ts
+index 20da8ef9..8ff91a3b 100644
+--- a/api/services/chatMemoryOrganization.ts
++++ b/api/services/chatMemoryOrganization.ts
+@@ -3,7 +3,7 @@ import memoryStorage from '../storage/memory.js';
+ import {dataFile,persistence,writeJsonStrict} from '../storage/persistence.js';
+ import {chatTranscript} from './chatTranscript.js';
+ import {archiveTurnRange} from './archiveTurnRange.js';
+-import {chatMemoryAfter,chatMemorySession,chatMemorySummarizing,ensureChatMemory} from './chatLongMemory.js';
++import {captureChatMemoryFailure,chatMemoryAfter,chatMemorySession,chatMemorySummarizing,ensureChatMemory} from './chatLongMemory.js';
+ import {chatMemoryCatchups} from './chatMemoryActivity.js';
+ import {coveredPrefix,sourceDigest,type VerifiedConversationSummary} from './conversationSummaryCoverage.js';
+ import {archivedSummaryStillCurrent} from './archivedSummaryValidity.js';
+@@ -111,7 +111,10 @@ export function startChatMemoryOrganization(owner:string,sessionId:string,token:
+    const rows=load();rows.push(j);save(rows);return j;
+  });}catch(e){memoryStorage.reloadAfterTransfer();throw e;}
+  chatMemoryCatchups.add(sessionId);
+- void run(job,p,q.limit).catch(error=>console.error('[ChatMemoryOrganization] settlement deferred',error instanceof Error?error.message:'unknown')).finally(()=>chatMemoryCatchups.delete(sessionId));
++ void run(job,p,q.limit).catch(error=>{
++   captureChatMemoryFailure(owner,error,{id});
++   console.error('[ChatMemoryOrganization] settlement deferred',error instanceof Error?error.message:'unknown');
++ }).finally(()=>chatMemoryCatchups.delete(sessionId));
+  return id;
+ }
+ async function run(job:Job,p:ReturnType<typeof prepare>,limit:number){
+@@ -146,5 +149,9 @@ async function run(job:Job,p:ReturnType<typeof prepare>,limit:number){
+  // Idempotent promotion follows the same user-authored profile/correction boundary as automatic memory.
+  const profiles=currentMemoryFacts([...p.verified,...staged]).filter(f=>f.kind==='profile'&&!p.m?.managed?.edits.some(e=>e.id===`state:fact:${encodeURIComponent(f.subject)}:${encodeURIComponent(f.key)}`));
+  if(profiles.length)longMemoryStore.addFacts(job.owner,profiles.map(f=>({text:f.text,kind:'durable' as const,date:f.date,extractionId:f.id,evidence:f.evidence,subject:f.subject,key:f.key})),quotaStore.getMaxMemoryFacts(job.owner),chatMemoryIdentity(p.characterId,job.sessionId),true);
+- }catch(error){job.cost=cost;finish(job,0,()=>{},memoryFailureCode(error));}
++ }catch(error){
++   job.cost=cost;
++   // Report after settlement; a cancelled or already finalized job cannot create a report.
++   if(finish(job,0,()=>{},memoryFailureCode(error)))captureChatMemoryFailure(job.owner,error,{id:job.id});
++ }
+ }
+diff --git a/api/services/novelGeneration.ts b/api/services/novelGeneration.ts
+index 1536d46d..6c9c66c1 100644
+--- a/api/services/novelGeneration.ts
++++ b/api/services/novelGeneration.ts
+@@ -1,4 +1,5 @@
+ import {modelRetailMultiplier} from './commercialTariffs.js';
++import { captureFeatureFailure } from './featureFailureFeedback.js';
+ import { randomUUID } from 'node:crypto';
+ import { refreshModelPricing, pricingCny } from './modelPricing.js';
+ import { prepareNovelInputPreview } from './storyInputPreview.js';
+@@ -317,6 +318,7 @@ export function startNovelTask(owner: string, id: string): NovelTask {
+   stored.status = 'running'; stored.runtime = novelRuntime; saveNovelWorkspace(owner, db);
+   const promise = withQuotedOrdinaryEnergy(owner,id,task.maxEnergy,() => withRetailSnapshot('novel.author',() => withFeatureAction('novel.author',owner,() => withRequestUsage(async () => {
+     let reservation: string | undefined;
++    let blocked = false;
+     try {
+       const prepared = await prepareNovelInputPreview(owner,work,task);
+       if (prepared.inputHash !== task.inputHash || prepared.capacity !== task.capacity || prepared.route.model !== task.model) throw Error('NOVEL_QUOTE_EXPIRED');
+@@ -326,14 +328,14 @@ export function startNovelTask(owner: string, id: string): NovelTask {
+       let partial = '', lastPublish = 0;
+       const response = await novelInference.generate(owner,work.id,prepared, delta => {
+         partial += delta;
+-        if (partial.length > 100000 || isFallbackBubble(partial) || !checkAiOutputSafety(partial).safe) throw Error('NOVEL_GENERATION_FAILED');
++        if (partial.length > 100000 || isFallbackBubble(partial) || (blocked = !checkAiOutputSafety(partial).safe)) throw Error('NOVEL_GENERATION_FAILED');
+         if (Date.now() - lastPublish >= 80) {
+           // Live preview is process-local only. Confirmation still uses the final safety/usage checkpoint below.
+           publishNovelPreview(owner,id,stripEmDash(partial)); lastPublish = Date.now();
+         }
+       });
+       const text = stripEmDash(String(response.candidates?.[0]?.content?.parts?.[0]?.text || '').trim());
+-      if (response.finishReason !== 'stop' || !text || text.length > 100000 || isFallbackBubble(text) || !checkAiOutputSafety(text).safe) throw Error('NOVEL_GENERATION_FAILED');
++      if (response.finishReason !== 'stop' || !text || text.length > 100000 || isFallbackBubble(text) || (blocked = !checkAiOutputSafety(text).safe)) throw Error('NOVEL_GENERATION_FAILED');
+       const cost = novelInference.cost();
+       if (cost === null || cost === undefined || !Number.isFinite(cost) || cost < 0) throw Error('NOVEL_USAGE_UNKNOWN');
+       const points = preciseCredit(cost * CREDIT_PER_YUAN * modelRetailMultiplier(prepared.route.model,retailMultiplier('generation','novel.author')));
+@@ -347,7 +349,17 @@ export function startNovelTask(owner: string, id: string): NovelTask {
+     } catch (error) {
+       if (reservation) quotaStore.rollbackCredit(owner,reservation);
+       const latest = readNovelWorkspace(owner), row = latest.tasks.find(t => t.id === id);
+-      if (row?.status === 'running') { row.status = 'failed'; const code = error instanceof Error ? error.message : ''; row.error = /^NOVEL_[A-Z_]+$/.test(code) ? code : 'NOVEL_GENERATION_FAILED'; saveNovelWorkspace(owner,latest); }
++      if (row?.status === 'running') {
++        row.status = 'failed';
++        const code = error instanceof Error ? error.message : '';
++        row.error = /^NOVEL_[A-Z_]+$/.test(code) ? code : 'NOVEL_GENERATION_FAILED';
++        saveNovelWorkspace(owner,latest);
++        const cause = String((error as {code?:unknown})?.code || code);
++        if (!blocked && !/^(?:MODEL_REFUSED|CONTENT_REJECTED|ENERGY_CONTROL_LIMIT|REQUEST_CANCELLED|USER_STOP|INPUT_SAFETY_BLOCKED|OUTPUT_SAFETY_BLOCKED)$/.test(cause)
++            && /^(?:NOVEL_GENERATION_FAILED|NOVEL_USAGE_UNKNOWN|NOVEL_MODEL_UNAVAILABLE|NOVEL_PRICE_UNAVAILABLE)$/.test(row.error)) {
++          captureFeatureFailure(owner,{eventId:'novel-'+id,operation:'novel-generation',code:row.error,error:'小说生成任务失败'});
++        }
++      }
+     }
+   }))));
+   active.set(owner,promise);
+diff --git a/docs/feedback-insights.md b/docs/feedback-insights.md
+index 2b273927..8f8203bf 100644
+--- a/docs/feedback-insights.md
++++ b/docs/feedback-insights.md
+@@ -1,5 +1,25 @@
+ # Rewrite needs and automatic support feedback
+ 
++## Technical failures in automatic feedback · 2026-12-16
++
++Use Feedback → Automatic feedback. Select the separate test inbox for marked runs and unconfirmed transport evidence. Filter by operation or error code. An HTTP 200 can still contain an error event or end without a completion frame. A technical report alone does not establish whether a provider charged, whether a reply was recovered later, or who caused a network problem.
++
++The shared browser transport and the story, Small WeChat, text game and read-aloud clients identify their reporting responsibility with `X-Xiaoyu-Feedback: client`. This header is only for avoiding duplicate reports. The browser waits for retries and recovery, and keeps the original event ID until the server acknowledges the report or rejects it under the existing policy. Explicit upstream quota failures and selected book, novel and membership checkout technical codes are recognized even when the status is 400, 409 or 429. Intentional stops, ordinary entitlement and input checks, and explicit safety decisions are excluded.
++
++The API observer handles unclaimed HTTP failures and recognized structured failure codes. Server stream handlers cover confirmed failures such as background generation after disconnect, a broken partial audio stream and the werewolf relay. Station uses its own API-key owner and terminal monitoring record. Friend rooms, chat recap and novel generation report terminal task failures independently of polling. New diagnostics use route templates or fixed operations, reason codes and limited technical metadata. No new transcript collection, storage service or billing action. Preserve both feedback keys and the optional automatic chat recap test marker with the existing session store.
++
++Delivery is best effort. The existing queue, expiry, identity checks, grouping and daily limits still apply. Clients can lose events on prolonged outages, and a process or storage failure can prevent server-side recording. Recovered attempts and an unconfirmed single browser transport error do not create formal incidents. The feedback receiver does not report its own failures recursively.
++
++<a id="zh-technical-feedback-1216"></a>
++
++## 关键功能自动报错 · 2026-12-16
++
++在「反馈 → 自动反馈」按操作或错误码查找。带测试标记的记录和未证实的网络诊断在「测试记录（独立）」。HTTP 200 也可能在输出途中报错或缺少结束信号。是否扣费、后来是否恢复，要另查对应账单与任务状态。
++
++网页统一请求、剧情、小微信、千世书和朗读按本次操作的重试和恢复结果上报。服务端补收直接请求、断开后仍在生成的任务明确失败、朗读中断和狼人杀流式错误。小愈API站按密钥所属账号和请求编号关联，好友共演、小微信聊天回顾和小说生成在任务失败时直接记录。区分供应商额度与用户额度，只对已确认的部分会员升级、剧情成书和小说技术错误码放行。明确的取消、安全拦截、普通校验和权益不足不报故障。
++
++新增诊断保留操作、错误码及有限的技术信息，不新增对话正文采集，不触发推理或支付。迁移时整值保留两个反馈库和会话里自动回顾的可选测试标记。原有补交期限、身份校验、合并和每日上限继续有效。单次网络抖动不进正式收件箱，长期离线、服务进程或存储故障可能造成漏报。反馈接收接口不递归上报。
++
+ **Story gateway recovery, 2026-12-14.** Compare the incident occurrence time with the server receipt time before matching a report to an outage. Automatic feedback can arrive later when the browser reconnects. The story session, generation status, memory and organization GETs and forecast POST can wait through bare gateway failures. For an automatically retried story save the same operation ID and body are reused. Only the terminal bare gateway failure is reported, with the original diagnostic context. Application diagnostics retain their own routing. A manual recovery POST and the AI failure telemetry POST do not gain automatic retries. Retain existing reports and moderation history.
+ 
+ <a id="zh-story-gateway-1214"></a>
+diff --git a/src/components/ChatPage.tsx b/src/components/ChatPage.tsx
+index f0e9a2b1..aac4d535 100644
+--- a/src/components/ChatPage.tsx
++++ b/src/components/ChatPage.tsx
+@@ -86,6 +86,7 @@ import { loadVoiceConfig, saveVoiceConfig, parseVoiceConfig, type VoiceConfig }
+ import { getCachedPreferences, setCachedPreferences, loadPreferences } from '../lib/prefsCache';
+ import { dailyLifeCopy } from '../i18n/dailyLifeCopy';
+ import { shouldAutoRetry, failCodeOf, AUTO_RETRY_DELAY_MS, autoRetryDelayMs, AUTO_RETRY_MAX } from '../lib/autoRetry';
++import { createStreamFeedbackTurn } from '../lib/streamFailureFeedback';
+ import { setUpdateBlock } from '../lib/updateGuard';
+ import { failureNoticeText, failureNoticeSource } from '../lib/failureNotice';
+ import SendFailedNotice from './SendFailedNotice';
+@@ -2194,6 +2195,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+     setAtBottom(true);
+ 
+     let full = '';
++    const feedback = createStreamFeedbackTurn();
+     try {
+       const gen = ++sendGenRef.current; // 本次发送代号：切会话/新开/重发后旧流无条件丢弃
+       const pref = getCachedPreferences(); // 当前地区语气/程度：切地区后下一句立即生效
+@@ -2219,6 +2221,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+        */
+       const generationId = browserUuid();
+       const r = await chatSendStream(turnSessionId, content, {
++        feedback,
+         generationId,
+         onSession: sid => { if (gen === sendGenRef.current && !ac.signal.aborted) setChatSessionId(sid); },
+         onDelta: (delta) => {
+@@ -2240,6 +2243,9 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+       }, image, audio, activeCharacter?.id, pref?.region, pref?.intensity, pref ? pref.chatInnerMonologueEnabled !== false : true, chatThinkingLevel, isRetry || attempt > 0,
+       replyToForSend, editAt, opts?.redirectBypass === true, chatModel,userSticker?.id);
+       if (ac.signal.aborted) return; // 已切会话/新开导致中断：不往当前会话补任何内容
++      // A partial reply will not be retried. Commit its failure before the
++      // normal reveal cleanup aborts the same signal used for user cancellation.
++      if (streamRef.current || r.success || r.code === 'UPSTREAM_QUOTA_EXHAUSTED') feedback.finish();
+       if (r.success && r.data) {
+         if (!chatSessionId && r.data.sessionId) setChatSessionId(r.data.sessionId);
+         // 角色扮演指令分流：后端判定命中 → 展示一键直达卡片（同一代号内才认，避免切会话后串卡）
+@@ -2362,6 +2368,7 @@ export default function ChatPage({ children, initialNotificationSessionId, initi
+         cancelStream();
+       }
+     } finally {
++      feedback.finish();
+       streamAbortRef.current = null;
+       setSending(false);
+       setStreaming(false);
+diff --git a/src/components/RoleplayPage.tsx b/src/components/RoleplayPage.tsx
+index 96db0eb0..8c289fa3 100644
+--- a/src/components/RoleplayPage.tsx
++++ b/src/components/RoleplayPage.tsx
+@@ -140,6 +140,7 @@ import { ensureMirrorOwner } from '../lib/rpMirrorOwner';
+ import { browserUuid } from '../lib/browserUuid';
+ import { lsGet, lsSet, lsRemove, lsGetJson } from '../lib/safeStorage';
+ import { shouldAutoRetry, failCodeOf, AUTO_RETRY_DELAY_MS, autoRetryDelayMs, AUTO_RETRY_MAX } from '../lib/autoRetry';
++import { createStreamFeedbackTurn } from '../lib/streamFailureFeedback';
+ import { failureNoticeText, modelApiErrorDetail } from '../lib/failureNotice';
+ import { canRegenerateAt, startRegenerate, finishRegenerate, switchVersionIn, toRequestMessages, versionsOf, versionIndex, activeContent, activeFinishReason, canEditAt, canSwitchUserBranchAt, startEditResend, switchUserBranchIn, commitUserBranch, lastUserIndex, MAX_EDIT_CONTENT } from '../lib/rpVersions';
+ import { looksIncomplete, incompleteCode, judgeCompletion, type IncompleteReason, type CompletionBy } from '../lib/replyCompleteness';
+@@ -4934,7 +4935,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+    * 单次尝试：只发请求 + 收敛结果，**不动** sendFailed / 版本收尾（由 runTurn 决定）。
+    * 返回值是「这一轮到底怎么样了」的分类，便于自动重试与埋点判断。
+    */
+-  const attemptTurn = async (base: RoleplayMessage[], ac: AbortController, generationId: string, prefOverride?: string, replacedReply?: string, rewriteFeedback?: string, recoveryTarget?: RoleplayMessage, boost?: StoryBoostRequest): Promise<
++  const attemptTurn = async (base: RoleplayMessage[], ac: AbortController, generationId: string, prefOverride?: string, replacedReply?: string, rewriteFeedback?: string, recoveryTarget?: RoleplayMessage, boost?: StoryBoostRequest, feedback?: ReturnType<typeof createStreamFeedbackTurn>): Promise<
+     { kind: 'ok'; reply: string; statusUnavailable?: boolean; incomplete: IncompleteReason | null; finishReason: string | undefined; continued: number; degraded?: boolean; droppedUncoveredTurns?: number; temporaryHistoryOmission?:StoryTurnPreview['temporaryHistoryOmission']; historyWindow?:StoryTurnPreview['historyWindow']; meta: MetaInfo | null; model?: string; billingObservationId?: string; usage?: TurnUsage; durationMs?: number; free: boolean; freeReason: string } | { kind: 'quota' } | { kind: 'fairuse' } | { kind: 'partial'; full: string; code?: string; error?: string; meta: MetaInfo | null; usage?: TurnUsage } | { kind: 'abort' } | { kind: 'modelenergy'; estimate?: { min: number; max: number }; balance?: number; suggestion?: { name: string; estimate: { min: number; max: number } } | null; error?: string } | { kind: 'fail'; code: string; status?: number; error?: string; terms?: string[] }
+   > => {
+     let full = '';
+@@ -5002,7 +5003,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+           full = '';
+           setMessages([...base, { role: 'assistant', content: '', ...assistantMetaOf(metaRef.current, narrativeStyle) }]);
+         },
+-        generationId, recoveryBase: base, recoveryTarget, boost,
++        generationId, recoveryBase: base, recoveryTarget, boost, feedback,
+         signal: ac.signal,
+       }, innerOn, thinkingLevel, false, replacedReply, rpMode, aiPersonRef.current, statusFields, rewriteFeedback, statusPace);
+       if (rpTurnAbortRef.current !== ac) return { kind: 'abort' };
+@@ -5147,8 +5148,9 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+     const prior = pendingTurn.current;
+     const generationId = lastInput && prior?.input === lastInput && prior.scope === requestScope ? prior.id : browserUuid();
+     pendingTurn.current = null;
++    const feedback = createStreamFeedbackTurn();
+     try {
+-      let outcome = await attemptTurn(base, ac, generationId, prefOverride, regenPrev?.content, rewriteFeedback, regenPrev, boost);
++      let outcome = await attemptTurn(base, ac, generationId, prefOverride, regenPrev?.content, rewriteFeedback, regenPrev, boost, feedback);
+       if (rpTurnAbortRef.current !== ac) return;
+       rememberMeta(outcome);
+       const firstCode = outcome.kind === 'fail' ? outcome.code : '';
+@@ -5166,7 +5168,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+         if (rpTurnAbortRef.current !== ac || scope() !== requestScope) return;
+         if (ac.signal.aborted) { outcome = { kind: 'abort' }; break; }
+         setGenerationPhase('generating');
+-        outcome = await attemptTurn(base, ac, generationId, prefOverride, regenPrev?.content, rewriteFeedback, regenPrev, boost);
++        outcome = await attemptTurn(base, ac, generationId, prefOverride, regenPrev?.content, rewriteFeedback, regenPrev, boost, feedback);
+         if (rpTurnAbortRef.current !== ac) return;
+         rememberMeta(outcome);
+       }
+@@ -5249,6 +5251,7 @@ const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator
+       }
+     } finally {
+       if (rpTurnAbortRef.current === ac) {
++        feedback.finish();
+         rpTurnAbortRef.current = null;
+         setGenerationActive(false); setQueueInfo(null); setRetryInfo(null); setRewriting(false); setContinuing(false);
+         setSending(false); setRegenerating(false);
+diff --git a/src/lib/automaticFeedback.ts b/src/lib/automaticFeedback.ts
+index 679923d8..e8fdc8d9 100644
+--- a/src/lib/automaticFeedback.ts
++++ b/src/lib/automaticFeedback.ts
+@@ -22,7 +22,7 @@ const errorText=(text:string)=>/失败|失敗|出错|出錯|报错|報錯|无法
+ const NETWORK_BATCH_MS = 6000;
+ const NETWORK_FLUSH_DELAY_MS = 1500;
+ const API_OPERATION = /^(?:GET|POST|PUT|DELETE|PATCH) \/api\//;
+-type Snapshot = ReturnType<typeof diagnosticSnapshot>;
++type Snapshot = ReturnType<typeof technicalSnapshot>;
+ type NetworkBatch = { startedAt: number; operations: string[]; error: string; code: string; status?: number; snapshot: Snapshot; timer?: ReturnType<typeof setTimeout> };
+ let networkBatch: NetworkBatch | undefined;
+ let unloading = false;
+@@ -47,6 +47,21 @@ function pageIsGone(): boolean {
+   return false;
+ }
+ 
++/** Streaming and binary failures need provenance, never a conversation, click text or user URL. */
++export function technicalSnapshot() {
++  let entry = '', page = '', owner = '';
++  try {
++    owner = env?.owner() || '';
++    const src = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
++    const path = src && new URL(src, location.href).pathname;
++    if (path && /^(?:\/assets\/[\w.-]+\.js|\/@vite\/client)$/.test(path)) entry = path;
++    const section = location.pathname.split('/')[1];
++    if (/^(?:chat|roleplay|story-rooms|textgame|wenyou|station|novel-beta|werewolf|membership)$/.test(section)) page = '/' + section;
++    else if (location.pathname === '/') page = '/';
++  } catch { /* No DOM or storage. */ }
++  return {owner, page, action:'', context:entry ? '【版本入口】'+entry : '', testRunId:feedbackTestRun()};
++}
++
+ export function diagnosticSnapshot() {
+   let scene='',client='',entry='';
+   try {
+@@ -55,7 +70,9 @@ export function diagnosticSnapshot() {
+     client=navigator.userAgent.slice(0,220);
+     entry=new URL(document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src||location.href).pathname;
+   }catch{/* A render error may occur before the document is ready. */}
+-  return { owner: env?.owner() || '', context: redactDiagnostic(`【操作场景】${scene}\n【客户端】${client}\n【版本入口】${entry}\n${env?.context() || ''}`), page: typeof location === 'undefined' ? '' : location.pathname, action,testRunId:feedbackTestRun() };
++  try {
++    return { owner: env?.owner() || '', context: redactDiagnostic(`【操作场景】${scene}\n【客户端】${client}\n【版本入口】${entry}\n${env?.context() || ''}`), page: typeof location === 'undefined' ? '' : location.pathname, action,testRunId:feedbackTestRun() };
++  } catch { return technicalSnapshot(); }
+ }
+ function persist() { try { localStorage.setItem(KEY,JSON.stringify(pending)); } catch { /* In-memory retry remains available. */ } }
+ 
+@@ -121,8 +138,12 @@ export async function flushAutomaticFeedback() {
+   running=true;
+   try {
+     pending=pending.filter(p=>Date.now()-p.occurredAt<86400000&&isAutomaticSystemFailure(p));persist();
+-    for(const item of [...pending]) {
+-      if(item.owner!==env.owner())continue;
++    // Include reports queued while a previous acknowledgement was in flight.
++    // Never resend an old account's event under a new login.
++    for(let remaining=30;remaining>0;remaining--) {
++      const owner=env.owner();
++      const item=pending.find(p=>p.owner===owner);
++      if(!item)break;
+       const {owner: _owner,attempts: _attempts,...payload}=item;
+       let status:'ok'|'retry'|'drop'='retry';
+       try {status=await env.send(payload);}catch{/* Offline: keep the same event ID. */}
+@@ -142,6 +163,7 @@ export function installAutomaticFeedback(environment: Environment) {
+   window.addEventListener('storage',e=>{if(e.key==='cure_app_token')void flushAutomaticFeedback();});
+   // 页面要走了：正在打的那批网络失败是浏览器自己在取消请求，不是故障。
+   window.addEventListener('pagehide',()=>{unloading=true;networkBatch=undefined;});
++  window.addEventListener('pageshow',()=>{unloading=false;void flushAutomaticFeedback();});
+   window.addEventListener('beforeunload',()=>{unloading=true;networkBatch=undefined;});
+   document.addEventListener('click',e=>{
+     const button=(e.target as Element)?.closest?.('button,a,[role="button"],summary');
+diff --git a/src/lib/feedbackDiagnostics.ts b/src/lib/feedbackDiagnostics.ts
+index 67380370..702c2798 100644
+--- a/src/lib/feedbackDiagnostics.ts
++++ b/src/lib/feedbackDiagnostics.ts
+@@ -140,12 +140,20 @@ export function isAutomaticSystemFailure(input: Pick<AutomaticIncident,'operatio
+   // error still reports below (HTTP failures carry a status).
+   if(/^POST \/api\/usage-time\/hit$/.test(String(input.operation||''))&&input.status===undefined)return false;
+   if(code==='PHOTO_IN_DEVELOPMENT')return false; // Also reject queued 503 reports from paused, older clients.
++  if (/^(?:MODEL_REFUSED|INPUT_SAFETY_BLOCKED|OUTPUT_SAFETY_BLOCKED|INPUT_CRISIS_BLOCKED|STORY_MEMORY_LIMIT|STORY_INPUT_TOO_LARGE|GENERATION_STOPPED|GENERATION_OWNER_CHANGED|STORY_BOOST_CANCELLED|PREMIUM_WALLET_CONFIRM_CANCELLED)$/.test(code)) return false;
++  // Supplier quota is not the customer's wallet, even on a downstream 429.
++  if (/^UPSTREAM(?:_|$)/.test(code)) return true;
++  if (/^(?:CHAT_MODEL_UNAVAILABLE|GENERATION_INTERRUPTED|GENERATION_EMPTY|RP_QUEUE_TIMEOUT|VOICE_PROVIDER_FAILED)$/.test(code)) return true;
++  // These routes also return 400/409 for unexpected failures. Match only
++  // their specific technical outcomes, never a generic upgrade conflict.
++  if (/^(?:UPGRADE_QUOTE_FAILED|UPGRADE_CHECKOUT_FAILED|BOOK_USAGE_UNKNOWN|BOOK_GENERATION_FAILED|NOVEL_REQUEST_FAILED|NOVEL_PRICE_UNAVAILABLE|NOVEL_USAGE_UNKNOWN)$/.test(code)) return true;
++  if (/^\w+ \/api\/novels(?:\/|$)/.test(input.operation) && /^(?:NOVEL_REQUEST_FAILED|NOVEL_PRICE_UNAVAILABLE|NOVEL_USAGE_UNKNOWN)$/.test(message)) return true;
+   if(/^(?:REQUEST_CANCELLED|ABORTED|USER_STOP|STOPPED_PARTIAL|UNANSWERED)$/.test(code)
+     || /(?:^|_)(?:QUOTA|DAILY_LIMIT|FAIR_USE_LIMIT|ENERGY_SHORT|INSUFFICIENT|EXHAUSTED|PAYMENT_REQUIRED|LOGIN_REQUIRED|AUTH_REQUIRED|MEMBERSHIP_REQUIRED|CONTENT_REJECTED)(?:_|$)/.test(code)
+     || /^(?:AUTH_|LOGIN_|STORY_TOOL_DAILY_LIMIT|STORY_PLACES_|MODEL_ENERGY_SHORT)/.test(code))return false;
+   if(/^(?:render-error|window-error|unhandledrejection|preload-error)$/.test(input.operation))return !/^(?:AbortError|The operation was aborted)[.:\s]/i.test(message);
+   // Upstream credentials/balance/limits failing are supplier faults, distinct from customer admission.
+-  if(/^(?:UPSTREAM|NETWORK|TIMEOUT|REQUEST_TIMEOUT|INVALID_RESPONSE|REQUEST_FAILED|INTERNAL|SERVER_ERROR|CHAT_GENERATION_FAILED|CHAT_GENERATION_INTERRUPTED)(?:_|$)/.test(code))return true;
++  if(/^(?:NETWORK|TIMEOUT|REQUEST_TIMEOUT|INVALID_RESPONSE|REQUEST_FAILED|INTERNAL|SERVER_ERROR|CHAT_GENERATION_FAILED|CHAT_GENERATION_INTERRUPTED)(?:_|$)/.test(code))return true;
+   if(/(?:次数|次數).{0,25}(?:用完|用尽|用盡|不足|上限)|(?:今日|今天|每日|每天).{0,35}(?:上限|用完|次数|次數)|(?:余额|餘額|元气|元氣|额度|額度|点数|點數).{0,20}(?:不足|用完|耗尽|耗盡)|(?:先|请先|請先).{0,8}(?:登录|登入)|(?:权限|權限).{0,8}(?:不足|没有|沒有)|北京时间零点恢复|北京時間零點恢復|(?:daily|usage|rewrite).{0,35}(?:limit|allowance).{0,25}(?:reached|used|exhausted)|(?:quota|allowance).{0,25}(?:exhausted|used up)|(?:insufficient|not enough).{0,25}(?:balance|energy|credits)|(?:please|must).{0,10}(?:log in|sign in)|membership required/i.test(message))return false;
+   const status=input.status??Number(code.replace(/^HTTP_/,''));
+   if(Number.isFinite(status)&&status>=400&&status<500&&status!==408)return false;
+diff --git a/src/lib/streamFailureFeedback.ts b/src/lib/streamFailureFeedback.ts
+new file mode 100644
+index 00000000..06272392
+--- /dev/null
++++ b/src/lib/streamFailureFeedback.ts
+@@ -0,0 +1,76 @@
++import { reportAutomaticError, technicalSnapshot } from './automaticFeedback';
++import { diagnosticReference, isAutomaticSystemFailure } from './feedbackDiagnostics';
++
++/** One user action may have a second attempt. Starting it discards the first
++ * attempt's diagnostic, including when the second request succeeds. */
++export function createStreamFeedbackTurn() {
++  let pending: (() => void) | undefined;
++  return {
++    replace(report?: () => void) { pending = report; },
++    finish() {
++      const report = pending;
++      pending = undefined;
++      report?.();
++    },
++  };
++}
++
++type StreamPath = '/api/analysis/chat/stream' | '/api/roleplay/chat' | '/api/textgame/chat'
++  | '/api/textgame/generate-scenario' | '/api/tts';
++
++// Only these fixed application codes may leave the browser. In particular,
++// never submit a supplier's error text, a partial reply or a thrown message.
++const technicalCodes = new Set([
++  'UPSTREAM', 'UPSTREAM_QUOTA_EXHAUSTED', 'UPSTREAM_MODEL_UNAVAILABLE', 'UPSTREAM_REQUEST_REJECTED',
++  'UPSTREAM_UNAVAILABLE', 'CHAT_MODEL_UNAVAILABLE', 'CHAT_GENERATION_FAILED', 'CHAT_GENERATION_INTERRUPTED',
++  'GENERATION_INTERRUPTED', 'GENERATION_EMPTY', 'RP_QUEUE_TIMEOUT', 'VOICE_PROVIDER_FAILED',
++  'REQUEST_FAILED', 'INVALID_RESPONSE', 'INTERNAL_ERROR', 'SERVER_ERROR',
++]);
++
++export function beginStreamFeedback(path: StreamPath, signal?: AbortSignal, turn?: ReturnType<typeof createStreamFeedbackTurn>) {
++  turn?.replace();
++  const snapshot = technicalSnapshot();
++  // During login the token can exist before an owner is available locally.
++  // Leave the server fallback enabled until this queue can accept a report.
++  const headers: Record<string, string> = snapshot.owner ? { 'X-Xiaoyu-Feedback': 'client' } : {};
++  const operation = 'POST ' + path;
++  let event: { code: string; reference?: string } | undefined;
++  function submit(code: string, error: string, status?: number, reference?: string) {
++    const report = () => {
++      if (signal?.aborted) return;
++      const info = reference ? { ...snapshot, context: '【诊断编号】' + reference + '\n' + snapshot.context } : snapshot;
++      reportAutomaticError(operation, error, code, info, status);
++    };
++    if (turn) turn.replace(report);
++    else report();
++  }
++  function interrupted(status = 200) {
++    if (!event) {
++      submit('INVALID_RESPONSE_MISSING_DONE', 'Stream ended without a completion frame', status);
++    } else if (!event.code || technicalCodes.has(event.code) || isAutomaticSystemFailure({ operation, code: event.code, error: 'Stream error', status })) {
++      submit(technicalCodes.has(event.code) ? event.code : 'REQUEST_FAILED_STREAM', 'Generation failed during streaming', status, event.reference);
++    }
++  }
++  return {
++    headers,
++    http(status: number, code: string, reference?: string) {
++      const error = 'HTTP ' + status;
++      if (!isAutomaticSystemFailure({ operation, error, status, code })) return;
++      submit(technicalCodes.has(code) ? code : 'HTTP_' + status, error, status, reference);
++    },
++    errorFrame(frame: { code?: unknown }) {
++      event = { code: typeof frame.code === 'string' ? frame.code : '', reference: diagnosticReference(frame) };
++    },
++    interrupted,
++    invalid() { submit('INVALID_RESPONSE', 'Invalid response payload', 200); },
++    recovery(code: string) {
++      if (technicalCodes.has(code)) submit(code, 'Generation failed during recovery');
++    },
++    transport(error: unknown, timedOut = false) {
++      if (event) return interrupted();
++      if (!timedOut && (error as { name?: string } | null)?.name === 'AbortError') return;
++      if (timedOut) submit('REQUEST_TIMEOUT', 'Request timed out');
++      else submit('NETWORK_ERROR', 'Network request failed');
++    },
++  };
++}
+diff --git a/src/main.tsx b/src/main.tsx
+index a1895023..4343d65b 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -37,7 +37,12 @@ installAutomaticFeedback({owner:getFeedbackOwner,context:()=>useAppStore.getStat
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+   try {
+     const response=await fetch((import.meta.env.VITE_API_BASE_URL||'')+'/api/feedback/automatic',{method:'POST',headers:buildHeaders(),body:JSON.stringify(incident),signal:controller.signal,keepalive:true});
+-    if(response.ok)return 'ok';
++    // A gateway can return a 200 HTML page. Remove a queued event only after
++    // a real acknowledgement (including a deliberate policy rejection).
++    if(response.ok) {
++      const result=await response.json();
++      return result?.success===true && (result.data?.id || result.data?.ignored===true) ? 'ok' : 'retry';
++    }
+     return response.status===400||response.status===429?'drop':'retry';
+   }finally{clearTimeout(timer);}
+ }});
+diff --git a/src/services/api.ts b/src/services/api.ts
+index 58319cb5..b943b1ee 100644
+--- a/src/services/api.ts
++++ b/src/services/api.ts
+@@ -3,6 +3,7 @@ import type {GrowthPublicIdentity} from '../lib/growthCatalog';
+ import {energyTrustCopy} from '../i18n/energyTrust';
+ import { diagnosticSnapshot, reportAutomaticError } from '../lib/automaticFeedback';
+ import { diagnosticReference } from '../lib/feedbackDiagnostics';
++import { feedbackTestRun } from '../lib/feedbackTestRun';
+ import type { StoryBoostRequest, StoryBoostQuote } from '../lib/storyBoost';
+ import { createInflightReads } from '../lib/inflightReads';
+ import { createIntentReads } from '../lib/intentReads';
+@@ -19,6 +20,7 @@ import { roleplayWireHistory } from '../lib/roleplayWireHistory';
+ import { getCheckoutCurrency } from '../lib/paymentCurrency';
+ import { recoverStoryTurn } from '../lib/roleplayGenerationRecovery';
+ import { createRoleplayProgressGuard } from '../lib/roleplayStreamGuard';
++import { beginStreamFeedback, type createStreamFeedbackTurn } from '../lib/streamFailureFeedback';
+ import type { StoryAdultProvider } from '../lib/roleplayTrialModels';
+ import type { ScheduleConfig } from '../lib/proactivePlan';
+ import { ROLEPLAY_DRAFT_CLIENT_TIMEOUT_MS } from '../lib/roleplayDraftTiming';
+@@ -296,9 +298,11 @@ export interface ApiResponse<T> {
+  */
+ export function buildHeaders(extra?: Record<string, string>): Record<string, string> {
+   const tz = getTimezoneHeader();
++  const run = feedbackTestRun();
+   return {
+     'Content-Type': 'application/json',
+     'X-Device-Id': getDeviceId(),
++    ...(run ? { 'X-Xiaoyu-Test-Run': run } : {}),
+     ...clientEnvironmentHeaders(),
+     ...visitorHeaders(),
+     'X-Lang': getLang(),
+@@ -832,6 +836,8 @@ async function performApiRequest<T>(
+   const gatewayRetries = gatewayRead ? Math.max(4, retries) : retries;
+   const readToken = gatewayRead ? getToken() : undefined;
+   const mergedHeaders: Record<string, string> = buildHeaders({ ...storyRunHeaders(endpoint, fetchOptions.body), ...((fetchOptions.headers as Record<string, string>) || {}) });
++  // This transport owns retries and the original diagnostic context. Raw API clients use the server observer.
++  if (diagnostic.owner && !path.startsWith('/api/feedback')) mergedHeaders['X-Xiaoyu-Feedback'] = 'client';
+ 
+   let lastError = '';
+   for (let attempt = 0; attempt <= gatewayRetries; attempt++) {
+@@ -1086,7 +1092,7 @@ export async function chatSend(
+ export async function chatSendStream(
+   sessionId: string | null,
+   message: string,
+-  handlers: { onDelta?: (delta: string) => void; onSearch?: () => void; onSession?: (sessionId: string) => void; generationId?: string; signal?: AbortSignal } = {},
++  handlers: { onDelta?: (delta: string) => void; onSearch?: () => void; onSession?: (sessionId: string) => void; generationId?: string; signal?: AbortSignal; feedback?: ReturnType<typeof createStreamFeedbackTurn> } = {},
+   image?: string,
+   audio?: string,
+   characterId?: string,
+@@ -1117,6 +1123,7 @@ export async function chatSendStream(
+   const controller = new AbortController();
+   const guard = createIdleGuard(controller, API_TIMEOUT_MS);
+   const journey = beginVisitorTurn('chat');
++  const feedback = beginStreamFeedback('/api/analysis/chat/stream', handlers.signal, handlers.feedback);
+   const onExternalAbort = () => controller.abort();
+   if (handlers.signal) {
+     if (handlers.signal.aborted) controller.abort();
+@@ -1134,7 +1141,7 @@ export async function chatSendStream(
+   try {
+     const response = await fetch(API_BASE_URL + '/api/analysis/chat/stream', {
+       method: 'POST',
+-      headers: { ...buildHeaders(), ...journey.headers },
++      headers: { ...buildHeaders(feedback.headers), ...journey.headers },
+       body: JSON.stringify({ sessionId: acceptedSessionId, backgroundGeneration: true, generationId, message, image, audio, ...(stickerId?{stickerId}:{}), characterId, region, intensity, chatInnerMonologueEnabled, thinkingLevel, ...(chatModel ? { chatModel } : {}), ...(retry ? { retry: true } : {}), ...(replyTo ? { replyTo } : {}), ...(typeof editAt === 'number' && editAt > 0 ? { editAt } : {}), ...(redirectBypass ? { redirectBypass: true } : {}) }),
+       signal: controller.signal,
+     });
+@@ -1143,8 +1150,10 @@ export async function chatSendStream(
+       journey.error('HTTP_' + response.status);
+       let errText = httpErrPrefix() + response.status + ' ' + response.statusText;
+       let errCode = '';
++      let reference: string | undefined;
+       try {
+         const errBody = displayEnergyResponse(await response.json());
++        reference = diagnosticReference(errBody);
+         if (errBody && typeof errBody === 'object' && typeof errBody.error === 'string' && errBody.error) errText = errBody.error;
+         if (errBody && typeof errBody === 'object' && typeof errBody.code === 'string' && errBody.code) errCode = errBody.code;
+       } catch { /* 非 JSON */ }
+@@ -1153,10 +1162,11 @@ export async function chatSendStream(
+         try { window.dispatchEvent(new CustomEvent('auth-expired')); } catch { /* 忽略 */ }
+       }
+       if (isFreeQuotaExhausted(errCode)) notifyQuotaExhausted('/api/analysis/chat/stream');
++      feedback.http(response.status, errCode, reference);
+       return { success: false, error: translateBackendError(errText), status: response.status, code: errCode || undefined };
+     }
+ 
+-    if (!response.body) return { success: false, error: '' };
++    if (!response.body) { feedback.interrupted(response.status); return { success: false, error: '' }; }
+     const reader = response.body.getReader();
+     const decoder = new TextDecoder('utf-8');
+     let buffer = '';
+@@ -1183,23 +1193,30 @@ export async function chatSendStream(
+           else if (ev.type === 'search') handlers.onSearch?.();
+           else if (ev.type === 'done') { doneData = ev.data; if (doneData) journey.done(); }
+           else if (ev.type === 'billing' && doneData && Number.isFinite(ev.chargedEnergy)) doneData.chargedEnergy = ev.chargedEnergy;
+-          else if (ev.type === 'error' && ev.error) { streamError = translateBackendError(ev.error); streamCode = typeof ev.code === 'string' ? ev.code : ''; }
++          else if (ev.type === 'error') {
++            feedback.errorFrame(ev);
++            if (ev.error) streamError = translateBackendError(ev.error);
++            streamCode = typeof ev.code === 'string' ? ev.code : '';
++          }
+         } catch { /* 忽略 */ }
+       }
+     }
+ 
+     if (doneData) {
++      if (typeof doneData.reply !== 'string') feedback.invalid();
+       markResumeCompleted('chat');
+       window.dispatchEvent(new Event('growth-reply-saved'));
+       return { success: true, data: doneData };
+     }
+     if (!streamCode) { const recovered = await recoverTurn(); if (recovered) return { success: true, data: recovered }; }
+     journey.error(streamCode || 'MISSING_DONE');
++    feedback.interrupted();
+     return { success: false, error: translateBackendError(streamError), code: streamCode || undefined };
+-  } catch {
++  } catch (error) {
+     // 失败原因不再吞掉：区分「用户自己切走/取消」/「等太久（空闲超时）」/「网络断了」
+     try { const recovered = await recoverTurn(); if (recovered) return { success: true, data: recovered }; } catch { /* Reply remains recoverable on the next visit. */ }
+     journey.error('NETWORK');
++    feedback.transport(error, guard.fired);
+     return { success: false, error: '', code: streamFailReason(guard.fired, handlers.signal) };
+   } finally {
+     journey.finish(handlers.signal?.aborted === true, guard.fired);
+@@ -2590,7 +2607,7 @@ export async function roleplayChat(scenarioId: string, messages: RoleplayMessage
+   return apiRequest('/api/roleplay/chat', { method: 'POST', body: JSON.stringify({ scenarioId, messages: roleplayWireHistory(messages), lang, aiName, userName, userPreference, narrativeStyle, innerMonologueEnabled, thinkingLevel, aiPerson, statusFields, statusPace }) });
+ }
+ /** 剧情对话流式客户端：逐 token 回调 onDelta，最后回 full reply（与聊一聊 chatSendStream 同构） */
+-export async function roleplayChatStream(scenarioId: string, messages: RoleplayMessage[], lang: string = 'zh', aiName?: string, userName?: string, userPreference?: string, narrativeStyle?: string, handlers: { generationId?: string; boost?: StoryBoostRequest; onDelta?: (delta: string) => void; onQueue?: (info: { ahead: number; waiting: number; running: number; maxConcurrent: number }) => void; onMeta?: (info: { adult: boolean; model: string; thinking: boolean }) => void; /** A 方案：服务端判定本次回复复读了历史片段、正在重写一版（重写期间不发 delta，最终由 done.reply 覆盖）；reason 区分原因（repeat 复读 / spoken 成人档台词直称），仅影响提示文案 */ onRewrite?: (reason?: string) => void; /** 服务端把屏幕上已流出的那一版作废（重写被采纳 / 定稿兜底同步）→ 清空当前气泡，随后由 delta 重新填回最终正文 */ onStage?: (stage: string) => void; onReset?: () => void; /** 上游传输层「未吐正文就断流」有界重试：每次重试前回调（attempt 1-based，max=总次数），显示「正在重试第 N 次」 */ onRetry?: (info: { attempt: number; max: number }) => void; recoveryBase?: RoleplayMessage[]; recoveryTarget?: RoleplayMessage; signal?: AbortSignal } = {}, innerMonologueEnabled?: boolean, thinkingLevel?: ThinkingLevel, continueTurn?: boolean, replacedReply?: string, /** 本回合演哪条线（solo 缺省 / multi 群像），决定服务端是否注入群像 prompt 块 */ mode: RoleplayMode = 'solo', /** AI 角色人称：'third'（默认）| 'first'（第一人称）。随请求逐轮下发，改完下一回合立即生效 */ aiPerson: 'third' | 'first' = 'third', /** 每轮末尾要显示的状态字段；[] = 明确关闭 */ statusFields?: RoleplayStatusField[], rewriteFeedback?: string, /** 状态栏数值节奏（2026-10-22）：随请求下发，缺省沿用服务端偏好 */ statusPace?: 'slow' | 'natural' | 'brisk'): Promise<ApiResponse<{ reply: string; historyWindow?:import('../lib/storyTurnPreview').StoryRecentHistoryWindow; temporaryHistoryOmission?:import('../lib/storyTurnPreview').StoryTurnPreview['temporaryHistoryOmission']; statusUnavailable?: boolean; incomplete?: string | null; finishReason?: string; continued?: number; free?: boolean; repeated?: boolean; repeatDegree?: number; /** 退费原因（none/regen-replaced/regen-new/every-turn）：前端据此选横幅文案 */ freeReason?: string; model?: string; billingObservationId?: string; /** 本轮实际用量（2026-10-09）：随消息落盘，控制台逐条显示缓存与成本 */ usage?: TurnUsage; durationMs?: number }>> {
++export async function roleplayChatStream(scenarioId: string, messages: RoleplayMessage[], lang: string = 'zh', aiName?: string, userName?: string, userPreference?: string, narrativeStyle?: string, handlers: { feedback?: ReturnType<typeof createStreamFeedbackTurn>; generationId?: string; boost?: StoryBoostRequest; onDelta?: (delta: string) => void; onQueue?: (info: { ahead: number; waiting: number; running: number; maxConcurrent: number }) => void; onMeta?: (info: { adult: boolean; model: string; thinking: boolean }) => void; /** A 方案：服务端判定本次回复复读了历史片段、正在重写一版（重写期间不发 delta，最终由 done.reply 覆盖）；reason 区分原因（repeat 复读 / spoken 成人档台词直称），仅影响提示文案 */ onRewrite?: (reason?: string) => void; /** 服务端把屏幕上已流出的那一版作废（重写被采纳 / 定稿兜底同步）→ 清空当前气泡，随后由 delta 重新填回最终正文 */ onStage?: (stage: string) => void; onReset?: () => void; /** 上游传输层「未吐正文就断流」有界重试：每次重试前回调（attempt 1-based，max=总次数），显示「正在重试第 N 次」 */ onRetry?: (info: { attempt: number; max: number }) => void; recoveryBase?: RoleplayMessage[]; recoveryTarget?: RoleplayMessage; signal?: AbortSignal } = {}, innerMonologueEnabled?: boolean, thinkingLevel?: ThinkingLevel, continueTurn?: boolean, replacedReply?: string, /** 本回合演哪条线（solo 缺省 / multi 群像），决定服务端是否注入群像 prompt 块 */ mode: RoleplayMode = 'solo', /** AI 角色人称：'third'（默认）| 'first'（第一人称）。随请求逐轮下发，改完下一回合立即生效 */ aiPerson: 'third' | 'first' = 'third', /** 每轮末尾要显示的状态字段；[] = 明确关闭 */ statusFields?: RoleplayStatusField[], rewriteFeedback?: string, /** 状态栏数值节奏（2026-10-22）：随请求下发，缺省沿用服务端偏好 */ statusPace?: 'slow' | 'natural' | 'brisk'): Promise<ApiResponse<{ reply: string; historyWindow?:import('../lib/storyTurnPreview').StoryRecentHistoryWindow; temporaryHistoryOmission?:import('../lib/storyTurnPreview').StoryTurnPreview['temporaryHistoryOmission']; statusUnavailable?: boolean; incomplete?: string | null; finishReason?: string; continued?: number; free?: boolean; repeated?: boolean; repeatDegree?: number; /** 退费原因（none/regen-replaced/regen-new/every-turn）：前端据此选横幅文案 */ freeReason?: string; model?: string; billingObservationId?: string; /** 本轮实际用量（2026-10-09）：随消息落盘，控制台逐条显示缓存与成本 */ usage?: TurnUsage; durationMs?: number }>> {
+   const generationId = handlers.generationId || browserUuid();
+   const runId = getStoryRun(scenarioId, mode);
+   const owner = getStoredUser()?.userId || getDeviceId();
+@@ -2598,6 +2615,7 @@ export async function roleplayChatStream(scenarioId: string, messages: RoleplayM
+   const guard = createIdleGuard(controller, API_TIMEOUT_MS);
+   const progressGuard = createRoleplayProgressGuard(controller);
+   const journey = beginVisitorTurn('roleplay');
++  const feedback = beginStreamFeedback('/api/roleplay/chat', handlers.signal, handlers.feedback);
+   const onExternalAbort = () => {
+     if (handlers.signal?.reason === 'user-stop' && handlers.recoveryBase) {
+       void apiRequest('/api/roleplay/generation/cancel', { method: 'POST', headers: { 'x-story-run': runId }, retries: 0, body: JSON.stringify({ scenarioId, mode, generationId }) });
+@@ -2630,7 +2648,10 @@ export async function roleplayChatStream(scenarioId: string, messages: RoleplayM
+     });
+     if (!current() || handlers.signal?.aborted) return { success: false, code: 'ABORTED', status: 409 };
+     if (restored.kind === 'unknown') return null;
+-    if (restored.kind === 'failed') return { success: false, code: restored.code, status: 409 };
++    if (restored.kind === 'failed') {
++      feedback.recovery(restored.code);
++      return { success: false, code: restored.code, status: 409 };
++    }
+     rememberStorySync(storySyncKey(scenarioId, mode, runId), restored.snapshot);
+     const message = restored.message;
+     journey.done(message.incomplete ? 'nosignal' : undefined);
+@@ -2641,7 +2662,7 @@ export async function roleplayChatStream(scenarioId: string, messages: RoleplayM
+   try {
+     const response = await fetch(API_BASE_URL + '/api/roleplay/chat?stream=1', {
+       method: 'POST',
+-      headers: { ...buildHeaders(), ...journey.headers, 'x-story-run': runId },
++      headers: { ...buildHeaders(feedback.headers), ...journey.headers, 'x-story-run': runId },
+       body: JSON.stringify({ ...(handlers.boost ? {boost:handlers.boost} : {}), ...(handlers.recoveryBase ? { generationId, recoveryBase: handlers.recoveryBase, recoveryTarget: handlers.recoveryTarget } : {}), scenarioId, messages: roleplayWireHistory(messages), lang, aiName, userName, userPreference, narrativeStyle, innerMonologueEnabled, thinkingLevel, mode, aiPerson, statusFields, statusPace, ...(continueTurn ? { continueTurn: true } : {}), ...(replacedReply ? { replacedReply } : {}), ...(rewriteFeedback ? { rewriteFeedback } : {}) }),
+       signal: controller.signal,
+     });
+@@ -2650,8 +2671,10 @@ export async function roleplayChatStream(scenarioId: string, messages: RoleplayM
+       let errCode = '';
+       let errTerms: string[] | undefined;
+       let errData: unknown;
++      let reference: string | undefined;
+       try {
+         const errBody = displayEnergyResponse(await response.json());
++        reference = diagnosticReference(errBody);
+         if (errBody && typeof errBody === 'object' && typeof errBody.error === 'string' && errBody.error) errText = errBody.error;
+         if (errBody && typeof errBody === 'object' && typeof errBody.code === 'string' && errBody.code) errCode = errBody.code;
+         // 输入安全拦截：服务端点名命中的词（2026-10-29），失败条据此告诉用户改哪里
+@@ -2672,9 +2695,15 @@ export async function roleplayChatStream(scenarioId: string, messages: RoleplayM
+       }
+       journey.error('HTTP_' + response.status);
+       if (isFreeQuotaExhausted(errCode)) notifyQuotaExhausted('/api/roleplay/chat');
++      feedback.http(response.status, errCode, reference);
+       return { success: false, error: translateBackendError(errText), status: response.status, code: errCode || undefined, ...(errTerms ? { terms: errTerms } : {}), data: errData as Awaited<ReturnType<typeof roleplayChatStream>>['data'] };
+     }
+-    if (!response.body) return (await recoverTurn()) ?? { success: false, error: '' };
++    if (!response.body) {
++      const recovered = await recoverTurn();
++      if (recovered) return recovered;
++      feedback.interrupted(response.status);
++      return { success: false, error: '' };
++    }
+     const reader = response.body.getReader();
+     const decoder = new TextDecoder('utf-8');
+     let buffer = '';
+@@ -2714,14 +2743,16 @@ export async function roleplayChatStream(scenarioId: string, messages: RoleplayM
+           else if (ev.type === 'retry') handlers.onRetry?.({ attempt: Number(ev.attempt) || 1, max: Number(ev.max) || 1 });
+           else if (ev.type === 'done') { if (ev.data?.serverSnapshot && owner === (getStoredUser()?.userId || getDeviceId()) && runId === getStoryRun(scenarioId, mode)) rememberStorySync(storySyncKey(scenarioId, mode, runId), ev.data.serverSnapshot); doneData = ev.data; progressGuard.settled(); if (doneData) journey.done(typeof doneData.incomplete === 'string' ? doneData.incomplete : undefined); }
+           else if (ev.type === 'billing' && doneData?.usage && Number.isFinite(ev.chargedEnergy)) doneData.usage.chargedEnergy = ev.chargedEnergy;
+-          else if (ev.type === 'error' && ev.error) {
+-            streamError = translateBackendError(ev.error);
++          else if (ev.type === 'error') {
++            feedback.errorFrame(ev);
++            if (ev.error) streamError = translateBackendError(ev.error);
+             if (typeof ev.code === 'string' && ev.code) streamErrorCode = ev.code;
+           }
+         } catch { /* 忽略 */ }
+       }
+     }
+     if (doneData) {
++      if (typeof doneData.reply !== 'string') feedback.invalid();
+       markResumeCompleted('roleplay');
+       window.dispatchEvent(new Event('growth-reply-saved'));
+       return { success: true, data: doneData };
+@@ -2729,11 +2760,13 @@ export async function roleplayChatStream(scenarioId: string, messages: RoleplayM
+     const recovered = streamErrorCode ? null : await recoverTurn();
+     if (recovered) return recovered;
+     journey.error(streamErrorCode || 'MISSING_DONE');
++    feedback.interrupted();
+     return { success: false, error: streamError, code: streamErrorCode || undefined };
+-  } catch {
++  } catch (error) {
+     if (doneData) { markResumeCompleted('roleplay'); return { success: true, data: doneData }; }
+     try { const recovered = await recoverTurn(); if (recovered) return recovered; } catch { /* Keep the saved server reply for the next visit. */ }
+     journey.error(progressGuard.fired ? 'TIMEOUT' : 'NETWORK');
++    feedback.transport(error, guard.fired || progressGuard.fired);
+     return { success: false, error: '', code: streamFailReason(guard.fired || progressGuard.fired, handlers.signal) };
+   } finally {
+     if (owner === (getStoredUser()?.userId || getDeviceId())) window.dispatchEvent(new Event('xiaoyu:story-tool-refresh'));
+@@ -3492,6 +3525,7 @@ export async function generateWenyouScenarioStream(
+ ): Promise<ApiResponse<{ scenario: unknown }>> {
+   // 空闲超时守卫（2026-09-15 事故后统一）：服务端每 10s 发 `: ping` 心跳，
+   // 所以「长时间收不到任何数据」= 连接死了；用空闲而不是总时长，正常的长生成不会被误杀。
++  const feedback = beginStreamFeedback('/api/textgame/generate-scenario', signal);
+   const controller = new AbortController();
+   const guard = createIdleGuard(controller, API_TIMEOUT_MS);
+   const onExternalAbort = () => controller.abort();
+@@ -3500,7 +3534,7 @@ export async function generateWenyouScenarioStream(
+   try {
+     const response = await fetch(API_BASE_URL + '/api/textgame/generate-scenario?stream=1', {
+       method: 'POST',
+-      headers: buildHeaders(),
++      headers: buildHeaders(feedback.headers),
+       body: JSON.stringify({ theme: opts.theme, target: opts.target, existingIds: opts.existingIds, lang: getLang() }),
+       signal: controller.signal,
+     });
+@@ -3508,8 +3542,10 @@ export async function generateWenyouScenarioStream(
+       // 401/400/402 仍是普通 JSON（开流之前就返回），沿用同步版错误码语义
+       let errText = httpErrPrefix() + response.status + ' ' + response.statusText;
+       let errCode = '';
++      let reference: string | undefined;
+       try {
+         const errBody = displayEnergyResponse(await response.json());
++        reference = diagnosticReference(errBody);
+         if (errBody && typeof errBody.error === 'string' && errBody.error) errText = errBody.error;
+         if (errBody && typeof errBody.code === 'string' && errBody.code) errCode = errBody.code;
+       } catch { /* 非 JSON */ }
+@@ -3518,9 +3554,10 @@ export async function generateWenyouScenarioStream(
+         try { window.dispatchEvent(new CustomEvent('auth-expired')); } catch { /* 忽略 */ }
+       }
+       if (isFreeQuotaExhausted(errCode)) notifyQuotaExhausted('/api/textgame/generate-scenario');
++      feedback.http(response.status, errCode, reference);
+       return { success: false, error: translateBackendError(errText), status: response.status, code: errCode || undefined };
+     }
+-    if (!response.body) return { success: false, error: '' };
++    if (!response.body) { feedback.interrupted(response.status); return { success: false, error: '' }; }
+     const reader = response.body.getReader();
+     const decoder = new TextDecoder('utf-8');
+     let buffer = '';
+@@ -3545,18 +3582,24 @@ export async function generateWenyouScenarioStream(
+             onProgress?.({ step: ev.step, done: Number(ev.done) || 0, total: Number(ev.total) || 0 });
+           } else if (ev.type === 'done' && ev.data) {
+             doneData = ev.data as { scenario: unknown };
+-          } else if (ev.type === 'error' && ev.error) {
+-            streamError = translateBackendError(ev.error);
++          } else if (ev.type === 'error') {
++            feedback.errorFrame(ev);
++            if (ev.error) streamError = translateBackendError(ev.error);
+             if (typeof ev.code === 'string') streamCode = ev.code;
+           }
+         } catch { /* 忽略无法解析的行 */ }
+       }
+     }
+-    if (doneData) return { success: true, data: doneData };
++    if (doneData) {
++      if (!doneData.scenario || typeof doneData.scenario !== 'object') feedback.invalid();
++      return { success: true, data: doneData };
++    }
+     if (isFreeQuotaExhausted(streamCode)) notifyQuotaExhausted('/api/textgame/generate-scenario');
++    feedback.interrupted();
+     return { success: false, error: streamError ? translateBackendError(streamError) : '', code: streamCode || undefined };
+-  } catch {
++  } catch (error) {
+     // 失败原因不再吞掉：区分「用户自己取消 / 等超时（空闲） / 网络断」
++    feedback.transport(error, guard.fired);
+     return { success: false, error: '', code: streamFailReason(guard.fired, signal) };
+   } finally {
+     guard.stop();
+@@ -3571,20 +3614,23 @@ export async function textgameChatStream(
+   onDelta?: (text: string) => void,
+   signal?: AbortSignal,
+ ): Promise<ApiResponse<{ reply: string; billingObservationId?: string }>> {
++  const feedback = beginStreamFeedback('/api/textgame/chat', signal);
+   const controller = new AbortController();
+   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+   try {
+     const response = await fetch(API_BASE_URL + '/api/textgame/chat?stream=1', {
+       method: 'POST',
+-      headers: buildHeaders(),
++      headers: buildHeaders(feedback.headers),
+       body: JSON.stringify({ messages, lang: getLang(), json: opts?.json === true, auto: opts?.auto === true }),
+       signal: signal || controller.signal,
+     });
+     if (!response.ok) {
+       let errText = httpErrPrefix() + response.status + ' ' + response.statusText;
+       let errCode = '';
++      let reference: string | undefined;
+       try {
+         const errBody = displayEnergyResponse(await response.json());
++        reference = diagnosticReference(errBody);
+         if (errBody && typeof errBody.error === 'string' && errBody.error) errText = errBody.error;
+         if (errBody && typeof errBody.code === 'string' && errBody.code) errCode = errBody.code;
+       } catch { /* 非 JSON */ }
+@@ -3593,9 +3639,10 @@ export async function textgameChatStream(
+         try { window.dispatchEvent(new CustomEvent('auth-expired')); } catch { /* 忽略 */ }
+       }
+       if (isFreeQuotaExhausted(errCode)) notifyQuotaExhausted('/api/textgame/chat');
++      feedback.http(response.status, errCode, reference);
+       return { success: false, error: translateBackendError(errText), status: response.status, code: errCode || undefined };
+     }
+-    if (!response.body) return { success: false, error: '' };
++    if (!response.body) { feedback.interrupted(response.status); return { success: false, error: '' }; }
+     const reader = response.body.getReader();
+     const decoder = new TextDecoder('utf-8');
+     let buffer = '';
+@@ -3617,16 +3664,22 @@ export async function textgameChatStream(
+           const ev = displayEnergyResponse(JSON.parse(payload));
+           if (ev.type === 'delta' && typeof ev.content === 'string') { full += ev.content; onDelta?.(full); }
+           else if (ev.type === 'done') doneData = ev.data;
+-          else if (ev.type === 'error' && ev.error) streamError = translateBackendError(ev.error);
++          else if (ev.type === 'error') {
++            feedback.errorFrame(ev);
++            if (ev.error) streamError = translateBackendError(ev.error);
++          }
+         } catch { /* 忽略 */ }
+       }
+     }
+     if (doneData) {
++      if (typeof doneData.reply !== 'string') feedback.invalid();
+       markResumeCompleted('textgame');
+       return { success: true, data: doneData };
+     }
++    feedback.interrupted();
+     return { success: false, error: streamError };
+-  } catch {
++  } catch (error) {
++    feedback.transport(error, !signal && controller.signal.aborted);
+     return { success: false, error: '' };
+   } finally {
+     clearTimeout(timer);
+@@ -3986,13 +4039,19 @@ export async function ttsToAudio(
+     if (voice.speed) body.speed = voice.speed;
+     if (voice.pitch) body.pitch = voice.pitch;
+   }
++  const feedback = beginStreamFeedback('/api/tts');
+   const resp = await fetch(API_BASE_URL + '/api/tts', {
+     method: 'POST',
+-    headers: buildHeaders(),
++    headers: buildHeaders(feedback.headers),
+     body: JSON.stringify(body),
+-  });
+-  if (!resp.ok) throw new Error('tts failed ' + resp.status);
+-  return await resp.blob();
++  }).catch(error => { feedback.transport(error); throw error; });
++  if (!resp.ok) {
++    feedback.http(resp.status, '');
++    throw new Error('tts failed ' + resp.status);
++  }
++  const audio = await resp.blob().catch(error => { feedback.transport(error); throw error; });
++  if (!audio.size || /^(?:text\/|application\/json)/i.test(audio.type)) feedback.invalid();
++  return audio;
+ }
+ 
+ /* ================= 心情日记 ================= */
+diff --git a/test/integration/apiFailureFeedback.test.ts b/test/integration/apiFailureFeedback.test.ts
+new file mode 100644
+index 00000000..cd41c3fe
+--- /dev/null
++++ b/test/integration/apiFailureFeedback.test.ts
+@@ -0,0 +1,113 @@
++import { after, test } from 'node:test';
++import assert from 'node:assert/strict';
++import express from 'express';
++import { setupTempCwd } from '../unit/setup.js';
++
++setupTempCwd();
++process.env.NODE_ENV = 'test';
++process.env.PERSISTENCE_PROVIDER = 'file';
++const { apiFailureObserver, reportStreamFailure } = await import('../../api/services/apiFailureFeedback.js');
++const { feedbackStore, testFeedbackStore } = await import('../../api/services/feedback.js');
++const { accountStore } = await import('../../api/services/accounts.js');
++const { isAutomaticSystemFailure } = await import('../../src/lib/feedbackDiagnostics.js');
++const user = accountStore.register({email:'technical-user@example.org',password:'ExampleOnly123!'}).user!;
++const token = accountStore.createToken(user.userId);
++const app = express();
++app.use('/api', apiFailureObserver);
++app.use(express.json());
++const routes = express.Router();
++routes.post('/generate/:id', (req, res) => {
++  res.status(req.body.status).json({success:false, code:req.body.code, error:'private response', diagnosticId:'fixture-87654321',
++    data:{diagnosticReported:req.body.reported}});
++});
++routes.get('/download/:token', (_req,res)=>{ res.status(500).send('private file'); });
++routes.get('/stream', (req,res) => {
++  res.set('Content-Type','text/event-stream');
++  res.write('data: {"type":"delta","text":"private story"}\n\n');
++  reportStreamFailure(req,res,req.query.code,req.query.audio ? 'audio' : 'live');
++  res.end();
++});
++app.use('/api/character-voice',routes);
++app.post(['/api/payment/admin/feedback','/api/feedback/automatic','/api/feedback/rewrite','/api/ai-failure'],
++  (_req,res)=>{ res.status(500).json({success:false,code:'SERVER_ERROR'}); });
++const server = app.listen(0,'127.0.0.1');
++await new Promise<void>(resolve => server.once('listening', resolve));
++after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
++const base='http://127.0.0.1:'+(server.address() as {port:number}).port;
++function submit(status:number, code:string, marker='', client=false, reported=false) {
++  return fetch(base+'/api/character-voice/generate/private-path?secret=private-query',{
++    method:'POST',
++    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,
++      ...(marker?{'X-Xiaoyu-Test-Run':marker}:{}), ...(client?{'X-Xiaoyu-Feedback':'client'}:{})},
++    body:JSON.stringify({status,code,reported,text:'private input'}),
++  });
++}
++
++test('direct failures preserve response, owner, route template, occurrence and safe reference',async()=>{
++  const response=await submit(500,'VOICE_FAILED');
++  assert.equal(response.status,500);
++  assert.equal((await response.json()).error,'private response');
++  const [item]=feedbackStore.listAll();
++  assert.equal(item.incident?.operation,'POST /api/character-voice/generate/:id');
++  assert.equal(item.userId,user.userId);
++  assert.equal(item.incident?.status,500);
++  assert.match(item.context!,/fixture-87654321/);
++  assert.doesNotMatch(JSON.stringify(item),/private|secret=|Bearer/);
++  await submit(500,'VOICE_FAILED');
++  assert.equal(feedbackStore.listAll().length,1);
++  assert.equal(item.incident?.count,2);
++  await fetch(base+'/api/character-voice/download/private-token');
++  const guest = feedbackStore.listAll().find(f=>f.userId!==user.userId)!;
++  assert.equal(guest.incident?.operation,'GET /api/character-voice/download/:token');
++  assert.doesNotMatch(JSON.stringify(guest),/private/);
++});
++
++test('actual technical codes survive non-5xx status, QA markers and restart routing',async()=>{
++  const before=feedbackStore.listAll().length;
++  for(const [status,code] of [[200,'UPSTREAM_UNAVAILABLE'],[429,'UPSTREAM_QUOTA_EXHAUSTED'],[409,'UPGRADE_CHECKOUT_FAILED'],[400,'BOOK_USAGE_UNKNOWN'],[503,'VOICE_FAILED']] as const) {
++    await submit(status,code,'marked-request');
++    assert.ok(testFeedbackStore.listAll().some(f=>f.testRunId==='marked-request' && f.incident?.code===code));
++  }
++  await submit(502,'HTTP_502');
++  assert.ok(testFeedbackStore.listAll().some(f=>f.testRunId==='restart-window' && f.incident?.transient));
++  assert.equal(feedbackStore.listAll().length,before);
++});
++
++test('SSE server fallback and partial MP3 failures, client ownership and no re-entry',async()=>{
++  const before=feedbackStore.listAll().length;
++  const url=base+'/api/character-voice/stream?code=';
++  await (await fetch(url+'UPSTREAM_ERROR_FRAME')).text();
++  assert.equal(feedbackStore.listAll().length,before+1);
++  const headers={'X-Xiaoyu-Feedback':'client'};
++  await (await fetch(url+'UPSTREAM_ERROR_FRAME',{headers})).text();
++  assert.equal(feedbackStore.listAll().find(f=>f.incident?.code==='UPSTREAM_ERROR_FRAME')!.incident?.count,1);
++  await (await fetch(url+'VOICE_PROVIDER_FAILED&audio=1',{headers})).text();
++  assert.equal(feedbackStore.listAll().length,before+2);
++  await submit(500,'SERVER_ERROR','',true);
++  await submit(500,'SERVER_ERROR','',false,true);
++  for (const path of ['/api/payment/admin/feedback','/api/feedback/automatic','/api/feedback/rewrite','/api/ai-failure']) {
++    await fetch(base+path,{method:'POST'});
++  }
++  assert.equal(feedbackStore.listAll().length,before+2);
++});
++
++test('cancellations, normal checkout and safety outcomes do not inflate either inbox',async()=>{
++  const counts=()=>[feedbackStore.listAll().length,testFeedbackStore.listAll().length];
++  const before=counts();
++  for(const [status,code] of [[401,'LOGIN_REQUIRED'],[409,'BOOK_QUOTE_EXPIRED'],[429,'CHAT_QUOTA_EXCEEDED'],
++    [200,'MODEL_REFUSED'],[500,'OUTPUT_SAFETY_BLOCKED'],[503,'PHOTO_IN_DEVELOPMENT'],[200,'GENERATION_STOPPED'],[200,'STORY_INPUT_TOO_LARGE']] as const){
++    assert.equal(isAutomaticSystemFailure({operation:'POST /api/roleplay/chat',code,error:'Generation failed',status}),false);
++    await submit(status,code);
++  }
++  assert.deepEqual(counts(),before);
++});
++
++test('broken diagnostic storage cannot change a business response',async()=>{
++  const save=testFeedbackStore.automatic;
++  try {
++    testFeedbackStore.automatic=()=>{throw Error('fixture-store-unavailable');};
++    const response=await submit(500,'SERVER_ERROR','fixture-write-fault');
++    assert.equal(response.status,500);
++    assert.equal((await response.json()).code,'SERVER_ERROR');
++  } finally { testFeedbackStore.automatic=save; }
++});
+diff --git a/test/integration/chatMemoryOrganization.test.ts b/test/integration/chatMemoryOrganization.test.ts
+index 749f8fe1..794619a1 100644
+--- a/test/integration/chatMemoryOrganization.test.ts
++++ b/test/integration/chatMemoryOrganization.test.ts
+@@ -11,6 +11,8 @@ const {chatTranscript}=await import('../../api/services/chatTranscript.js');
+ const {chatMemorySnapshot,editChatMemory,summarizeChatOnce}=await import('../../api/services/chatLongMemory.js');
+ const {chatMemoryOrganizationStatus:status,startChatMemoryOrganization:start,recoverChatMemoryOrganization:recover,deleteChatMemoryOrganization:remove}=await import('../../api/services/chatMemoryOrganization.js');
+ const {chatMemoryCatchups}=await import('../../api/services/chatMemoryActivity.js');
++const {feedbackStore,testFeedbackStore}=await import('../../api/services/feedback.js');
++const {withFailureFeedbackContext}=await import('../../api/services/featureFailureFeedback.js');
+ const owner='chat-org-owner';quotaStore.addCreditBonus(owner,100000,'isolated test');
+ const rawFetch=globalThis.fetch;let calls=0,bad=false,unknown=false,repair=false,gate:(()=>Promise<void>)|undefined;
+ globalThis.fetch=async(input,init)=>{
+@@ -46,8 +48,13 @@ test('confirmed batch delivers verified recaps atomically with one bounded recei
+ });
+ test('failed audit returns the full hold and exposes a retry without fabricated business messages',async()=>{
+  create('failed',10);const s=await status(owner,'failed'),before=quotaStore.storyOrganizationAvailable(owner),original=JSON.stringify(memoryStorage.peekSession('failed')!.chatMessages);bad=true;
+- const j=await done(start(owner,'failed',s.quote!.token,true));bad=false;assert.equal(j.state,'failed');assert.equal(j.energy,0);assert.equal(quotaStore.storyOrganizationAvailable(owner),before);
++ const j=await done(withFailureFeedbackContext('manual-chat-memory',()=>start(owner,'failed',s.quote!.token,true)));bad=false;assert.equal(j.state,'failed');assert.equal(j.energy,0);assert.equal(quotaStore.storyOrganizationAvailable(owner),before);
+  assert.equal((await status(owner,'failed')).state,'failed');assert.equal(chatMemorySnapshot(owner,'failed','xiaoyu').items.length,0);assert.equal(JSON.stringify(memoryStorage.peekSession('failed')!.chatMessages),original);
++ const reports=testFeedbackStore.listAll().filter(r=>r.testRunId==='manual-chat-memory');
++ assert.equal(reports.length,1);assert.equal(reports[0].incident?.eventId,'chat-memory-'+j.id);
++ assert.equal(reports[0].incident?.operation,'chat-memory-organization');assert.equal(reports[0].incident?.count,1);
++ assert.doesNotMatch(JSON.stringify(reports),/早上好|早安|synthetic unsupported content/);
++ assert.equal(feedbackStore.listAll().length,0);
+  const retry=await status(owner,'failed');assert.ok(retry.quote);assert.equal((await done(start(owner,'failed',retry.quote!.token,true))).state,'completed');
+ });
+ test('missing usage is platform-funded failure and internal repairs only charge accepted extraction/audit',async()=>{
+@@ -59,6 +66,7 @@ test('corrections and stale sources invalidate consent or discard in-flight resu
+  create('stale',10);const q=await status(owner,'stale');editChatMemory(owner,'stale','xiaoyu',{revision:0,text:'不要把问候当作约定。',pinned:true,enabled:true});assert.throws(()=>start(owner,'stale',q.quote!.token,true),/QUOTE/);
+  const fresh=await status(owner,'stale');let release!:()=>void;const held=new Promise<void>(r=>release=r);gate=()=>held;const before=quotaStore.storyOrganizationAvailable(owner),id=start(owner,'stale',fresh.quote!.token,true);
+  editChatMemory(owner,'stale','xiaoyu',{revision:1,text:'以新的说明为准。',pinned:true,enabled:true});gate=undefined;release();const j=await done(id);assert.equal(j.state,'failed');assert.equal(quotaStore.storyOrganizationAvailable(owner),before);assert.equal(chatMemorySnapshot(owner,'stale','xiaoyu').items.filter(i=>i.kind==='recap').length,0);
++ assert.equal(testFeedbackStore.listAll().some(r=>r.incident?.eventId==='chat-memory-'+id),false);
+ });
+ test('smaller batches retain remaining work and explicit forgetting excludes all earlier source',async()=>{
+  create('small',35);const q=await status(owner,'small',10);assert.equal(q.quote!.to,10);assert.equal((await done(start(owner,'small',q.quote!.token,true))).state,'completed');
+@@ -88,7 +96,14 @@ test('automatic summaries pause after three failures on the same range, even aft
+  bad=true;
+  try{
+    for(let attempt=1;attempt<=3;attempt++){
+-     await summarizeChatOnce(owner,id,'xiaoyu');
++     await withFailureFeedbackContext(attempt===1?'auto-chat-origin':undefined,()=>summarizeChatOnce(owner,id,'xiaoyu'));
++     const reports=testFeedbackStore.listAll().filter(r=>r.testRunId==='auto-chat-origin');
++     assert.equal(reports.length,attempt===3?1:0);
++     if(attempt===3){
++       assert.equal(reports[0].incident?.operation,'chat-memory-automatic');assert.equal(reports[0].incident?.count,1);
++       assert.doesNotMatch(JSON.stringify(reports),/早上好|早安|synthetic unsupported content/);
++       assert.equal(feedbackStore.listAll().length,0);
++     }
+      const job=chatMemorySnapshot(owner,id,'xiaoyu').progress!.job!;
+      assert.equal(job.attempts,attempt);
+      assert.equal(job.state,'failed');
+diff --git a/test/integration/novelAuthor.test.ts b/test/integration/novelAuthor.test.ts
+index fe6588b8..088cf240 100644
+--- a/test/integration/novelAuthor.test.ts
++++ b/test/integration/novelAuthor.test.ts
+@@ -149,6 +149,25 @@ test('truncated generation refunds hold and stores only failure state, never err
+   const task=store.getNovelTask(owner,q.id);assert.equal(task.status,'failed');assert.equal(task.text,undefined);
+   assert.equal(quotaStore.getCreditQuota(owner).creditRemain,before);assert.equal(novelText(w.chapters[0]),'');
+ });
++test('settled asynchronous novel error is reported once without manuscript or provider text',async()=>{
++  const { accountStore }=await import('../../api/services/accounts.js');
++  const { feedbackStore,testFeedbackStore }=await import('../../api/services/feedback.js');
++  const { withFailureFeedbackContext }=await import('../../api/services/featureFailureFeedback.js');
++  const owner=accountStore.register({email:'novel-diagnostic@example.org',password:'TestOnly1234!'}).user!.userId;
++  const w=create(owner), original=gen.novelInference.generate, before=feedbackStore.listAll().length;
++  try {
++    gen.novelInference.generate=async()=>{throw Error('private supplier details');};
++    const q=await gen.quoteNovel(owner,w.id,request(w));
++    withFailureFeedbackContext('novel-failure-test',()=>gen.startNovelTask(owner,q.id));
++    await gen.waitNovelTask(owner);
++    gen.startNovelTask(owner,q.id);
++    const items=testFeedbackStore.listAll().filter(f=>f.testRunId==='novel-failure-test');
++    assert.equal(items.length,1);assert.equal(items[0].incident?.count,1);
++    assert.equal(items[0].incident?.code,'NOVEL_GENERATION_FAILED');
++    assert.doesNotMatch(JSON.stringify(items),/private supplier|测试作品|写一段开场/);
++    assert.equal(feedbackStore.listAll().length,before);
++  }finally{gen.novelInference.generate=original;}
++});
+ test('interrupted durable task is not automatically resent after restart',()=>{
+   const owner='restart',w=create(owner),db=store.readNovelWorkspace(owner);
+   db.tasks.push({id:'old',workId:w.id,status:'running',runtime:'old-runtime'} as NovelTask);store.saveNovelWorkspace(owner,db);
+diff --git a/test/integration/roleplayRoomGeneration.test.ts b/test/integration/roleplayRoomGeneration.test.ts
+index 64011066..e1239042 100644
+--- a/test/integration/roleplayRoomGeneration.test.ts
++++ b/test/integration/roleplayRoomGeneration.test.ts
+@@ -20,6 +20,7 @@ const {conversationArchive}=await import('../../api/storage/conversationArchive.
+ const {roomMemoryScope}=await import('../../api/services/roleplayRoomInput.js');
+ const {creditLedgerStore}=await import('../../api/services/creditLedger.js');
+ const {usageCallStore}=await import('../../api/services/usageCalls.js');
++const {feedbackStore,testFeedbackStore}=await import('../../api/services/feedback.js');
+ const realFetch=globalThis.fetch;
+ let modelCalls=0,mode:'ok'|'error'|'invalid'|'deferred'|'unknown-usage'='ok',release:(()=>void)|undefined;
+ const modelRequests:{messages:{role:string;content:string}[];max_tokens:number}[]=[];
+@@ -345,6 +346,13 @@ test('upstream error and invalid output save failure state only and refund every
+     assert.equal(rooms.read(f.id)!.messages.filter(m=>m.kind==='ai').length,0);assert.equal(getRoomTurn(q.id)!.state,'cancelled');
+     assert.deepEqual(f.users.map(balance),before);assert.ok(Object.values(rooms.read(f.id)!.budgets).every(b=>b.held===0));
+     if(behavior==='unknown-usage')assert.equal(rooms.read(f.id)!.generation!.code,'ROOM_USAGE_UNKNOWN');
++    const reports=testFeedbackStore.listAll().filter(r=>r.incident?.eventId==='room-'+q.id);
++    assert.equal(reports.length,1);
++    assert.equal(reports[0].userId,f.users[0]);assert.equal(reports[0].testRunId,marker);
++    assert.equal(reports[0].incident?.operation,'room-story-generation');
++    assert.equal(reports[0].incident?.count,1);
++    assert.doesNotMatch(JSON.stringify(reports),/放映预算|检查设备|broken JSON|工作灯/);
++    assert.equal(feedbackStore.listAll().length,0);
+   }
+ });
+ test('a failure persisting the answer rolls back story, archive and all receipts, then refunds',async()=>{
+@@ -367,5 +375,6 @@ test('account cancellation aborts and refunds before deletion without a later wa
+   const f=fixture(),q=await quote(f);await approvals(f,q);const before=f.users.map(balance);mode='deferred';
+   assert.equal((await advance(f,q)).status,200);await new Promise<void>(resolve=>setImmediate(resolve));
+   cancelUserRoomGenerations(f.users[1]);await waitRoomGeneration(q.id);
++  assert.equal(testFeedbackStore.listAll().some(r=>r.incident?.eventId==='room-'+q.id),false);
+   assert.deepEqual(f.users.map(balance),before);assert.equal(getRoomTurn(q.id)!.state,'cancelled');assert.equal(rooms.read(f.id)!.generation!.state,'failed');
+ });
+diff --git a/test/integration/stationMonitoring.test.ts b/test/integration/stationMonitoring.test.ts
+index 5f6217cb..3698808f 100644
+--- a/test/integration/stationMonitoring.test.ts
++++ b/test/integration/stationMonitoring.test.ts
+@@ -631,6 +631,21 @@ test('reservation storage exception becomes a durable terminal billing error bef
+   assert.equal(durable.status, 'billing_error'); assert.equal(durable.billingState, 'unknown'); assert.ok(durable.completedAt);
+ });
+ 
++test('relay failures reach automatic feedback with station account and request ID only once', async () => {
++  const { feedbackStore, testFeedbackStore } = await import('../../api/services/feedback.js');
++  const before = feedbackStore.listAll().length;
++  mode = 'stream-error';
++  const {row} = await send({ stream:true, marker:'station-failure-run' });
++  const items = testFeedbackStore.listAll().filter(f=>f.testRunId==='station-failure-run');
++  assert.equal(items.length,1);
++  assert.equal(items[0].userId,row.userId);
++  assert.equal(items[0].incident?.count,1);
++  assert.equal(items[0].incident?.code,'UPSTREAM_STREAM_INTERRUPTED');
++  assert.ok(items[0].context?.includes(row.id));
++  for (const text of [supplierSecret, supplierUrl, requestText]) assert.ok(!JSON.stringify(items).includes(text));
++  assert.equal(feedbackStore.listAll().length,before);
++});
++
+ test('explicit test marker isolates metrics but never bypasses API/admin authorization or billing', async () => {
+   const events = featureUsageEvents.read().events.length, before = balance();
+   const { row } = await send({ marker: 'monitor-isolation-run' });
+diff --git a/test/unit/streamFailureFeedback.test.ts b/test/unit/streamFailureFeedback.test.ts
+new file mode 100644
+index 00000000..ec48b195
+--- /dev/null
++++ b/test/unit/streamFailureFeedback.test.ts
+@@ -0,0 +1,158 @@
++import test, { beforeEach } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { randomUUID } from 'node:crypto';
++import vm from 'node:vm';
++import ts from 'typescript';
++import { beginStreamFeedback, createStreamFeedbackTurn } from '../../src/lib/streamFailureFeedback.js';
++import { installAutomaticFeedback, reportAutomaticError } from '../../src/lib/automaticFeedback.js';
++import { diagnosticReference, type AutomaticIncident } from '../../src/lib/feedbackDiagnostics.js';
++
++// Run the five production fetch paths with synthetic streams. The queue and
++// filtering are real, but both app requests and feedback stay in this process.
++const browser = { __XIAOYU_TEST_RUN__: '', addEventListener() {}, alert() {} };
++Object.assign(globalThis, {
++  window: browser,
++  document: { visibilityState: 'visible', addEventListener() {}, querySelectorAll: () => [],
++    querySelector: () => ({ src: '/assets/main-fixture.js' }) },
++  location: new URL('https://fixture.invalid/roleplay/private-story?private-token'),
++  MutationObserver: class { observe() {} },
++});
++Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null, setItem() {} } });
++let owner = 'fixture';
++const reports: AutomaticIncident[] = [];
++installAutomaticFeedback({ owner: () => owner, context: () => 'private-conversation',
++  send: async incident => { reports.push(incident); return 'ok'; } });
++beforeEach(() => {
++  owner = 'fixture';
++  browser.__XIAOYU_TEST_RUN__ = 'stream-test-' + randomUUID();
++  reports.length = 0;
++});
++
++const source = readFileSync(new URL('../../src/services/api.ts', import.meta.url), 'utf8');
++const tree = ts.createSourceFile('api.ts', source, ts.ScriptTarget.Latest, true);
++const names = ['createIdleGuard', 'streamFailReason', 'chatSendStream', 'roleplayChatStream',
++  'generateWenyouScenarioStream', 'textgameChatStream', 'ttsToAudio'];
++const functions = tree.statements.filter(n => ts.isFunctionDeclaration(n) && names.includes(n.name?.text || ''))
++  .map(n => n.getText(tree).replace(/^export\s+/, '')).join('\n');
++const compiled = ts.transpileModule(functions, {
++  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
++}).outputText;
++const frame = (event: object) => 'data: ' + JSON.stringify(event) + '\n\n';
++const failed = (code?: string) => new Response(frame({ type: 'error', code, error: 'private-provider-detail' }));
++const complete = () => new Response(frame({ type: 'done', data: { reply: 'private-answer' } }));
++function fixture(...responses: Response[]) {
++  const requests: RequestInit[] = [];
++  const ctx = vm.createContext({
++    API_BASE_URL: '', API_TIMEOUT_MS: 90000, Event, TextDecoder, AbortController, setTimeout, clearTimeout,
++    beginStreamFeedback, diagnosticReference, getStoredUser: () => ({ userId: owner }), getStoryRun: () => 'run',
++    browserUuid: randomUUID, window: { dispatchEvent() {} }, roleplayWireHistory: (m: unknown) => m,
++    beginVisitorTurn: () => ({ headers: {}, delta() {}, done() {}, error() {}, finish() {} }),
++    createRoleplayProgressGuard: () => ({ progress() {}, settled() {}, stop() {} }),
++    getChatSession: async () => ({ success: false }), recoverStoryTurn: async () => ({ kind: 'unknown' }),
++    getToken: () => '', getLang: () => 'zh-CN', isFreeQuotaExhausted: () => false, markResumeCompleted() {},
++    buildHeaders: (extra: object) => ({ 'X-Xiaoyu-Test-Run': browser.__XIAOYU_TEST_RUN__, ...extra }),
++    displayEnergyResponse: (x: unknown) => x, translateBackendError: (x: string) => x, httpErrPrefix: () => 'HTTP ',
++    fetch: async (_url: string, req: RequestInit) => { requests.push(req); return responses.shift(); },
++  });
++  vm.runInContext(compiled, ctx);
++  const privateText = 'private-input';
++  return { ctx, requests,
++    chat: (options = {}) => ctx.chatSendStream('id', privateText, options),
++    story: (options = {}) => ctx.roleplayChatStream('id', [], 'zh', '', '', '', '', options),
++    scenario: () => ctx.generateWenyouScenarioStream({ theme: privateText, target: 1, existingIds: [] }),
++    game: () => ctx.textgameChatStream([{ role: 'user', content: privateText }]),
++    voice: () => ctx.ttsToAudio(privateText, 'zh-CN') };
++}
++
++test('HTTP 200 error frames reach automatic feedback once per operation without provider text or user content', async () => {
++  const f = fixture(failed('CHAT_MODEL_UNAVAILABLE'), failed('UPSTREAM_QUOTA_EXHAUSTED'), failed(), failed());
++  for (const action of [f.chat, f.story, f.scenario, f.game]) {
++    assert.equal((await action()).success, false);
++    reportAutomaticError('visible-error', 'Generation failed');
++  }
++  assert.deepEqual(reports.map(r => [r.operation, r.code]), [
++    ['POST /api/analysis/chat/stream', 'CHAT_MODEL_UNAVAILABLE'],
++    ['POST /api/roleplay/chat', 'UPSTREAM_QUOTA_EXHAUSTED'],
++    ['POST /api/textgame/generate-scenario', 'REQUEST_FAILED_STREAM'],
++    ['POST /api/textgame/chat', 'REQUEST_FAILED_STREAM'],
++  ]);
++  assert.ok(reports.every(r => r.status === 200 && r.testRunId === browser.__XIAOYU_TEST_RUN__));
++  assert.ok(f.requests.every(req => new Headers(req.headers).get('X-Xiaoyu-Feedback') === 'client'));
++  assert.doesNotMatch(JSON.stringify(reports), /private-/);
++});
++
++test('successful automatic retry discards the first failure, exhausted retry reports only the final response', async () => {
++  const f = fixture(failed('UPSTREAM'), complete(), failed('UPSTREAM'), Response.json({
++    code: 'UPSTREAM_UNAVAILABLE', error: 'private-detail', diagnosticId: 'fixture-12345' }, { status: 503 }));
++  const chat = createStreamFeedbackTurn(), story = createStreamFeedbackTurn();
++  await f.chat({ feedback: chat });
++  assert.equal((await f.chat({ feedback: chat })).success, true);
++  chat.finish();
++  await f.story({ feedback: story });
++  await f.story({ feedback: story });
++  assert.equal(reports.length, 0);
++  story.finish();
++  story.finish();
++  assert.equal(reports.length, 1);
++  assert.equal(reports[0].status, 503);
++  assert.match(reports[0].context!, /fixture-12345/);
++  assert.doesNotMatch(JSON.stringify(reports), /private-/);
++});
++
++test('partial, missing and malformed responses are reported but recovered turns are quiet', async () => {
++  const f = fixture(new Response(frame({ type: 'delta', content: 'private-reply' })), new Response('data: {bad-json\n'),
++    new Response(null, { status: 204 }), new Response(frame({ type: 'done', data: {} })), new Response(''));
++  await f.story();
++  await f.game();
++  await f.scenario();
++  await f.chat();
++  f.ctx.getChatSession = async () => ({ success: true, data: { generation: { id: 'saved', state: 'complete' },
++    messages: [{ role: 'assistant', content: 'private-reply' }] } });
++  assert.equal((await f.chat({ generationId: 'saved' })).success, true);
++  assert.deepEqual(reports.map(r => r.code), ['INVALID_RESPONSE_MISSING_DONE', 'INVALID_RESPONSE_MISSING_DONE',
++    'INVALID_RESPONSE_MISSING_DONE', 'INVALID_RESPONSE']);
++  assert.equal(reports[2].status, 204);
++  assert.doesNotMatch(JSON.stringify(reports), /private-/);
++});
++
++test('recovery reports confirmed generation failures only, preserving the original test marker', async () => {
++  const f = fixture(new Response(''), new Response(''), new Response(''));
++  for (const code of ['GENERATION_PENDING', 'ARCHIVE_REVISION_CONFLICT', 'GENERATION_INTERRUPTED']) {
++    f.ctx.recoverStoryTurn = async () => ({ kind: 'failed', code });
++    await f.story({ recoveryBase: [] });
++  }
++  assert.deepEqual(reports.map(r => r.code), ['GENERATION_INTERRUPTED']);
++  const marker = browser.__XIAOYU_TEST_RUN__, turn = createStreamFeedbackTurn();
++  beginStreamFeedback('/api/roleplay/chat', undefined, turn).http(502, '');
++  browser.__XIAOYU_TEST_RUN__ = '';
++  turn.finish();
++  assert.equal(reports[1].testRunId, marker);
++});
++
++test('user cancellation, safety decisions, admission and owner changes never become incidents', async () => {
++  const f = fixture(failed('CONTENT_REJECTED'), failed('STORY_INPUT_TOO_LARGE'), failed('MODEL_REFUSED'),
++    failed('OUTPUT_SAFETY_BLOCKED'), failed('CHAT_QUOTA_EXCEEDED'), Response.json({ code: 'FAIR_USE_LIMIT' }, { status: 402 }),
++    failed('UPSTREAM_UNAVAILABLE'), failed('UPSTREAM_UNAVAILABLE'));
++  await f.chat(); await f.story(); await f.story(); await f.story(); await f.game(); await f.scenario();
++  const ac = new AbortController(), turn = createStreamFeedbackTurn();
++  await f.chat({ feedback: turn, signal: ac.signal });
++  ac.abort();
++  turn.finish();
++  await f.story({ feedback: turn });
++  owner = 'other';
++  turn.finish();
++  assert.equal(reports.length, 0);
++  owner = '';
++  assert.deepEqual(beginStreamFeedback('/api/tts').headers, {});
++});
++
++test('TTS preserves the original HTTP error and reports malformed audio without the text', async () => {
++  const f = fixture(new Response('private-body', { status: 502 }), new Response('private-html'), new Response(new Uint8Array([1])));
++  await assert.rejects(f.voice(), /tts failed 502/);
++  await f.voice();
++  await f.voice();
++  assert.deepEqual(reports.map(r => r.code), ['HTTP_502', 'INVALID_RESPONSE']);
++  assert.ok(f.requests.every(req => new Headers(req.headers).get('X-Xiaoyu-Feedback') === 'client'));
++  assert.doesNotMatch(JSON.stringify(reports), /private-/);
++});

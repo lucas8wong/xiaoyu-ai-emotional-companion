@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 16, 18:24 | [**Automatic feedback**](deploy/patches/automatic-feedback-20261216/) now records interrupted AI responses and more technical failures in background work, voice and checkout. |
 | Dec 16, 17:15 | [**Story reference controls**](deploy/patches/story-reference-20261216/) distinguish the next estimate from the last reply and explain skipped turns. |
 | Dec 16, 14:37 | [**Chapter review and story settings**](deploy/patches/story-journey-20261216/) show source dialogue first and keep actions visible for drafts, book exports, writing preferences and world settings. |
 | Dec 16, 13:51 | [**Mobile story tools**](deploy/patches/story-details-20261216/) keep previews visible, group voice filters and offer a clear way back to unsaved changes. |
@@ -40,6 +41,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 16 日 18:24 | [**自动反馈**](deploy/patches/automatic-feedback-20261216/) 新增 AI 输出中断、后台生成、语音和会员结算等技术故障记录。 |
 | 12 月 16 日 17:15 | [**剧情参考和建议**](deploy/patches/story-reference-20261216/) 区分预计和实际参考，早期内容可能略过时可点开查看建议。 |
 | 12 月 16 日 14:37 | [**剧情原文、重写与设定**](deploy/patches/story-journey-20261216/) 查看原文时收起长摘要，支持新旧稿切换，优化小说导出、回复偏好和世界书导入。 |
 | 12 月 16 日 13:51 | [**剧情收藏、分享与音色**](deploy/patches/story-details-20261216/) 优化分享长图、纪念卡、音色与氛围乐，编辑设定时可返回继续修改。 |
