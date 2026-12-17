@@ -1,0 +1,2072 @@
+diff --git a/src/components/NovelBookplate.tsx b/src/components/NovelBookplate.tsx
+index 9f7052e0..fa7631a2 100644
+--- a/src/components/NovelBookplate.tsx
++++ b/src/components/NovelBookplate.tsx
+@@ -1,6 +1,9 @@
+ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+-import { useState } from 'react';
++import { useRef, useState } from 'react';
++import { createPortal } from 'react-dom';
++import { useDialogFocus } from '../hooks/useDialogFocus';
+ import { useModalBack } from '../lib/modalBack';
++import Modal from './ui/Modal';
+ import { Ellipsis, PencilLine, Trash2 } from 'lucide-react';
+ 
+ /** The work ID keeps the binding stable after a rename or a shelf reorder. */
+@@ -36,20 +39,48 @@ export function NovelBookplate({ workId }: { workId: string }) {
+   </span>;
+ }
+ 
+-export function NovelWorkMenu({ label, rename, remove, busy, onRename, onRemove }: {
++export function NovelWorkMenu({ workId, title, label, rename, remove, question, explanation, cancel, busy, onRename, onRemove }: {
++  workId: string; title: string; question: string; explanation: string; cancel: string;
+   label: string; rename: string; remove: string; busy: boolean; onRename: () => void; onRemove: () => void;
+ }) {
+   const [open, setOpen] = useState(false);
++  const [confirming, setConfirming] = useState(false);
++  const trigger = useRef<HTMLButtonElement>(null);
++  const panel = useRef<HTMLDivElement>(null);
++  const transferringFocus = useRef(false);
++  function dismiss() {
++    setConfirming(false);
++    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
++  }
+   useModalBack(open, () => setOpen(false));
+-  return <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+-    <DropdownMenu.Trigger asChild>
+-      <button type="button" className="novel-work-options" aria-label={label} disabled={busy}><Ellipsis size={21} aria-hidden="true" /></button>
+-    </DropdownMenu.Trigger>
+-    <DropdownMenu.Portal>
+-      <DropdownMenu.Content className="novel-work-menu skin-scene" align="end" sideOffset={5} collisionPadding={12} aria-label={label}>
+-        <DropdownMenu.Item disabled={busy} onSelect={onRename}><PencilLine size={16} aria-hidden="true" />{rename}</DropdownMenu.Item>
+-        <DropdownMenu.Item disabled={busy} onSelect={onRemove}><Trash2 size={16} aria-hidden="true" />{remove}</DropdownMenu.Item>
+-      </DropdownMenu.Content>
+-    </DropdownMenu.Portal>
+-  </DropdownMenu.Root>;
++  useDialogFocus(confirming, panel, dismiss);
++  return <>
++    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
++      <DropdownMenu.Trigger asChild>
++        <button ref={trigger} type="button" className="novel-work-options" aria-label={label} disabled={busy}><Ellipsis size={21} aria-hidden="true" /></button>
++      </DropdownMenu.Trigger>
++      <DropdownMenu.Portal>
++        <DropdownMenu.Content className="novel-work-menu skin-scene" align="end" sideOffset={4} collisionPadding={12} aria-label={label}
++          onCloseAutoFocus={event => {
++            if (transferringFocus.current) event.preventDefault();
++            transferringFocus.current = false;
++          }}>
++          <DropdownMenu.Label>{title}</DropdownMenu.Label>
++          <DropdownMenu.Item disabled={busy} onSelect={() => { transferringFocus.current = true; onRename(); }}><PencilLine size={16} aria-hidden="true" />{rename}</DropdownMenu.Item>
++          <DropdownMenu.Item disabled={busy} onSelect={() => { transferringFocus.current = true; setConfirming(true); }}><Trash2 size={16} aria-hidden="true" />{remove}</DropdownMenu.Item>
++        </DropdownMenu.Content>
++      </DropdownMenu.Portal>
++    </DropdownMenu.Root>
++    {confirming && createPortal(
++      <Modal title={question} panelRef={panel} showClose={false} width="max-w-sm" padding="p-4" onClose={dismiss}
++        panelClassName="novel-trash-dialog skin-scene" headerClassName="novel-trash-heading">
++        <div className="novel-trash-work"><NovelBookplate workId={workId}/><strong>{title}</strong></div>
++        <p>{explanation}</p>
++        <div className="novel-trash-actions">
++          <button type="button" onClick={dismiss}>{cancel}</button>
++          <button type="button" disabled={busy} onClick={() => { setConfirming(false); onRemove(); }}>{remove}</button>
++        </div>
++      </Modal>, document.body
++    )}
++  </>;
+ }
+diff --git a/src/components/NovelInlineReview.tsx b/src/components/NovelInlineReview.tsx
+index 37fc295b..2cd716ca 100644
+--- a/src/components/NovelInlineReview.tsx
++++ b/src/components/NovelInlineReview.tsx
+@@ -25,9 +25,22 @@ export default function NovelInlineReview({ task, work, busy, dirty, connected,
+   const canApply=task.status==='ready'&&current&&!dirty;
+   // A whole-chapter revision must fit one bounded generation.
+   const tooLongToRevise=original.length>4000;
+-  const keepLabel=task.action==='outline'?(work.outline?tr('替换作品大纲','Replace work outline','替換作品大綱'):tr('保存作品大纲','Save work outline','儲存作品大綱')):task.action==='summary'?(chapter?.memory?tr('替换本章记忆','Replace chapter memory','替換本章記憶'):tr('保存本章记忆','Save chapter memory','儲存本章記憶')):tr('保留修改','Keep changes');
+-  const labels={prose:tr('续写预览','Continuation preview','續寫預覽'),rewrite:tr('改写预览','Rewrite preview','改寫預覽'),outline:tr('大纲预览','Outline preview','大綱預覽'),summary:tr('本章记忆预览','Chapter memory preview','本章記憶預覽'),check:tr('本章检查','Chapter review','本章檢查')};
+-  useEffect(()=>{setFollow(true);},[task.id]);
++  const [showContext,setShowContext]=useState(false);
++  const hasContext=prose&&!!(prefix.trim()||suffix.trim());
++  const keepLabel=task.action==='outline'
++    ?(work.outline?tr('替换大纲','Replace outline','替換大綱'):tr('保存大纲','Save outline','儲存大綱'))
++    :task.action==='summary'
++      ?(chapter?.memory?tr('替换记忆','Replace memory','替換記憶'):tr('保存记忆','Save memory','儲存記憶'))
++      :tr('采纳','Accept','採納');
++  const labels={prose:tr('续写预览','Continuation','續寫預覽'),rewrite:tr('改写预览','Rewrite','改寫預覽'),outline:tr('大纲预览','Outline','大綱預覽'),summary:tr('本章记忆','Chapter memory','本章記憶'),check:tr('本章检查','Chapter review','本章檢查')};
++  const guidance={
++    outline:tr('保存为作品大纲，替换已有大纲，正文不变。','Saving replaces any existing outline and leaves prose unchanged.','儲存為作品大綱，替換已有大綱，正文不變。'),
++    summary:tr('保存为本章记忆，替换已有记忆，正文不变。','Saving replaces any existing chapter memory and leaves prose unchanged.','儲存為本章記憶，替換已有記憶，正文不變。'),
++    check:tr('建议不改动原稿。按建议生成仍需确认。','Notes leave the draft intact. You confirm any new generation.','建議不改動原稿。按建議生成仍需確認。'),
++    rewrite:tr('采纳后仅替换选段。','Accept to replace only this passage.','採納後僅替換選段。'),
++    prose:tr('采纳后追加到章末。','Accept to add this to the end of the chapter.','採納後附加到章末。'),
++  };
++  useEffect(()=>{setFollow(true);setShowContext(false);},[task.id]);
+   useEffect(()=>{
+     const stop=()=>setFollow(false);
+     window.addEventListener('wheel',stop,{passive:true});window.addEventListener('touchmove',stop,{passive:true});
+@@ -38,33 +51,45 @@ export default function NovelInlineReview({ task, work, busy, dirty, connected,
+     const frame=requestAnimationFrame(()=>end.current?.scrollIntoView({block:'nearest'}));
+     return()=>cancelAnimationFrame(frame);
+   },[text,running,follow]);
+-  return <section className="novel-inline-review" aria-label={labels[task.action]}>
+-    <div className="novel-review-heading"><span><Sparkles size={16} aria-hidden="true"/>{labels[task.action]}</span><button onClick={onBack}>{tr('返回正文','Back to manuscript')}</button></div>
+-    {(task.action==='outline'||task.action==='summary')&&<p className="novel-review-legend">{task.action==='outline'?tr('保存后成为作品大纲；已有大纲会被替换。也可以直接按大纲写正文，大纲不会混入正文。','Saving replaces the work outline, if any. You can also write prose from it; the plan never becomes manuscript text.','儲存後成為作品大綱；已有大綱會被替換。也可以直接按大綱寫正文，大綱不會混入正文。'):tr('确认后保存为本章记忆；已有记忆会被替换。不会加入正文。','Saving replaces this chapter’s memory, if any. It does not add prose.','確認後儲存為本章記憶；已有記憶會被替換。不會加入正文。')}</p>}
+-    <p className="novel-review-legend">{task.action==='check'?tr('建议不会直接改正文。可以按建议改写本章，或在章末补充缺失内容；生成后仍需你确认。','Notes never edit prose directly. Revise the chapter or add to its end from these notes; each result still needs your confirmation.','建議不會直接改正文。可以按建議改寫本章，或在章末補充缺失內容；生成後仍需你確認。'):tr('高亮是本次新内容，保留后才会存入作品。','Highlighted text is new. Keep it to save it to your work.','高亮是本次新內容，保留後才會存入作品。')}</p>
+-    {task.appliedReview&&<p className="novel-review-legend">{tr('本次按本章的检查建议生成。','Generated from this chapter’s review notes.','本次按本章的檢查建議生成。')}</p>}
++  return <section className="novel-inline-review" data-action={task.action} aria-label={labels[task.action]}>
++    <div className="novel-review-heading">
++      <span><Sparkles size={16} aria-hidden="true"/>{labels[task.action]}</span>
++      <button onClick={onBack} aria-label={tr('返回正文','Back to manuscript')}>{tr('返回正文','Back')}</button>
++    </div>
++    {!failed&&hasContext&&<div className="novel-review-switch">
++      <button className="novel-review-context" aria-pressed={showContext} onClick={()=>setShowContext(v=>!v)}>
++        {showContext?tr('只看改动','Changes only','只看改動'):tr('查看上下文','Show context','查看上下文')}
++      </button>
++      {text&&<span>{text.length.toLocaleString()} {tr('字','characters','字')}</span>}
++    </div>}
++    {!failed&&task.status!=='adopted'&&task.status!=='dismissed'&&<p className="novel-review-legend">{guidance[task.action]}</p>}
++    {task.appliedReview&&<p className="novel-review-legend">{tr('已参考本章检查建议。','Based on chapter review notes.','已參考本章檢查建議。')}</p>}
+     {!current&&task.status==='ready'&&<p className="novel-review-warning">{task.action==='check'?tr('这是基于旧稿的检查，请对照最新正文阅读。','This review refers to an older draft. Compare it with the current manuscript.','這是基於舊稿的檢查，請對照最新正文閱讀。'):tr('原稿已变化，此处仅供对照，不能覆盖新版本。','The source changed. This preview cannot overwrite the newer version.','原稿已變化，此處僅供對照，不能覆蓋新版本。')}</p>}
+-    {dirty&&task.action!=='check'&&task.status==='ready'&&<p className="novel-review-warning">{tr('你有未保存的草稿，请返回正文处理后再确认。','You have an unsaved draft. Return to the manuscript before confirming.','你有未儲存的草稿，請返回正文處理後再確認。')}</p>}
++    {dirty&&task.status==='ready'&&<p className="novel-review-warning">{tr('你有未保存的草稿，请返回正文处理后再确认。','You have an unsaved draft. Return to the manuscript before confirming.','你有未儲存的草稿，請返回正文處理後再確認。')}</p>}
+     {task.action==='check'&&canApply&&tooLongToRevise&&<p className="novel-review-warning">{tr('本章较长，整章改写在一次生成里放不下。可以按建议补充，或先在正文选段改写。','This chapter is too long to revise in one pass. Add to it instead, or rewrite a selected passage.','本章較長，整章改寫在一次生成裡放不下。可以按建議補充，或先在正文選段改寫。')}</p>}
+-    {failed?<p role="status">{tr('这次生成未完成，原稿没有改变。返回助手后可以重新报价。','Generation did not complete. Your manuscript is unchanged. Return to the assistant for a new quote.','這次生成未完成，原稿沒有改變。返回助手後可以重新報價。')}</p>:<div className="novel-proposal-text" role="article" aria-label={tr('内容预览','Content preview','內容預覽')}>
+-      {prose&&prefix}{selection&&<del className="novel-deleted" aria-label={tr('原段落','Original passage')}>{selection.text}</del>}
++    {failed?<p role="status">{tr('原稿未改动。可返回助手重新报价。','Your manuscript is unchanged. Request a new quote in Assistant.','原稿未改動。可返回助手重新報價。')}</p>:<div className="novel-proposal-text" role="article" aria-label={tr('内容预览','Content preview','內容預覽')}>
++      {prose&&showContext&&prefix}
++      {selection&&<details className="novel-original-passage">
++        <summary>{tr('对照原段落','Compare original','對照原段落')} · {selection.text.length.toLocaleString()} {tr('字','characters','字')}</summary>
++        <del className="novel-deleted" aria-label={tr('原段落','Original passage')}>{selection.text}</del>
++      </details>}
+       {text&&(task.action==='check'?<span>{text}</span>:<mark className="novel-inserted" aria-label={tr('本次新增内容','New content','本次新增內容')}>{text}</mark>)}
+-      {running&&!text&&<span className="novel-awaiting">{tr('正在构思，文字将出现在这里…','Preparing your draft. Text will appear here…','正在構思，文字將出現在這裡…')}</span>}
+-      {running&&<span className="novel-stream-caret" aria-hidden="true"/>}<span ref={end}/>{prose&&suffix}
++      {running&&!text&&<span className="novel-awaiting">{tr('正在构思…','Drafting…','正在構思…')}</span>}
++      {running&&<span className="novel-stream-caret" aria-hidden="true"/>}<span ref={end}/>{prose&&showContext&&suffix}
+     </div>}
+     <div className="novel-review-controls">
+-      <p role="status">{running?(connected?tr('正在写入预览 · 尚未保存','Writing preview · not saved','正在寫入預覽 · 尚未儲存'):tr('正在恢复连接 · 不会重复生成','Reconnecting · no new generation','正在恢復連線 · 不會重複生成')):task.status==='ready'?(task.action==='check'?tr('检查完成，请查看建议','Review ready','檢查完成，請查看建議'):tr('已生成，等待你的决定','Ready for your decision','已生成，等待你的決定')):task.status==='adopted'?tr('已保留到作品','Saved to your work','已保留到作品'):task.status==='dismissed'?(task.action==='check'?tr('已完成查看','Viewed','已完成查看'):tr('未采用此次内容，原稿保留','Content discarded; original retained','未採用此次內容，原稿保留')):tr('生成未完成，原稿保留','Generation failed; original retained','生成未完成，原稿保留')}</p>
++      <p role="status">{running?(connected?tr('正在写入预览 · 尚未保存','Writing preview · not saved','正在寫入預覽 · 尚未儲存'):tr('正在恢复连接 · 不会重复生成','Reconnecting · no new generation','正在恢復連線 · 不會重複生成')):task.status==='ready'?(task.action==='check'?tr('检查完成，请查看建议','Review ready','檢查完成，請查看建議'):tr('待确认','Ready','待確認')):task.status==='adopted'?tr('已保留到作品','Saved to your work','已保留到作品'):task.status==='dismissed'?(task.action==='check'?tr('已完成查看','Viewed','已完成查看'):tr('未采用此次内容，原稿保留','Original kept','未採用此次內容，原稿保留')):tr('生成未完成，原稿保留','Generation failed; original retained','生成未完成，原稿保留')}</p>
+       {error&&<p ref={errorRef} role="alert" className="novel-review-error">{error}</p>}
+-      <div>{running?<button onClick={()=>{setFollow(true);end.current?.scrollIntoView({block:'center'});}}><ArrowDown size={16}/>{tr('跟随输出','Follow output','跟隨輸出')}</button>:<>
++      <div className={task.status==='ready'&&(task.action==='check'||task.action==='outline')?'novel-review-trio':''}>{running?<button onClick={()=>{setFollow(true);end.current?.scrollIntoView({block:'center'});}}><ArrowDown size={16}/>{tr('跟随输出','Follow output','跟隨輸出')}</button>:<>
+         {failed&&<button onClick={onBack}>{tr('返回正文','Back to manuscript')}</button>}
+         {task.status==='ready'&&<button disabled={busy} onClick={onDismiss}><RotateCcw size={16}/>{task.action==='check'?tr('完成查看','Done','完成檢視'):tr('不采用','Discard','不採用')}</button>}
+-        {task.status==='ready'&&task.action==='check'&&<button disabled={busy||!canApply} onClick={()=>onApplyCheck?.('extend')}>{tr('按建议补充','Add from notes','按建議補充')}</button>}
+-        {task.status==='ready'&&task.action==='check'&&<button className="primary" disabled={busy||!canApply||tooLongToRevise} onClick={()=>onApplyCheck?.('revise')}><Check size={16}/>{tr('按建议改写','Revise from notes','按建議改寫')}</button>}
++        {task.status==='ready'&&task.action==='check'&&<button disabled={busy||!canApply} onClick={()=>onApplyCheck?.('extend')}>{tr('按建议补充','Add to chapter','按建議補充')}</button>}
++        {task.status==='ready'&&task.action==='check'&&<button className="primary" disabled={busy||!canApply||tooLongToRevise} onClick={()=>onApplyCheck?.('revise')}><Check size={16}/>{tr('按建议改写','Revise chapter','按建議改寫')}</button>}
+         {task.status==='ready'&&task.action==='outline'&&<button disabled={busy||!actionable} onClick={onKeep}>{keepLabel}</button>}
+-        {task.status==='ready'&&task.action==='outline'&&<button className="primary" disabled={busy||!actionable} onClick={onApplyOutline}><Check size={16}/>{tr('保存并写正文','Save and write','儲存並寫正文')}</button>}
++        {task.status==='ready'&&task.action==='outline'&&<button className="primary" disabled={busy||!actionable} onClick={onApplyOutline}><Check size={16}/>{tr('保存并写正文','Save and draft','儲存並寫正文')}</button>}
+         {task.status==='ready'&&task.action!=='check'&&task.action!=='outline'&&<button className="primary" disabled={busy||!actionable} onClick={onKeep}><Check size={16}/>{keepLabel}</button>}
+       </>}</div>
+-      {task.chargedEnergy!==undefined&&<small>{tr('本次已消耗','Used')} {task.chargedEnergy} {task.action==='check'?tr('元气','energy','元氣'):tr('元气；不采用内容不退回已完成调用的元气。','energy; discarding content does not refund completed generation.','元氣；不採用內容不退回已完成呼叫的元氣。')}</small>}
++      {task.chargedEnergy!==undefined&&<small>{tr('本次已消耗','Used')} {task.chargedEnergy} {task.action==='check'?tr('元气','energy','元氣'):tr('元气，未采纳也会计费。','energy. Discarding does not refund this cost.','元氣，未採納也會計費。')}</small>}
+     </div>
+   </section>;
+ }
+diff --git a/src/pages/NovelLibrary.tsx b/src/pages/NovelLibrary.tsx
+new file mode 100644
+index 00000000..f9c22675
+--- /dev/null
++++ b/src/pages/NovelLibrary.tsx
+@@ -0,0 +1,197 @@
++import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
++import { BookOpen, Check, Download, History, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
++import Modal from '../components/ui/Modal';
++import { useDialogFocus } from '../hooks/useDialogFocus';
++import { getLang } from '../i18n';
++import { novelText, type NovelChapter, type NovelWork } from '../lib/novelWorkspace';
++
++interface LibraryProps {
++  work: NovelWork;
++  current?: NovelChapter;
++  visible: boolean;
++  busy: boolean;
++  dirty: boolean;
++  pipelineRunning: boolean;
++  reviewing: boolean;
++  chapterTitle: string;
++  chapterText: string;
++  onOpen: (id: string) => void;
++  onAdd: () => void;
++  onDelete: (chapter: NovelChapter, revision: number) => void;
++  onRestore: (chapterId: string, versionId: string, revision: number) => void;
++  children: ReactNode;
++  exports: ReactNode;
++}
++
++type ChapterChange = {
++  workId: string;
++  revision: number;
++  chapter: NovelChapter;
++  restoreId?: string;
++};
++
++export default function NovelLibrary({ work, current, visible, busy, dirty, reviewing, pipelineRunning,
++  chapterTitle, chapterText, onOpen, onAdd, onDelete, onRestore, children, exports }: LibraryProps) {
++  const lang = getLang();
++  const tr = (zh: string, en: string, tw = zh) => lang === 'en' ? en : lang === 'zh-TW' ? tw : zh;
++  const [search, setSearch] = useState('');
++  const [change, setChange] = useState<ChapterChange>();
++  const list = useRef<HTMLDivElement>(null);
++  const searchInput = useRef<HTMLInputElement>(null);
++  const panel = useRef<HTMLDivElement>(null);
++  const close = () => setChange(undefined);
++  useDialogFocus(!!change, panel, close);
++  const filterable = work.chapters.length > 5;
++  const query = filterable ? search.trim().toLowerCase() : '';
++  const show = (chapter: NovelChapter) => current?.id === chapter.id ? chapterTitle || chapter.title : chapter.title;
++  const chapters = work.chapters.map((chapter, index) => ({ chapter, index })).filter(({ chapter, index }) =>
++    !query || show(chapter).toLowerCase().includes(query) || /^\d+$/.test(query) && Number(query) === index + 1);
++  // Keep the active chapter in the list's viewport without moving the whole page.
++  useLayoutEffect(() => {
++    const node = list.current;
++    if (!node) return;
++    const active = node.querySelector<HTMLElement>('[aria-current=page]');
++    if (query || !active) { node.scrollTop = 0; return; }
++    const box = node.getBoundingClientRect(), row = active.getBoundingClientRect();
++    if (row.top < box.top || row.bottom > box.bottom) node.scrollTop += row.top - box.top - (box.height - row.height) / 2;
++  }, [visible, current?.id, query, work.chapters.length]);
++
++  const deleteLocked = busy || dirty || pipelineRunning || reviewing || work.chapters.length < 2;
++  const restoreLocked = busy || dirty;
++  const chosen = change && work.chapters.find(chapter => chapter.id === change.chapter.id);
++  const version = change?.restoreId ? chosen?.revisions.find(r => r.id === change.restoreId) : undefined;
++  const valid = !!change && !!chosen && work.id === change.workId && work.revision === change.revision
++    && chosen.current === change.chapter.current && (!change.restoreId || (!!version && chosen.id === current?.id));
++  const accept = () => {
++    if (!change || !valid || !chosen) return;
++    if (change.restoreId) {
++      if (restoreLocked || !version || version.id === chosen.current) return;
++      close();
++      onRestore(chosen.id, version.id, change.revision);
++    } else {
++      if (deleteLocked) return;
++      close();
++      onDelete(chosen, change.revision);
++    }
++  };
++  const revisions = current?.revisions.slice().reverse() || [];
++  const time = new Intl.DateTimeFormat(lang, { year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' });
++  const size = (n: number) => n.toLocaleString(lang) + tr(' 字', n === 1 ? ' character' : ' characters');
++  const dialogTitle = change?.restoreId ? tr('预览旧版', 'Preview version', '預覽舊版') : tr('删除章节？', 'Delete chapter?', '刪除章節？');
++  return <>
++    <div className="novel-section-heading novel-index-heading">
++      <h2>{tr('章节目录','Chapters','章節目錄')} <span>{work.chapters.length}</span></h2>
++      <button type="button" className="novel-add-chapter" aria-label={tr('添加章节','Add chapter','新增章節')} disabled={busy || dirty || pipelineRunning} onClick={onAdd}>
++        <Plus size={16} aria-hidden="true" /><span>{tr('添加','Add','新增')}<span>{tr('章节',' chapter','章節')}</span></span>
++      </button>
++    </div>
++    {filterable && <div className="novel-index-search">
++      <Search size={16} aria-hidden="true" />
++      <input type="search" ref={searchInput} value={search} autoComplete="off" spellCheck={false}
++        aria-label={tr('搜索章节','Search chapters','搜尋章節')} placeholder={tr('章名或序号','Title or #','章名或序號')}
++        onChange={event => setSearch(event.target.value)} />
++      {search && <button type="button" aria-label={tr('清空搜索','Clear search','清空搜尋')}
++        onClick={() => { setSearch(''); searchInput.current?.focus(); }}><X size={16} aria-hidden="true" /></button>}
++    </div>}
++    <div className="novel-chapters" ref={list}>
++      {!chapters.length && <p role="status">{tr('没找到这一章','No matching chapters','找不到這一章')}</p>}
++      {chapters.map(({chapter, index}) => {
++        const active = current?.id === chapter.id;
++        return <div className="novel-chapter-row" key={chapter.id} data-current={active}>
++          <button type="button" className="novel-chapter-open" aria-current={active ? 'page' : undefined}
++            disabled={busy || pipelineRunning} onClick={() => onOpen(chapter.id)}>
++            <span className="novel-chapter-number">{String(index + 1).padStart(2, '0')}</span>
++            <span><strong>{show(chapter)}</strong>
++              <small>{active && <b>{tr('当前','Current','目前')}</b>}
++                {size(active ? chapterText.length : novelText(chapter).length)}
++                {!!chapter.completedAt && <span><Check size={12} aria-hidden="true" />{tr('已完成','Done','已完成')}</span>}
++              </small>
++            </span>
++          </button>
++          <button type="button" className="novel-chapter-delete" disabled={deleteLocked} aria-haspopup="dialog"
++            title={work.chapters.length <= 1 ? tr('至少保留一章','Keep at least one chapter') : tr('删除本章','Delete chapter','刪除本章')}
++            aria-label={tr('删除《'+chapter.title+'》','Delete “'+chapter.title+'”','刪除《'+chapter.title+'》')}
++            onClick={() => setChange({ workId:work.id, revision:work.revision, chapter })}><Trash2 size={16} aria-hidden="true" /></button>
++        </div>;
++      })}
++    </div>
++    {children}
++    <details className="novel-export novel-panel">
++      <summary><Download size={17} aria-hidden="true" /><span>{tr('导出与备份','Export & backup','匯出與備份')}</span></summary>
++      <div className="novel-export-actions">{exports}</div>
++    </details>
++    <details className="novel-panel novel-revisions">
++      <summary><History size={17} aria-hidden="true" /><span>{tr('本章版本','Chapter versions','本章版本')}</span><small>{revisions.length}</small></summary>
++      {current && <><h3>{current.title}</h3>
++        {dirty && <p className="novel-hint">{tr('请先保存修改再恢复旧版。','Save your changes before restoring a version.','請先儲存修改再恢復舊版。')}</p>}
++        <div className="novel-version-list">
++          {revisions.map((revision, i) => {
++            const active = revision.id === current.current;
++            return <button type="button" key={revision.id} disabled={active || restoreLocked} aria-current={active ? 'true' : undefined}
++              aria-haspopup={active ? undefined : 'dialog'} onClick={() => setChange({workId:work.id, revision:work.revision, chapter:current, restoreId:revision.id})}>
++              <span><time dateTime={new Date(revision.at).toISOString()}>{time.format(revision.at)}</time>
++                <small>V{revisions.length - i} · {size(revision.text.length)}</small></span>
++              {active ? <b>{tr('当前','Current','目前')}</b> : <span className="novel-preview-label"><BookOpen size={14} aria-hidden="true" />{tr('预览','Preview','預覽')}</span>}
++            </button>;
++          })}
++        </div>
++      </>}
++    </details>
++    {change && <Modal panelRef={panel} onClose={close} title={dialogTitle} showClose={false} layout="flex" overflow="overflow-hidden"
++      surface="novel-library-confirm" padding="p-4" headerClassName="novel-confirm-title">
++      <div className="novel-confirm-body">
++        <h3>{change.chapter.title}</h3>
++        {!valid ? <p role="alert">{tr('作品已更新，请重新选择。','This work changed. Please choose again.','作品已更新，請重新選擇。')}</p>
++        : version ? <>
++          <small>{time.format(version.at)} · {size(version.text.length)}</small>
++          <p>{tr('恢复会保留原版本。本章及后续章节的记忆需重新确认。','Restoring keeps the old versions. Review memory for this chapter and all later chapters.','恢復會保留原版本。本章及後續章節的記憶需重新確認。')}</p>
++          <div className="novel-version-preview">{version.text || tr('此版本正文为空','This version is empty','此版本正文為空')}</div>
++        </> : <p>{tr('本章正文和所有版本将永久删除，无法恢复。生成记录和账单会保留。','The chapter and all its versions will be permanently deleted. Generation history and receipts will remain.','本章正文和所有版本將永久刪除，無法恢復。生成紀錄和帳單會保留。')}</p>}
++      </div>
++      <footer>
++        <button type="button" onClick={close}>{tr('取消','Cancel')}</button>
++        {valid && <button type="button" className={version ? 'primary' : 'novel-delete-confirm'}
++          disabled={version ? restoreLocked : deleteLocked} onClick={accept}>
++          {version ? <RotateCcw size={15} aria-hidden="true" /> : <Trash2 size={15} aria-hidden="true" />}
++          {version ? tr('恢复此版','Restore','恢復此版') : tr('永久删除','Delete forever','永久刪除')}
++        </button>}
++      </footer>
++    </Modal>}
++  </>;
++}
++
++interface ImportProps {
++  disabled: boolean;
++  busy: boolean;
++  replace: boolean;
++  target: string;
++  onImport: () => void;
++  onCancel: () => void;
++}
++
++export function NovelImportActions({ disabled, busy, replace, target, onImport, onCancel }: ImportProps) {
++  const lang = getLang();
++  const tr = (zh: string, en: string, tw = zh) => lang === 'en' ? en : lang === 'zh-TW' ? tw : zh;
++  const [confirming, setConfirming] = useState(false);
++  const panel = useRef<HTMLDivElement>(null);
++  const close = () => setConfirming(false);
++  useDialogFocus(confirming, panel, close);
++  return <>
++    <div className="novel-import-actions">
++      <button type="button" disabled={busy} onClick={onCancel}>{tr('取消','Cancel')}</button>
++      <button type="button" disabled={disabled} className="primary" aria-haspopup={replace ? 'dialog' : undefined}
++        onClick={() => replace ? setConfirming(true) : onImport()}>{tr('导入草稿','Import draft','匯入草稿')}</button>
++    </div>
++    {confirming && <Modal panelRef={panel} onClose={close} title={tr('替换草稿内容？','Replace draft text?','取代草稿內容？')}
++      showClose={false} layout="flex" overflow="overflow-hidden" surface="novel-library-confirm" padding="p-4" headerClassName="novel-confirm-title">
++      <div className="novel-confirm-body">
++        <h3>{target}</h3>
++        <p>{tr('导入会替换这里的草稿内容，保存后才会更新作品。','This replaces the draft text here. Save to update your work.','匯入會取代這裡的草稿內容，儲存後才會更新作品。')}</p>
++      </div>
++      <footer>
++        <button type="button" onClick={close}>{tr('取消','Cancel')}</button>
++        <button type="button" className="primary" disabled={disabled} onClick={() => { close(); onImport(); }}>{tr('替换','Replace','取代')}</button>
++      </footer>
++    </Modal>}
++  </>;
++}
+diff --git a/src/pages/NovelPage.tsx b/src/pages/NovelPage.tsx
+index 25bd6e94..0aeda29c 100644
+--- a/src/pages/NovelPage.tsx
++++ b/src/pages/NovelPage.tsx
+@@ -1,20 +1,26 @@
+-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+-import { ArrowLeft, BookOpen, Feather, Files, Sparkles, Save, Plus, ShieldCheck, PanelLeftClose, PanelLeftOpen, RefreshCw, PencilLine, ListTree, ScanText, NotebookPen, Download, FolderOpen, Info, Upload, Trash2, RotateCcw, ArrowUpRight } from 'lucide-react';
++import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
++import { ArrowLeft, BookOpen, Feather, Files, Sparkles, Save, Plus, ShieldCheck, Maximize2, Minimize2, ArrowRight, Check, RefreshCw, PencilLine, ListTree, ScanText, NotebookPen, Download, FolderOpen, Info, Upload, Trash2, RotateCcw, ArrowUpRight } from 'lucide-react';
+ import { NovelBookplate, NovelWorkMenu } from '../components/NovelBookplate';
+ import { Link } from 'react-router-dom';
+ import { apiRequest, getToken } from '../services/api';
+ import { getLang } from '../i18n';
+ import LangSwitch from '../components/LangSwitch';
++import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
++import { useVisualViewport } from '../hooks/useVisualViewport';
+ import { useLiveQuota } from '../hooks/useLiveQuota';
+ import { novelText, type NovelAction, type NovelTask, type NovelModelOption, type NovelTaskUpdate, type NovelRun, type NovelPipelineEstimate, type NovelWork, type NovelChapter } from '../lib/novelWorkspace';
+ import { watchNovelTask } from '../lib/novelTaskEvents';
+ import NovelInlineReview from '../components/NovelInlineReview';
++import NovelLibrary, { NovelImportActions } from './NovelLibrary';
+ import { novelParagraphs, novelParagraphRange } from '../lib/novelParagraphs';
+ import { pushDeepBackHandler } from '../lib/deepBack';
+ import { novelBackAction } from '../lib/novelBack';
+ import { collapseRouteDisclosure } from './routeDisclosure';
+ import './novel.css';
+ import './novel-shelf.css';
++import './novel-library.css';
++import './novel-assistant.css';
++import './novel-reading.css';
+ 
+ const AuthModal = lazy(() => import('../components/AuthModal'));
+ const PayModal = lazy(() => import('../components/PayModal'));
+@@ -33,7 +39,10 @@ export default function NovelPage() {
+   const [draft,setDraft] = useState<Draft>(blank), [dirty,setDirty] = useState(false), [busy,setBusy] = useState(false);
+   const [error,setError] = useState(''), [notice,setNotice] = useState(''), [tasks,setTasks] = useState<NovelTaskUpdate[]>([]), [quote,setQuote] = useState<NovelTask|null>(null);
+   const [pipeline,setPipeline] = useState<NovelRun|null>(null), [pipelineTask,setPipelineTask] = useState<NovelTaskUpdate|undefined>(), [pipelineChapter,setPipelineChapter] = useState('');
+-  const [autoRounds,setAutoRounds] = useState(5), [autoTarget,setAutoTarget] = useState(3000), [autoEstimate,setAutoEstimate] = useState<NovelPipelineEstimate|null>(null), [autoOpen,setAutoOpen] = useState(false);
++  const [autoRounds,setAutoRounds]=useState(5), [autoTarget,setAutoTarget]=useState<number|''>(3000);
++  const [autoEstimate,setAutoEstimate]=useState<NovelPipelineEstimate|null>(null), [autoOpen,setAutoOpen]=useState(false);
++  const [historyExpanded,setHistoryExpanded]=useState(false);
++  const autoConfirmRef=useRef<HTMLDivElement>(null);
+   const [instructions,setInstructions] = useState<Partial<Record<NovelAction,string>>>({}), [action,setAction] = useState<NovelAction>('prose'), [target,setTarget] = useState(800), [followPlan,setFollowPlan] = useState(false);
+   const [appliedReview,setAppliedReview] = useState<{taskId:string;text:string}|undefined>();
+   const instruction=instructions[action]||'';
+@@ -59,18 +68,59 @@ export default function NovelPage() {
+     return()=>{alive=false;};
+   },[work?.id,token]);
+   const modelReady=!modelsLoading&&!modelsFailed&&models.some(m=>m.id===modelId&&m.available);
++  // A model, chapter or saved draft change invalidates the displayed auto-writing estimate.
++  useEffect(()=>{setAutoEstimate(null);setAutoOpen(false);},[token,work?.id,work?.revision,chapterId,modelId,modelsReload]);
++  useEffect(()=>{setHistoryExpanded(false);},[work?.id,chapterId]);
++  useEffect(()=>{if(autoOpen&&autoEstimate)autoConfirmRef.current?.scrollIntoView({block:'center'});},[autoOpen,autoEstimate]);
+   const [view,setView] = useState<'write'|'library'|'assistant'>('write');
+   const [reviewId,setReviewId] = useState<string|null>(null), [streamConnected,setStreamConnected] = useState(false);
+   const [focus,setFocus] = useState(false);
+   const [reading,setReading] = useState(false), [inlineTools,setInlineTools] = useState(false);
+   const [picking,setPicking] = useState(false);
++  const [fieldFocused,setFieldFocused]=useState(false);
++  const viewport=useVisualViewport();
++  const keyboard=useKeyboardVisible(viewport.height,viewport.inset,fieldFocused);
++  const titleField=useRef<HTMLTextAreaElement>(null);
++  useLayoutEffect(()=>{
++    const field=titleField.current;
++    if(!field)return;
++    const fit=()=>{field.style.height='auto';field.style.height=field.scrollHeight+2+'px';};
++    fit();
++    window.addEventListener('resize',fit);
++    document.fonts?.addEventListener?.('loadingdone',fit);
++    return ()=>{
++      window.removeEventListener('resize',fit);
++      document.fonts?.removeEventListener?.('loadingdone',fit);
++    };
++  },[draft.chapterTitle,view,focus]);
++  const scrollMarks=useRef({write:0,library:0,assistant:0});
++  const toolOrigin=useRef<number|null>(null);
++  function showPanel(next:typeof view){
++    if(next===view)return;
++    scrollMarks.current[view]=window.scrollY;
++    setView(next);
++    requestAnimationFrame(()=>window.scrollTo(0,scrollMarks.current[next]));
++  }
++  function closeTools(){
++    setInlineTools(false);
++    setQuote(null);
++    const top=toolOrigin.current;
++    toolOrigin.current=null;
++    if(top!==null)requestAnimationFrame(()=>window.scrollTo(0,top));
++  }
++  useEffect(()=>{
++    scrollMarks.current={write:0,library:0,assistant:0};
++    toolOrigin.current=null;
++    readingPosition.current=null;
++    window.scrollTo(0,0);
++  },[work?.id,chapterId]);
+   const readingPosition = useRef<{start:string;top:number}|null>(null);
+   // The pipeline switches chapters itself and must keep the quote it just prepared.
+   const skipChapterReset = useRef(false);
+   const pickerRef = useRef<HTMLDivElement>(null), quoteRef = useRef<HTMLDivElement>(null);
+   const [anchor,setAnchor] = useState<number|null>(null);
+   const composerRef = useRef<HTMLDivElement>(null);
+-  const paragraphs = novelParagraphs(draft.text);
++  const paragraphs = useMemo(()=>novelParagraphs(draft.text),[draft.text]);
+   useEffect(()=>{setPicking(false);setInlineTools(false);setAnchor(null);setSelection(undefined);},[work?.id,chapterId]);
+   useLayoutEffect(()=>{
+     if(view!=='write')return;
+@@ -88,11 +138,26 @@ export default function NovelPage() {
+       }
+     }
+     if(picking){pickerRef.current?.focus({preventScroll:true});pickerRef.current?.scrollIntoView({block:'start'});}
+-  },[picking,view]);
+-  useEffect(()=>{if(quote)quoteRef.current?.scrollIntoView({block:'center'});},[quote]);
+-  useEffect(()=>{if(inlineTools)composerRef.current?.scrollIntoView({block:'center'});},[inlineTools,action]);
++  },[picking,view,focus]);
++  useEffect(()=>{
++    if(!quote&&!inlineTools)return;
++    const frame=requestAnimationFrame(()=>{
++      const target=quote?quoteRef.current:composerRef.current;
++      target?.scrollIntoView({block:quote?'center':'start'});
++    });
++    return ()=>cancelAnimationFrame(frame);
++  },[quote,inlineTools,action]);
+   const [selection,setSelection] = useState<{start:number;end:number;text:string}|undefined>();
+   const editor = useRef<HTMLTextAreaElement>(null), workRef = useRef(work); workRef.current = work;
++  useLayoutEffect(()=>{
++    const field=editor.current;
++    if(!keyboard||!field||field!==document.activeElement)return;
++    if(field.selectionStart===field.value.length)field.scrollTop=field.scrollHeight;
++    const box=field.getBoundingClientRect();
++    if(box.bottom>viewport.offsetTop+viewport.height-10||box.top<viewport.offsetTop+56){
++      window.scrollBy(0,box.top-viewport.offsetTop-62);
++    }
++  },[keyboard,viewport.height,viewport.offsetTop]);
+   const active = tasks.find(t => t.status === 'running');
+   const activeId = active?.id;
+   const reviewTask = tasks.slice().sort((a,b)=>b.createdAt-a.createdAt).find(t=>t.workId===work?.id&&t.chapterId===chapterId&&(reviewId===null?['running','ready'].includes(t.status):t.id===reviewId));
+@@ -140,15 +205,17 @@ export default function NovelPage() {
+     try { await fn(); } catch(e) { if (owner.current === token) setError(e instanceof Error?e.message:'NOVEL_REQUEST_FAILED'); }
+     finally { if(owner.current === token) setBusy(false); }
+   }
+-  function install(w:NovelWork,cid = chapterId) {
++  function install(w:NovelWork,cid = chapterId,keepEditing=false) {
+     if (owner.current !== token) return;
+     const c = w.chapters.find(c => c.id === cid) || w.chapters[0];
+     setWork(w); setChapterId(c.id); setDraft({title:w.title,settings:w.settings,outline:w.outline,chapterTitle:c.title,text:novelText(c),memory:c.memory?.text || ''});
+-    setDirty(false); setSelection(undefined); setAnchor(null); setQuote(null); setPicking(false); setReading(!!novelText(c).trim());
++    setDirty(false); setSelection(undefined); setAnchor(null); setQuote(null); setPicking(false); setReading(!keepEditing&&!!novelText(c).trim());
+     setRows(previous => [{id:w.id,title:w.title,updatedAt:w.updatedAt,chapters:w.chapters.length,revision:w.revision},...previous.filter(r => r.id !== w.id)]);
+   }
+   const confirmDiscard = () => window.confirm(tr('还有未保存修改，确定放弃这些修改吗？','Discard unsaved changes?','還有未儲存修改，確定放棄嗎？'));
+-  const allowLeave = () => !dirty || confirmDiscard();
++  const pendingDraft = dirty || (uploadOpen && !!uploadText) || (createOpen && !!(newTitle || uploadText))
++    || (!!renameId && renameTitle !== rows.find(row=>row.id===renameId)?.title);
++  const allowLeave = () => !pendingDraft || confirmDiscard();
+   const refresh = useCallback(async () => {
+     const captured = getToken(); if (!captured) return;
+     const r = await apiRequest<Row[]>('/api/novels?includeDeleted=1',{retries:0});
+@@ -166,7 +233,7 @@ export default function NovelPage() {
+     return () => {meta.remove();};
+   },[]);
+   useEffect(() => { document.title = lang === 'en' ? 'Novel co-writing (Beta) · Xiaoyu' : lang === 'zh-TW' ? '小說共寫（測試版）· 小愈' : '小说共写（测试版）· 小愈'; },[lang]);
+-  useEffect(() => { const handler = (e:BeforeUnloadEvent) => { if(dirty){e.preventDefault();e.returnValue='';} };window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler); },[dirty]);
++  useEffect(() => { const handler = (e:BeforeUnloadEvent) => { if(pendingDraft){e.preventDefault();e.returnValue='';} };window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler); },[pendingDraft]);
+   useEffect(() => {
+     if(!activeId || !token) return;
+     const captured=token,id=activeId; let stopped=false;
+@@ -190,16 +257,36 @@ export default function NovelPage() {
+     // An unchanged source-bound summary is not re-confirmed after editing prose.
+     const c=work.chapters.find(c=>c.id===chapterId)!;
+     const w=await request<NovelWork>('/'+work.id,{expectedRevision:work.revision,title:draft.title,settings:draft.settings,outline:draft.outline,chapterId,chapterTitle:draft.chapterTitle,text:draft.text,...(draft.memory!==(c.memory?.text||'')?{memory:draft.memory}:{})},'PATCH');
+-    const selected=selection;install(w);if(selected&&novelText(w.chapters.find(c=>c.id===chapterId)!).slice(selected.start,selected.end)===selected.text)setSelection(selected);setNotice(tr('已保存','Saved','已儲存'));
++    if(owner.current!==token)return;
++    const selected=selection;
++    // A manual save keeps the same textarea mounted, including its caret and scroll position.
++    install(w,chapterId,view==='write'&&!reading&&!inlineTools);
++    if(selected&&novelText(w.chapters.find(c=>c.id===chapterId)!).slice(selected.start,selected.end)===selected.text)setSelection(selected);
++    setNotice(tr('已保存','Saved','已儲存'));
+   }
+   function download(name:string,text:string,type='text/plain;charset=utf-8') {
+     const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name.replace(/[\\/:*?"<>|]/g,'_');a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+   }
+   const actions: [NovelAction,string][]=[['prose',tr('接着写','Continue','接著寫')],['rewrite',tr('改写段落','Rewrite paragraphs','改寫段落')],['outline',tr('拟大纲','Plan outline','擬大綱')],['check',tr('检查本章','Review chapter','檢查本章')],['summary',tr('整理记忆','Summarize events','整理記憶')]];
+   const toolIcons = {prose:Feather,rewrite:PencilLine,outline:ListTree,check:ScanText,summary:NotebookPen};
+-  const toolHelp:Record<NovelAction,string> = {prose:tr('在本章末尾续写，新内容确认后保存。','Add prose to this chapter after your confirmation.','在本章末尾續寫，新內容確認後儲存。'),rewrite:tr('只修改你选的段落，其他正文保持原样。','Replace only your selected passage.','只修改你選的段落，其他正文保持原樣。'),outline:tr('根据设定拟定后续走向，保留后存入作品大纲。','Plan what happens next; keep it in the work outline.','根據設定擬定後續走向，保留後存入作品大綱。'),check:tr('检查本章的问题并给建议，不会自动修改原文。','Get chapter feedback without automatically editing prose.','檢查本章的問題並給建議，不會自動修改原文。'),summary:tr('提炼本章已发生的事，确认后作为后续写作参考。','Summarize established events for future writing after approval.','提煉本章已發生的事，確認後作為後續寫作參考。')};
+-  const inputLabels:Record<NovelAction,string>={prose:tr('续写要求（可选）','Continuation instructions (optional)','續寫要求（選填）'),rewrite:tr('改写要求（可选）','Rewrite instructions (optional)','改寫要求（選填）'),outline:tr('大纲要求（可选）','Outline instructions (optional)','大綱要求（選填）'),check:tr('检查重点（可选）','Review focus (optional)','檢查重點（選填）'),summary:tr('整理重点（可选）','Memory focus (optional)','整理重點（選填）')};
+-  const placeholders:Record<NovelAction,string>={prose:tr('例如：接着写两人在书店重逢，保留悬念。','For example: continue their reunion in the bookshop and preserve the mystery.','例如：接著寫兩人在書店重逢，保留懸念。'),rewrite:tr('例如：对话更克制。默认贴近原段篇幅，也可以要求扩写或压缩。','For example: make the dialogue more restrained. Length stays close to the original unless you ask to expand or shorten it.','例如：對話更克制。預設貼近原段篇幅，也可以要求擴寫或壓縮。'),outline:tr('例如：规划接下来三章，第二章揭示信件的来历。','For example: plan the next three chapters and reveal the letter’s origin in chapter two.','例如：規劃接下來三章，第二章揭示信件的來歷。'),check:tr('留空则检查逻辑、人设、时间线和叙事视角；也可指定重点。','Leave blank to review logic, characterization, timeline and viewpoint, or specify a focus.','留空則檢查邏輯、人設、時間線和敘事視角；也可指定重點。'),summary:tr('留空则整理已发生的事、人物知情范围和未解线索。','Leave blank to summarize established events, character knowledge and unresolved threads.','留空則整理已發生的事、人物知情範圍和未解線索。')};
++  const toolHelp:Record<NovelAction,string> = {
++    prose:tr('写在章末，采纳后保存。','Adds to the end of this chapter when you accept.','寫在章末，採納後儲存。'),
++    rewrite:tr('只改选段。可要求扩写或精简。','Only the selection changes. Ask to expand or shorten it.','只改選段。可要求擴寫或精簡。'),
++    outline:tr('规划后续情节，采纳后保存为作品大纲。','Plan what happens next and save it as your outline.','規劃後續情節，採納後儲存為作品大綱。'),
++    check:tr('检查逻辑、人设、时间线和视角，原稿不变。','Checks logic, characters, timeline and viewpoint. Your draft stays intact.','檢查邏輯、人設、時間線和視角，原稿不變。'),
++    summary:tr('整理已发生的事，供后续写作参考。','Summarize past events for future chapters.','整理已發生的事，供後續寫作參考。'),
++  };
++  const inputLabels:Record<NovelAction,string>={
++    prose:tr('续写要求','Writing brief','續寫要求'),rewrite:tr('改写要求','Rewrite brief','改寫要求'),
++    outline:tr('大纲要求','Outline brief','大綱要求'),check:tr('检查重点','Review focus','檢查重點'),summary:tr('整理重点','Memory focus','整理重點'),
++  };
++  const placeholders:Record<NovelAction,string>={
++    prose:tr('让两人在书店重逢，留下悬念。','Reunite them at the bookshop.','讓兩人在書店重逢，留下懸念。'),
++    rewrite:tr('对话更克制，保留结尾。','Make the dialogue subtler.','對話更克制，保留結尾。'),
++    outline:tr('规划三章，第二章揭开信的来历。','Reveal the sender in chapter two.','規劃三章，第二章揭開信的來歷。'),
++    check:tr('留意人物前后矛盾的地方。','Check character consistency.','留意人物前後矛盾的地方。'),
++    summary:tr('记录谁知道秘密、哪些线索还没解开。','Track who knows the secret.','記錄誰知道秘密、哪些線索還沒解開。'),
++  };
+   const needsText=(id:NovelAction)=>['rewrite','check','summary'].includes(id);
+   const emptySource=needsText(action)&&!draft.text.trim();
+   const current=work?.chapters.find(c=>c.id===chapterId);
+@@ -211,7 +298,11 @@ export default function NovelPage() {
+   // Only an outline written for this chapter counts as this chapter's plan.
+   const outlineForChapter=!!work?.outline.trim()&&work?.outlineChapterId===chapterId;
+   const workflowStep=chapterDone?4:chapterEmpty?(outlineForChapter?2:1):3;
+-  const saveButton = <button className="primary novel-save-button" disabled={busy||!dirty||!!reviewTask||pipelineRunning} onClick={()=>void perform(save)}><Save size={16} aria-hidden="true"/>{tr('保存修改','Save changes','儲存修改')}</button>;
++  const locked=busy||!!active||pendingReview||dirty||pipelineRunning;
++  const shortActions:Record<NovelAction,string>={prose:tr('续写','Write','續寫'),rewrite:tr('改写','Revise','改寫'),outline:tr('大纲','Plan','大綱'),check:tr('检查','Check','檢查'),summary:tr('记忆','Recap','記憶')};
++  const saveButton = <button className={dirty?'primary novel-save-button':'novel-save-button is-saved'} disabled={busy||!dirty||!!reviewTask||pipelineRunning} onClick={()=>void perform(save)}>
++    {dirty?<><Save size={16} aria-hidden="true"/>{tr('保存','Save','儲存')}</>:<><Check size={15} aria-hidden="true"/>{tr('已保存','Saved','已儲存')}</>}
++  </button>;
+   function startNew(upload=false){if(!allowLeave())return;setWork(null);setDraft(blank);setDirty(false);setTasks([]);setReviewId(null);setFocus(false);setCreateOpen(true);setNewTitle('');setUploadOpen(upload);setUploadText('');setUploadName('');setUploadTarget('settings');setShowTrash(false);setRenameId('');window.scrollTo({top:0});}
+   function goShelf(){if(!allowLeave())return;setWork(null);setDraft(blank);setDirty(false);setTasks([]);setReviewId(null);setFocus(false);setCreateOpen(false);setUploadOpen(false);setUploadText('');setRenameId('');void refresh();window.scrollTo({top:0});}
+   async function openWork(id:string){const r=await request<{work:NovelWork;tasks:NovelTask[]}>('/'+id);if(owner.current!==token)return;install(r.work);setTasks(r.tasks);setView('write');setCreateOpen(false);setUploadOpen(false);window.scrollTo({top:0});}
+@@ -230,54 +321,275 @@ export default function NovelPage() {
+     return()=>{alive=false;window.clearInterval(timer);};
+   },[work?.id,token,pipeline?.status]);
+   async function trashWork(row:Row,deleted:boolean){
+-    if(deleted&&!window.confirm(tr('将「','Move “','將「')+row.title+tr('」移到回收站？作品内容和生成记录会保留，可在回收站恢复。','” to Trash? Its content and generation history are retained and can be restored.','」移到回收站？作品內容和生成記錄會保留，可在回收站恢復。')))return;
+     await request('/'+row.id+'/trash',{expectedRevision:row.revision,deleted});if(owner.current!==token)return;await refresh();setRenameId('');
+   }
+-  const uploadFields=<div className="novel-upload-fields"><label className="novel-file">{tr('选择 TXT 文档','Choose a TXT document','選擇 TXT 文件')}<input disabled={busy} type="file" accept=".txt,text/plain" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;void perform(async()=>{if(!/\.txt$/i.test(f.name))throw Error('NOVEL_FILE_TYPE');if(f.size>800000)throw Error('NOVEL_STORAGE_LIMIT');const text=(await f.text()).replace(/^\uFEFF/,'');if(text.includes('\u0000')||text.includes('\uFFFD'))throw Error('NOVEL_FILE_TYPE');if(text.length>200000)throw Error('NOVEL_STORAGE_LIMIT');if(owner.current!==token)return;setUploadText(text);setUploadName(f.name);if(!work&&!newTitle.trim())setNewTitle(f.name.replace(/\.txt$/i,'').slice(0,100));});}}/></label><p className="novel-hint">{tr('支持 UTF-8 TXT，最大 800 KB。Word / PDF 请先另存为 TXT；上传不消耗元气。','UTF-8 TXT, up to 800 KB. Export Word / PDF to TXT first. Uploading is free.','支援 UTF-8 TXT，最大 800 KB。Word / PDF 請先另存為 TXT；上傳不消耗元氣。')}</p><label>{tr('导入到','Import into','匯入至')}<select disabled={busy} value={uploadTarget} onChange={e=>setUploadTarget(e.target.value as typeof uploadTarget)}><option value="settings">{tr('人物、世界观与写作规则','Characters, world and rules','人物、世界觀與寫作規則')}</option><option value="outline">{tr('大纲与未来计划','Outline and plans','大綱與未來計畫')}</option><option value="text">{work?tr('当前章节正文','Current chapter text','目前章節正文'):tr('第一章正文','First chapter text','第一章正文')}</option></select></label><label>{tr('内容预览（可编辑）','Preview (editable)','內容預覽（可編輯）')}{uploadName&&<small> · {uploadName}</small>}<textarea disabled={busy} rows={4} maxLength={uploadTarget==='text'?200000:100000} value={uploadText} onChange={e=>setUploadText(e.target.value)}/></label><p className="novel-hint">{uploadText.length.toLocaleString()} / {(uploadTarget==='text'?200000:100000).toLocaleString()} {tr('字 / 字符','characters','字 / 字元')}</p></div>;
++  const uploadLimit = uploadTarget === 'text' ? 200000 : 100000;
++  const targetLabel = {
++    settings: tr('作品设定','Story settings','作品設定'),
++    outline: tr('大纲','Outline','大綱'),
++    text: work ? tr('当前章正文','Current chapter','目前章節正文') : tr('第一章正文','First chapter','第一章正文'),
++  };
++  const uploadFields = <div className="novel-upload-fields">
++    <label className="novel-file">
++      <span>{tr('选择 TXT 文件','Choose a TXT file','選擇 TXT 檔案')}</span>
++      <input disabled={busy} type="file" accept=".txt,text/plain" onChange={e=>{
++        const file=e.target.files?.[0];e.target.value='';if(!file)return;
++        void perform(async()=>{
++          if(!/\.txt$/i.test(file.name))throw Error('NOVEL_FILE_TYPE');
++          if(file.size>800000)throw Error('NOVEL_STORAGE_LIMIT');
++          const text=(await file.text()).replace(/^\uFEFF/,'');
++          if(text.includes('\u0000')||text.includes('\uFFFD'))throw Error('NOVEL_FILE_TYPE');
++          if(text.length>200000)throw Error('NOVEL_STORAGE_LIMIT');
++          if(owner.current!==token)return;
++          setUploadText(text);setUploadName(file.name);
++          if(!work&&!newTitle.trim())setNewTitle(file.name.replace(/\.txt$/i,'').slice(0,100));
++        });
++      }}/>
++    </label>
++    <p className="novel-hint">{tr('UTF-8 TXT，最多 800 KB。导入免费，Word、PDF 请先转为 TXT。','Free import · UTF-8 TXT up to 800 KB. Convert Word or PDF to TXT first.','UTF-8 TXT，最多 800 KB。匯入免費，Word、PDF 請先轉成 TXT。')}</p>
++    <label>{tr('导入到','Import into','匯入至')}
++      <select disabled={busy} value={uploadTarget} onChange={e=>setUploadTarget(e.target.value as typeof uploadTarget)}>
++        <option value="settings">{targetLabel.settings}</option><option value="outline">{targetLabel.outline}</option><option value="text">{targetLabel.text}</option>
++      </select>
++    </label>
++    <label>{tr('内容预览','Preview','內容預覽')}
++      {uploadName&&<small className="novel-picked-file"> · {uploadName}</small>}
++      <textarea disabled={busy} rows={4} maxLength={uploadLimit} value={uploadText} aria-invalid={uploadText.length>uploadLimit||undefined}
++        placeholder={tr('也可在这里粘贴或修改内容','Paste or edit text here','也可在這裡貼上或修改內容')}
++        onChange={e=>setUploadText(e.target.value)}/>
++    </label>
++    <p className="novel-hint novel-upload-count" data-over={uploadText.length>uploadLimit}>
++      {uploadText.length.toLocaleString()} / {uploadLimit.toLocaleString()} {tr('字','characters','字元')}
++      {uploadText.length>uploadLimit&&<strong role="alert">{tr('超出上限，请删减内容。','Over the limit. Shorten the text.','超出上限，請刪減內容。')}</strong>}
++    </p>
++  </div>;
+   const uploadValid=!!uploadText.trim()&&uploadText.length<=(uploadTarget==='text'?200000:100000);
+-  const library = <div className="novel-library novel-current-work"><button onClick={goShelf} disabled={busy}><FolderOpen size={16} aria-hidden="true"/>{tr('全部作品','All works','全部作品')}</button><label>{tr('作品名','Work title')}<input disabled={busy} maxLength={100} value={draft.title} onChange={e=>edit('title',e.target.value)} placeholder={tr('给作品起个名字','Name your work','給作品取個名字')}/></label><div className="novel-library-actions"><button disabled={busy} onClick={()=>{setUploadOpen(v=>!v);setUploadText('');setUploadName('');setUploadTarget('settings');}}><Upload size={16} aria-hidden="true"/>{tr('上传文档','Upload document','上傳文件')}</button><button disabled={busy} onClick={()=>startNew()}><Plus size={16} aria-hidden="true"/>{tr('新建作品','New work','新增作品')}</button></div>{uploadOpen&&<div className="novel-import-panel">{uploadFields}<button className="primary" disabled={busy||!uploadValid} onClick={()=>{if(draft[uploadTarget]&&!window.confirm(tr('替换此处已有内容？确认后仍需保存修改。','Replace existing content here? Save changes afterwards.','取代此處已有內容？確認後仍需儲存修改。')))return;edit(uploadTarget,uploadText);setUploadOpen(false);setNotice(tr('已导入草稿，请保存修改','Imported into draft. Save your changes.','已匯入草稿，請儲存修改'));}}>{tr('确认导入草稿','Import into draft','確認匯入草稿')}</button><button onClick={()=>setUploadOpen(false)}>{tr('取消','Cancel','取消')}</button></div>}</div>;
+-  const shelf=<section className="novel-shelf"><div className="novel-shelf-heading"><div><h2>{showTrash?tr('回收站','Trash','回收站'):tr('我的作品','My works','我的作品')}</h2><p className="novel-shelf-description">{tr('你的创作书架','Your writing desk','你的創作書架')}</p></div><button onClick={()=>setPay(true)}>{tr('补给元气','Get energy','補給元氣')}</button></div><div className="novel-shelf-actions"><button className="primary" disabled={busy} onClick={()=>startNew()}><Plus size={17}/>{tr('新建作品','New work','新增作品')}</button><button disabled={busy} onClick={()=>startNew(true)}><Upload size={17}/>{tr('上传文档','Upload document','上傳文件')}</button><button disabled={busy} aria-pressed={showTrash} onClick={()=>{setShowTrash(v=>!v);setCreateOpen(false);setRenameId('');}}>{showTrash?<FolderOpen size={16}/>:<Trash2 size={16}/>} {showTrash?tr('全部作品','All works','全部作品'):tr('回收站','Trash','回收站')}</button></div>
+-    {createOpen&&<form className="novel-create-form" onSubmit={e=>{e.preventDefault();void perform(async()=>{const w=await request<NovelWork>('',{title:newTitle.trim(),language:lang,...(uploadOpen?{[uploadTarget]:uploadText}:{})});if(owner.current!==token)return;install(w);setTasks([]);setCreateOpen(false);setUploadOpen(false);setView('write');window.scrollTo({top:0});});}}><div className="novel-section-heading"><h3>{tr('开始一部新作品','Start a new work','開始一部新作品')}</h3><button type="button" disabled={busy} onClick={()=>setCreateOpen(false)}>{tr('取消','Cancel','取消')}</button></div><label>{tr('作品名','Work title')}<input autoFocus required disabled={busy} maxLength={100} value={newTitle} onChange={e=>setNewTitle(e.target.value)} placeholder={tr('先给作品起个名字','Give your work a name','先給作品取個名字')}/></label>{uploadOpen?uploadFields:<button type="button" className="novel-upload-shortcut" onClick={()=>setUploadOpen(true)}><Upload size={16}/>{tr('已有材料？上传 TXT 文档','Have material? Upload a TXT document','已有素材？上傳 TXT 文件')}</button>}<button type="submit" className="primary" disabled={busy||!newTitle.trim()||(uploadOpen&&!uploadValid)}>{uploadOpen?tr('创建并导入','Create and import','建立並匯入'):tr('创建作品','Create work','建立作品')}</button></form>}
+-    <div className="novel-work-grid">
+-      {rows.filter(r=>!!r.deletedAt===showTrash).map(r=><article className="novel-work-card skin-scene" key={r.id}>
+-        <button className="novel-work-open" disabled={busy||showTrash} onClick={()=>void perform(()=>openWork(r.id))}>
+-          <NovelBookplate workId={r.id}/>
+-          <span className="novel-work-info">
+-            <strong>{r.title}</strong>
+-            <small>{r.chapters} {tr('章',r.chapters===1?'chapter':'chapters','章')} · {new Date(r.updatedAt).toLocaleDateString(lang==='en'?'en-US':lang==='zh-TW'?'zh-TW':'zh-CN')}</small>
+-            <span>{showTrash?tr('已移入回收站','In Trash','已移入回收站'):tr('继续创作','Continue writing','繼續創作')} {!showTrash&&<ArrowUpRight size={14} aria-hidden="true"/>}</span>
+-          </span>
+-        </button>
+-        {renameId===r.id ? <form className="novel-rename-form" onSubmit={e=>{
+-          e.preventDefault();
+-          void perform(async()=>{
+-            await request('/'+r.id,{expectedRevision:r.revision,title:renameTitle.trim()},'PATCH');
+-            if(owner.current!==token)return;
+-            setRenameId('');
+-            await refresh();
+-          });
+-        }}>
+-          <label>{tr('新的作品名','New work title','新的作品名')}<input autoFocus maxLength={100} required disabled={busy} value={renameTitle} onChange={e=>setRenameTitle(e.target.value)}/></label>
+-          <button className="primary" disabled={busy||!renameTitle.trim()}>{tr('保存名称','Save name','儲存名稱')}</button>
+-          <button type="button" disabled={busy} onClick={()=>setRenameId('')}>{tr('取消','Cancel','取消')}</button>
+-        </form> : showTrash ? <div className="novel-work-manage">
+-          <button disabled={busy} onClick={()=>void perform(()=>trashWork(r,false))}><RotateCcw size={15}/>{tr('恢复作品','Restore work','恢復作品')}</button>
+-        </div> : <NovelWorkMenu
+-          label={tr('管理作品','Manage work','管理作品')+' · '+r.title}
+-          rename={tr('重命名','Rename','重新命名')}
+-          remove={tr('删除作品','Delete work','刪除作品')}
+-          busy={busy}
+-          onRename={()=>{setRenameId(r.id);setRenameTitle(r.title);}}
+-          onRemove={()=>void perform(()=>trashWork(r,true))}
+-        />}
+-      </article>)}
++  const closeWorkImport = () => {
++    if(uploadText&&!confirmDiscard())return;
++    setUploadOpen(false);setUploadText('');setUploadName('');setUploadTarget('settings');
++  };
++  const library = <div className="novel-library novel-current-work">
++    <label><span className="novel-title-label"><Feather size={15} aria-hidden="true"/>{tr('作品名','Work title')}</span>
++      <input disabled={busy} maxLength={100} value={draft.title} onChange={e=>edit('title',e.target.value)} placeholder={tr('给作品起个名字','Name your work','給作品取個名字')}/>
++    </label>
++    <div className="novel-library-actions">
++      <button type="button" disabled={busy} aria-expanded={uploadOpen} onClick={()=>{
++        if(uploadOpen){closeWorkImport();return;}
++        setUploadText('');setUploadName('');setUploadTarget('settings');setUploadOpen(true);
++      }}>
++        <Upload size={16} aria-hidden="true"/>{tr('导入 TXT','Import TXT','匯入 TXT')}
++      </button>
++      <button type="button" disabled={busy} onClick={()=>startNew()}><Plus size={16} aria-hidden="true"/>{tr('新建作品','New work','新增作品')}</button>
+     </div>
+-    {!rows.some(r=>!!r.deletedAt===showTrash)&&!createOpen&&<div className="novel-shelf-empty"><BookOpen size={32}/><h3>{showTrash?tr('回收站是空的','Trash is empty','回收站是空的'):tr('从你的第一部作品开始','Start your first work','從你的第一部作品開始')}</h3><p>{showTrash?tr('删除的作品会放在这里，可随时恢复。','Deleted works appear here and can be restored.','刪除的作品會放在這裡，可隨時恢復。'):tr('新建并命名，或上传已有文档。手动编辑和保存不扣元气。','Create and name a work, or upload a document. Manual editing and saving are free.','新增並命名，或上傳已有文件。手動編輯和儲存不扣元氣。')}</p></div>}
++    {uploadOpen&&<div className="novel-import-panel">
++      {uploadFields}
++      <NovelImportActions key={chapterId + uploadTarget} disabled={busy||!uploadValid} busy={busy}
++        target={targetLabel[uploadTarget]} replace={!!draft[uploadTarget]}
++        onCancel={closeWorkImport}
++        onImport={()=>{
++          edit(uploadTarget,uploadText);setUploadOpen(false);setUploadText('');setUploadName('');setUploadTarget('settings');
++          setNotice(tr('已导入草稿，请保存修改','Imported into draft. Save your changes.','已匯入草稿，請儲存修改'));
++        }}/>
++    </div>}
++  </div>;
++  const shelfRows=rows.filter(r=>!!r.deletedAt===showTrash);
++  const pendingImport=!uploadOpen&&!!uploadText.trim();
++  const canCreate=!!newTitle.trim()&&(!uploadOpen||uploadValid)&&!pendingImport;
++  const shelf=<section className="novel-shelf">
++    {createOpen ? <form className="novel-create-form" onSubmit={e=>{
++      e.preventDefault();
++      if(!canCreate||busy)return;
++      void perform(async()=>{
++        const w=await request<NovelWork>('',{title:newTitle.trim(),language:lang,...(uploadOpen?{[uploadTarget]:uploadText}:{})});
++        if(owner.current!==token)return;
++        install(w);setTasks([]);setCreateOpen(false);setUploadOpen(false);setView('write');window.scrollTo({top:0});
++      });
++    }}>
++      <div className="novel-section-heading">
++        <h3>{uploadOpen?tr('导入 TXT','Import TXT','匯入 TXT'):tr('新建作品','New work','新增作品')}</h3>
++        <button type="button" disabled={busy} onClick={()=>{
++          if((newTitle||uploadText)&&!confirmDiscard())return;
++          setCreateOpen(false);setUploadOpen(false);setUploadText('');setUploadName('');setNewTitle('');
++        }}>{tr('取消','Cancel')}</button>
++      </div>
++      <label>{tr('作品名','Work title')}
++        <input autoFocus={!uploadOpen} required disabled={busy} maxLength={100} value={newTitle} onChange={e=>setNewTitle(e.target.value)}
++          placeholder={uploadOpen?tr('可沿用文件名','Defaults to the file name','可沿用檔名'):tr('给作品起个名字','Name your work','給作品取個名字')}/>
++      </label>
++      {uploadOpen ? <>
++        {uploadFields}
++        <button type="button" disabled={busy} className="novel-upload-shortcut" onClick={()=>{
++          if(uploadText&&!confirmDiscard())return;
++          setUploadOpen(false);setUploadText('');setUploadName('');
++        }}>
++          <PencilLine size={16} aria-hidden="true"/>{tr('改为从空白开始','Start with a blank page','改為從空白開始')}
++        </button>
++      </> : <button type="button" disabled={busy} className={pendingImport?'primary':'novel-upload-shortcut'} onClick={()=>setUploadOpen(true)}>
++        <Upload size={16} aria-hidden="true"/>{pendingImport?tr('继续导入 TXT','Resume TXT import','繼續匯入 TXT'):tr('导入 TXT 文档','Import TXT','匯入 TXT 文件')}
++      </button>}
++      {!pendingImport&&<button type="submit" className="primary" disabled={busy||!canCreate}>
++        {uploadOpen?tr('创建并导入','Create and import','建立並匯入'):tr('创建作品','Create work','建立作品')}
++      </button>}
++    </form> : <>
++      <div className="novel-shelf-heading">
++        <h2>{showTrash?tr('回收站','Trash'):tr('我的作品','Library')}<small>{shelfRows.length}</small></h2>
++        <button onClick={()=>setPay(true)}><Sparkles size={15} aria-hidden="true"/>{tr('补给元气','Get energy','補給元氣')}</button>
++      </div>
++      <div className="novel-shelf-actions">
++        <button className="primary" disabled={busy||!!renameId} onClick={()=>startNew()}><Plus size={17} aria-hidden="true"/>{tr('新建作品','New work','新增作品')}</button>
++        <button disabled={busy||!!renameId} onClick={()=>startNew(true)}><Upload size={16} aria-hidden="true"/>{tr('导入 TXT','Import TXT','匯入 TXT')}</button>
++        <button disabled={busy||!!renameId} aria-pressed={showTrash} onClick={()=>setShowTrash(v=>!v)}>
++          {showTrash?<FolderOpen size={16} aria-hidden="true"/>:<Trash2 size={16} aria-hidden="true"/>}
++          {showTrash?tr('回书架','Shelf','回書架'):tr('回收站','Trash')}
++        </button>
++      </div>
++      <div className="novel-work-grid">
++        {shelfRows.map(r=>{
++          const info=<>
++            <NovelBookplate workId={r.id}/>
++            <span className="novel-work-info">
++              <strong title={r.title}>{r.title}</strong>
++              <small><span>{r.chapters} {tr('章',r.chapters===1?'chapter':'chapters')}</span>
++                <span>{new Date(r.updatedAt).toLocaleDateString(lang==='en'?'en-US':lang)}</span>
++              </small>
++              {!showTrash&&renameId!==r.id&&<span>{tr('继续创作','Continue writing','繼續創作')}<ArrowUpRight size={14} aria-hidden="true"/></span>}
++            </span>
++          </>;
++          return <article className="novel-work-card skin-scene" key={r.id}>
++            {showTrash||renameId===r.id ? <div className="novel-work-open">{info}</div> :
++              <button className="novel-work-open" disabled={busy||!!renameId} onClick={()=>void perform(()=>openWork(r.id))}>{info}</button>}
++            {renameId===r.id ? <form className="novel-rename-form" onSubmit={e=>{
++              e.preventDefault();
++              if(busy||!renameTitle.trim()||renameTitle.trim()===r.title)return;
++              void perform(async()=>{
++                await request('/'+r.id,{expectedRevision:r.revision,title:renameTitle.trim()},'PATCH');
++                if(owner.current!==token)return;
++                setRenameId('');
++                await refresh();
++              });
++            }}>
++              <label>{tr('新的作品名','New work title')}
++                <input autoFocus maxLength={100} required disabled={busy} value={renameTitle} onChange={e=>setRenameTitle(e.target.value)}/>
++              </label>
++              <button type="button" disabled={busy} onClick={()=>{if(renameTitle===r.title||confirmDiscard())setRenameId('');}}>{tr('取消','Cancel')}</button>
++              <button className="primary" disabled={busy||!renameTitle.trim()||renameTitle.trim()===r.title}>{tr('保存名称','Save name','儲存名稱')}</button>
++            </form> : showTrash ? <div className="novel-work-manage">
++              <button disabled={busy} onClick={()=>void perform(()=>trashWork(r,false))}><RotateCcw size={15} aria-hidden="true"/>{tr('恢复作品','Restore work','恢復作品')}</button>
++            </div> : <NovelWorkMenu
++              workId={r.id} title={r.title}
++              label={tr('管理作品','Manage work')+' · '+r.title}
++              rename={tr('重命名','Rename','重新命名')}
++              remove={tr('移入回收站','Move to Trash')}
++              question={tr('移入回收站？','Move to Trash?')}
++              explanation={tr('作品内容和生成记录都会保留，可随时恢复。','You can restore the work and its generation history at any time.','作品內容和生成紀錄都會保留，可隨時恢復。')}
++              cancel={tr('取消','Cancel')}
++              busy={busy||!!renameId}
++              onRename={()=>{setRenameId(r.id);setRenameTitle(r.title);}}
++              onRemove={()=>void perform(()=>trashWork(r,true))}
++            />}
++          </article>;
++        })}
++      </div>
++      {!shelfRows.length&&<div className="novel-shelf-empty">
++        {showTrash?<Trash2 size={30} aria-hidden="true"/>:<div className="novel-shelf-books" aria-hidden="true">
++          <NovelBookplate workId="A"/><NovelBookplate workId="B"/><NovelBookplate workId="D"/>
++        </div>}
++        <h3>{showTrash?tr('回收站是空的','Trash is empty'):tr('写下第一部作品','Start your first work','寫下第一部作品')}</h3>
++        <p>{showTrash?tr('移到这里的作品可随时恢复。','You can restore works from here at any time.','移到這裡的作品可隨時恢復。'):tr('从空白页开始，或导入 TXT。手动编辑和保存不扣元气。','Start from scratch or import a TXT file. Manual edits and saves are free.','從空白頁開始，或匯入 TXT。手動編輯和儲存不扣元氣。')}</p>
++      </div>}
++    </>}
+   </section>;
+-  const modelPicker=<div className="novel-model-picker"><div className="novel-model-row"><label>{tr('创作模型','Writing model','創作模型')}<select disabled={busy||!!active||modelsLoading||modelsFailed} value={modelId} onChange={e=>{setModelId(e.target.value);setQuote(null);}}>{!models.some(m=>m.id===modelId)&&<option value={modelId}>{modelsLoading?tr('正在加载模型…','Loading models…','正在載入模型…'):tr('请选择可用模型','Choose an available model','請選擇可用模型')}</option>}{models.map(m=><option key={m.id} value={m.id} disabled={!m.available}>{m.name}{!m.available?' · '+tr('暂不可用','Unavailable','暫不可用'):''}</option>)}</select></label><button className="novel-model-refresh" title={tr('刷新模型列表','Refresh models','重新整理模型清單')} aria-label={tr('刷新模型列表','Refresh models','重新整理模型清單')} disabled={busy||!!active||modelsLoading} onClick={()=>setModelsReload(n=>n+1)}><RefreshCw size={16} aria-hidden="true"/></button></div><p className="novel-hint">{tr('按实际用量扣元气，切换模型后重新报价。','Billed by actual usage. Changing models requires a new quote.','按實際用量扣元氣，切換模型後重新報價。')}</p>{(modelsFailed||!modelsLoading&&!modelReady)&&<p role="status">{tr('模型暂不可用，可刷新列表或换一个模型。','Model unavailable. Refresh the list or choose another model.','模型暫不可用，可重新整理清單或換一個模型。')}</p>}</div>;
+-  const composer = work ? <><div className="novel-action-choices" role="group" aria-label={tr('这次做什么','Action','這次做什麼')}>{actions.map(([id,label])=><button key={id} aria-pressed={action===id} disabled={busy||!!active||pipelineRunning} onClick={()=>openTool(id)}>{(() => {const Icon=toolIcons[id];return <Icon size={16} aria-hidden="true"/>;})()}{label}</button>)}</div>{appliedReview&&<div className="novel-apply-context"><p>{tr('本次按本章检查建议生成','Using this chapter’s review notes','本次按本章檢查建議生成')}</p><button type="button" disabled={busy||!!active} onClick={()=>{setAppliedReview(undefined);setQuote(null);}}>{tr('取消按建议','Remove','取消按建議')}</button></div>}{action==='rewrite'&&<div className="novel-selected-passage"><p className="novel-hint">{selection?tr('已选中','Selected','已選取')+' '+selection.text.length+' '+tr('字 / 字符','characters','字 / 字元'):tr('轻点正文段落，选择改写范围','Tap paragraphs to choose a passage','輕點正文段落，選擇改寫範圍')}</p><button disabled={busy||!!active} onClick={beginSelection}>{selection?tr('重新选段','Change passage','重新選段'):tr('去选段落','Choose paragraphs','去選段落')}</button></div>}<p className="novel-tool-purpose">{toolHelp[action]}</p>{modelPicker}<label>{inputLabels[action]}<textarea disabled={busy||!!active} rows={2} maxLength={10000} value={instruction} onChange={e=>{setInstruction(e.target.value);setQuote(null);}} placeholder={placeholders[action]}/></label>{action==='prose'&&<label>{tr('续写参考篇幅','Approximate continuation length','續寫參考篇幅')}<select disabled={busy||!!active} value={followPlan?'guide':String(target)} onChange={e=>{const next=e.target.value;setFollowPlan(next==='guide');if(next!=='guide')setTarget(Number(next));setQuote(null);}}>{[400,800,1200,2000,3000,5000].map(n=><option key={n} value={n}>{n} {tr('字左右','characters approx.','字左右')}</option>)}<option value="guide">{tr('跟随大纲（不固定字数）','Follow the outline (no fixed count)','跟隨大綱（不固定字數）')}</option></select></label>}{emptySource&&<p className="novel-save-reminder">{tr('本章还没有正文，请先写下或导入内容。','Write or import chapter text first.','本章還沒有正文，請先寫下或匯入內容。')}</p>}{pendingReview&&<p className="novel-save-reminder">{tr('先查看本次结果并完成处理，再使用其他工具。','Finish reviewing the current result before using another tool.','先查看本次結果並完成處理，再使用其他工具。')}</p>}{dirty&&<div>{saveButton}</div>}{dirty&&<p className="novel-save-reminder">{tr('先保存修改，再让助手参考最新原稿。','Save your changes so the assistant can use the latest draft.','先儲存修改，再讓助手參考最新原稿。')}</p>}{!quote&&<button className="novel-preview primary" disabled={busy||dirty||!!active||pipelineRunning||!modelReady||pendingReview||emptySource||(action==='rewrite'&&!selection)} onClick={()=>void perform(async()=>{const q=await request<NovelTask>('/'+work.id+'/quote',{chapterId,action,instruction,modelId,...(action==='prose'?{target,...(followPlan?{followPlan:true}:{})}:{}),...(action==='rewrite'?{selection}:{}),...(appliedReview?{reviewTaskId:appliedReview.taskId}:{})});if(owner.current===token)setQuote(q);})}>{tr('查看本次预算','Preview cost','查看本次預算')}</button>}
+-      {quote&&<div className="novel-quote" ref={quoteRef}><strong>{tr('本次最多','Maximum','本次最多')} {quote.maxEnergy} {tr('元气','energy','元氣')}</strong><p>{tr('按实际调用结算，实际消耗可能低于上限。','Billed by actual usage, which may be below this limit.','按實際呼叫結算，實際消耗可能低於上限。')}</p><details><summary>{tr('模型与参考范围','Model & context','模型與參考範圍')}</summary>{appliedReview&&<p>{tr('已附上本章检查建议','Includes this chapter’s review notes','已附上本章檢查建議')}</p>}{action==='prose'&&followPlan&&<p>{tr('跟随大纲／要求的字数，不按固定字数截断。','Length follows the outline or your instruction, not a fixed count.','跟隨大綱／要求字數，不按固定字數截斷。')}</p>}<p>{models.find(m=>m.id===quote.modelId)?.name||quote.model} · {quote.inputTokens.toLocaleString()} / {quote.capacity.toLocaleString()} tokens</p><p>{tr('固定设定、大纲、当前章，以及：','Settings, outline, current chapter and:','固定設定、大綱、目前章，以及：')} {quote.included.join('、')||tr('无前章','No earlier chapters','無前章')}</p>{quote.omitted.length>0&&<p>{tr('未纳入：','Not included:','未納入：')}{quote.omitted.join('、')}</p>}</details><button className="primary" disabled={busy||dirty} onClick={()=>void perform(async()=>{const t=await request<NovelTask>('/tasks/'+quote.id+'/start',{});if(owner.current===token){setTasks(old=>[t,...old.filter(x=>x.id!==t.id)]);setQuote(null);setReviewId(t.id);setInlineTools(false);setView('write');window.scrollTo({top:0});}})}>{action==='check'?tr('确认消耗并检查','Confirm cost and review','確認消耗並檢查'):action==='summary'?tr('确认消耗并整理','Confirm cost and summarize','確認消耗並整理'):tr('确认消耗并生成','Confirm and generate','確認消耗並生成')}</button></div>}
+-</> : null;
++  const modelName = (id?:string, fallback='')=>models.find(m=>m.id===id)?.name || fallback;
++  const refreshModels=tr('刷新模型列表','Refresh models','重新整理模型清單');
++  const modelPicker=<div className="novel-model-picker">
++    <div className="novel-model-row">
++      <label>{tr('创作模型','Writing model','創作模型')}
++        <select title={modelName(modelId)} disabled={busy||!!active||pipelineRunning||modelsLoading||modelsFailed}
++          value={modelId} onChange={e=>{setModelId(e.target.value);setQuote(null);}}>
++          {!models.some(m=>m.id===modelId)&&<option value={modelId}>{modelsLoading?tr('加载中…','Loading…','載入中…'):tr('选择可用模型','Choose a model','選擇可用模型')}</option>}
++          {models.map(m=><option key={m.id} value={m.id} disabled={!m.available}>{m.name}{!m.available?' · '+tr('暂不可用','Unavailable','暫不可用'):''}</option>)}
++        </select>
++      </label>
++      <button className="novel-model-refresh" title={refreshModels} aria-label={refreshModels} disabled={busy||!!active||pipelineRunning||modelsLoading} onClick={()=>setModelsReload(n=>n+1)}>
++        <RefreshCw size={16} aria-hidden="true"/>
++      </button>
++    </div>
++    {(modelsFailed||!modelsLoading&&!modelReady)&&<p role="status">{tr('暂不可用，请刷新或换个模型。','Refresh the list or choose another model.','暫不可用，請重新整理或換個模型。')}</p>}
++  </div>;
++  const chapterTasks=tasks.filter(t=>t.chapterId===chapterId&&t.workId===work?.id).sort((a,b)=>b.createdAt-a.createdAt);
++  const pendingTask=chapterTasks.find(t=>t.status==='ready'&&t.workRevision===work?.revision);
++  const viewResult=(task:NovelTaskUpdate)=>{
++    setReviewId(task.id);setView('write');window.scrollTo({top:0});
++  };
++  const composer = work ? <div className="novel-brief">
++    {!inlineTools&&<div className="novel-action-choices" role="group" aria-label={tr('创作工具','Writing tools','創作工具')}>
++      {actions.map(([id,label])=>{
++        const Icon=toolIcons[id];
++        return <button key={id} aria-pressed={action===id} title={label} aria-label={label}
++          disabled={busy||!!active||pipelineRunning} onClick={()=>{
++            if(id==='rewrite'){beginSelection();return;}
++            if(id!==action){setAppliedReview(undefined);setAction(id);setQuote(null);}
++          }}>
++          <Icon size={17} aria-hidden="true"/><span>{shortActions[id]}</span>
++        </button>;
++      })}
++    </div>}
++    {appliedReview&&<div className="novel-apply-context">
++      <p>{tr('已附上本章检查建议','Chapter review attached','已附上本章檢查建議')}</p>
++      <button disabled={busy||!!active} onClick={()=>{setAppliedReview(undefined);setQuote(null);}}>{tr('移除','Remove','移除')}</button>
++    </div>}
++    {action==='rewrite'&&<div className="novel-selected-passage">
++      {selection?<details><summary>{tr('已选','Selected','已選')} {selection.text.length.toLocaleString()} {tr('字','characters','字')}</summary>
++        <p>{selection.text}</p></details>:<span>{tr('选择要改写的段落','Select a passage','選擇要改寫的段落')}</span>}
++      <button disabled={busy||!!active} onClick={beginSelection}>{selection?tr('重新选段','Reselect','重新選段'):tr('去选段','Select','去選段')}</button>
++    </div>}
++    <p className="novel-tool-purpose">{toolHelp[action]}</p>
++    <label className="novel-brief-field">
++      <span>{inputLabels[action]}<small>{instruction?instruction.length.toLocaleString()+' / 10,000':tr('选填','Optional','選填')}</small></span>
++      <textarea disabled={busy||!!active||pipelineRunning} rows={2} maxLength={10000} value={instruction}
++        onChange={e=>{setInstruction(e.target.value);setQuote(null);}} placeholder={placeholders[action]}/>
++    </label>
++    {action==='prose'&&<label className="novel-length-field">{tr('参考篇幅','Length','參考篇幅')}
++      <select disabled={busy||!!active||pipelineRunning} value={followPlan?'guide':String(target)} onChange={e=>{
++        const next=e.target.value;setFollowPlan(next==='guide');if(next!=='guide')setTarget(Number(next));setQuote(null);
++      }}>
++        {[400,800,1200,2000,3000,5000].map(n=><option key={n} value={n}>{tr('约 ','About ','約 ')}{n} {tr('字','characters','字')}</option>)}
++        <option value="guide">{tr('跟随大纲，不固定字数','Follow outline length','跟隨大綱，不固定字數')}</option>
++      </select>
++    </label>}
++    {modelPicker}
++    {emptySource&&<p className="novel-save-reminder">{tr('请先写下或导入正文。','Write or import chapter text first.','請先寫下或匯入正文。')}</p>}
++    {pendingTask&&<button className="novel-open-result" onClick={()=>viewResult(pendingTask)}>{tr('先查看待处理的结果','Review the pending result','先查看待處理的結果')}<ArrowUpRight size={16}/></button>}
++    {dirty&&<div className="novel-unsaved-brief"><p>{tr('保存后可参考最新原稿。','Save to use your latest draft.','儲存後可參考最新原稿。')}</p>{saveButton}</div>}
++    {!quote?<div className="novel-estimate-action">
++      <button className="novel-preview primary" disabled={busy||dirty||!!active||pipelineRunning||!modelReady||pendingReview||emptySource||(action==='rewrite'&&!selection)}
++        onClick={()=>void perform(async()=>{
++          const q=await request<NovelTask>('/'+work.id+'/quote',{chapterId,action,instruction,modelId,...(action==='prose'?{target,...(followPlan?{followPlan:true}:{})}:{}),...(action==='rewrite'?{selection}:{}),...(appliedReview?{reviewTaskId:appliedReview.taskId}:{})});
++          if(owner.current===token)setQuote(q);
++        })}>{tr('查看本次预算','Preview cost','查看本次預算')}</button>
++      <small>{tr('确认后才生成，按实际用量计费。换模型需重新报价。','Confirm before generating. Usage determines cost. Changing models requires a new quote.','確認後才生成，按實際用量計費。換模型需重新報價。')}</small>
++    </div>:<div className="novel-quote" ref={quoteRef}>
++      <div className="novel-budget-line"><span>{tr('本次最多','Maximum','本次最多')}</span><strong>{quote.maxEnergy} {tr('元气','energy','元氣')}</strong></div>
++      <p>{modelName(quote.modelId,quote.model)} · {tr('按实际用量结算','Billed by actual usage','按實際用量結算')}</p>
++      {quote.omitted.length>0&&<p className="novel-context-warning">{tr('未纳入 '+quote.omitted.length+' 章，可展开查看。',quote.omitted.length===1?'1 chapter excluded. See context below.':quote.omitted.length+' chapters excluded. See context below.','未納入 '+quote.omitted.length+' 章，可展開查看。')}</p>}
++      <div className="novel-confirm-actions">
++        <button disabled={busy} onClick={()=>setQuote(null)}>{tr('调整','Edit','調整')}</button>
++        <button className="primary" disabled={busy||dirty||!!active||pipelineRunning||pendingReview} onClick={()=>void perform(async()=>{
++          const t=await request<NovelTask>('/tasks/'+quote.id+'/start',{});
++          if(owner.current===token){setTasks(old=>[t,...old.filter(x=>x.id!==t.id)]);setQuote(null);setReviewId(t.id);setInlineTools(false);setView('write');window.scrollTo({top:0});}
++        })}>{action==='check'?tr('确认消耗并检查','Confirm and review','確認消耗並檢查'):action==='summary'?tr('确认消耗并整理','Confirm and summarize','確認消耗並整理'):tr('确认消耗并生成','Confirm and generate','確認消耗並生成')}</button>
++      </div>
++      <details>
++        <summary>{tr('模型与参考范围','Model & context','模型與參考範圍')}</summary>
++        {appliedReview&&<p>{tr('已附上本章检查建议','Chapter review attached','已附上本章檢查建議')}</p>}
++        {action==='prose'&&followPlan&&<p>{tr('篇幅跟随大纲或写作要求。','Length follows your outline or instructions.','篇幅跟隨大綱或寫作要求。')}</p>}
++        <p>{modelName(quote.modelId,quote.model)} · {quote.inputTokens.toLocaleString()} / {quote.capacity.toLocaleString()} tokens</p>
++        <p>{tr('已参考固定设定、大纲和本章。','Includes settings, outline and this chapter.','已參考固定設定、大綱和本章。')}</p>
++        {quote.included.length>0&&<p>{tr('已纳入前章','Earlier chapters','已納入前章')} · {quote.included.join(lang==='en'?', ':'、')}</p>}
++        {quote.omitted.length>0&&<p>{tr('未纳入','Excluded','未納入')} · {quote.omitted.join(lang==='en'?', ':'、')}</p>}
++      </details>
++    </div>}
++  </div> : null;
+   const auditGroups: {chapterId:string; title:string; tasks:NovelTaskUpdate[]}[] = [];
+   for (const task of tasks.slice().sort((a,b)=>b.createdAt-a.createdAt)) {
+     const live = work?.chapters.some(c=>c.id===task.chapterId);
+@@ -288,39 +600,90 @@ export default function NovelPage() {
+   }
+   const auditActionLabel=(task:NovelTaskUpdate)=>actions.find(a=>a[0]===task.action)?.[1] || task.action;
+   const auditStatusLabel=(task:NovelTaskUpdate)=>task.status==='adopted'?tr('已保留','Kept','已保留'):task.status==='dismissed'?(task.action==='check'?tr('已查看','Viewed','已查看'):tr('未采用','Not kept','未採用')):task.status==='ready'?(task.action==='check'?tr('待查看','To read','待查看'):tr('待确认','Review','待確認')):task.status==='failed'?tr('未完成','Failed','未完成'):tr('进行中','Running','進行中');
+-  const autopilot = work ? <div className="novel-autopilot" aria-label={tr('自动写作','Auto writing','自動寫作')}>
+-    <div className="novel-autopilot-head"><strong>{tr('自动写作','Auto writing','自動寫作')}</strong>{pipeline?.status==='running'&&<span>{pipeline.completedRounds}/{pipeline.rounds} {tr('章','chapters','章')}</span>}</div>
+-    {pipeline?.status==='running'?<>
+-      <p role="status">{pipelineChapter?'《'+pipelineChapter+'》 · ':''}{tr('第','Chapter')} {Math.min(pipeline.completedRounds+1,pipeline.rounds)}/{pipeline.rounds} · {runStepLabels[pipeline.step||'outline']} · {tr('已用','Used')} {pipeline.spentEnergy.toFixed(1)} {tr('元气','energy','元氣')}</p>
+-      {pipelineTask?.previewText&&<p className="novel-autopilot-preview">{pipelineTask.previewText.slice(-240)}</p>}
+-      <div className="novel-autopilot-actions"><button disabled={busy} onClick={()=>void stopAuto()}>{tr('停止','Stop','停止')}</button></div>
+-      <small>{tr('完成后自动刷新正文；停止在当前一步之后生效。','The manuscript refreshes when it finishes; stopping takes effect after the current step.','完成後自動重新整理正文；停止在目前這一步之後生效。')}</small>
+-    </>:autoOpen?<>
+-      {autoEstimate?<>
+-        <p>{autoEstimate.willCreateChapter?tr('本章已经有内容，会自动新建一章开始写。','This chapter already has text, so a new chapter will be created.','本章已經有內容，會自動新建一章開始寫。'):tr('会从《'+autoEstimate.startChapterTitle+'》开始写。','Starts at “'+autoEstimate.startChapterTitle+'”.','會從《'+autoEstimate.startChapterTitle+'》開始寫。')}</p>
+-        <p>{tr('将连续写','Will write')} {autoEstimate.rounds} {tr('章，每章约','chapters, about')} {autoEstimate.target} {tr('字：大纲 → 正文 → 检查 → 按建议修改，再进入下一章。','characters each: outline → prose → review → revision, then the next chapter.','字：大綱 → 正文 → 檢查 → 按建議修改，再進入下一章。')}</p>
+-        <p>{tr('预计最多','Up to about')} {autoEstimate.totalMax} {tr('元气，按实际用量结算；余额不足会自动停下。','energy, billed by actual usage; it stops when the balance runs out.','元氣，按實際用量結算；餘額不足會自動停下。')}</p>
+-        <div className="novel-autopilot-actions"><button className="primary" disabled={busy||dirty} onClick={()=>void startAuto()}>{tr('确认开始','Start','確認開始')}</button><button disabled={busy} onClick={()=>{setAutoEstimate(null);setAutoOpen(false);}}>{tr('取消','Cancel','取消')}</button></div>
+-      </>:<p>{tr('正在预估…','Estimating…','正在預估…')}</p>}
+-    </>:<>
+-      <p>{tr('连续写多章：大纲 → 正文 → 检查 → 按建议修改，自动进入下一章。只写空章节，不会把新内容追加到已有正文后面。','Write several chapters in a row: outline, prose, review, revision, then the next chapter. Only empty chapters are written; existing prose is never appended to.','連續寫多章：大綱 → 正文 → 檢查 → 按建議修改，自動進入下一章。只寫空章節，不會把新內容追加到已有正文後面。')}</p>
+-      <div className="novel-autopilot-actions"><label>{tr('章数','Chapters','章數')}<input type="number" min={1} max={10} value={autoRounds} onChange={e=>setAutoRounds(Math.max(1,Math.min(10,Math.trunc(Number(e.target.value)||5))))}/></label><label>{tr('每章字数','Characters / chapter','每章字數')}<input type="number" min={500} max={5000} step={500} value={autoTarget} onChange={e=>setAutoTarget(Math.max(500,Math.min(5000,Math.trunc(Number(e.target.value)||3000))))}/></label><button className="primary" disabled={busy||dirty||!!active||pendingReview||!modelReady} onClick={()=>void estimateAuto()}>{tr('预估并开始','Estimate','預估並開始')}</button></div>
+-      <small>{tr('会先显示预计消耗，确认后才开始。','You see the estimate first; nothing starts until you confirm.','會先顯示預計消耗，確認後才開始。')}</small>
+-      {pipeline&&<small>{tr('上次','Last run')}：{runStatusText(pipeline)} · {pipeline.completedRounds}/{pipeline.rounds} {tr('章','chapters','章')}{pipeline.note?' · '+errorText(pipeline.note):''}{pipeline.error?' · '+errorText(pipeline.error):''}</small>}
+-    </>}
+-  </div> : null;
+-  const betaHelp = <details className="novel-help novel-panel"><summary><Info size={17} aria-hidden="true"/><span>{tr('测试范围与费用说明','Beta scope and billing','測試範圍與費用說明')}</span></summary><p>{tr('本版支持粘贴与 TXT 导入、章节编辑、版本恢复及 TXT／JSON 导出。AI 可选择本站当前可用模型，每次按所选模型先报价再确认；自动写作会先给出预计上限、确认后连续写多章；不会在后台整理记忆。单次参考容量沿用账号权益。尚不支持 DOCX／PDF 导入和全书语义检索，不保证百万字无偏移。作品默认私密。','This beta supports paste/TXT import, chapters, revisions and TXT/JSON export. Choose an available model and confirm its quote before generation. Auto writing shows an estimate first and runs several chapters only after you confirm; no background memory calls. Input capacity follows your account. DOCX/PDF import and full-book semantic search are not yet supported. Works are private.','本版支援貼上與 TXT 匯入、章節編輯、版本恢復及 TXT／JSON 匯出。AI 可選擇本站目前可用模型，每次按所選模型先報價再確認；不會自動連寫或背景整理記憶。單次參考容量沿用帳號權益。尚不支援 DOCX／PDF 匯入和全書語義檢索，不保證百萬字無偏移。作品預設私密。')}</p></details>;
++  const validAutoTarget=autoTarget!==''&&Number.isInteger(autoTarget)&&autoTarget>=500&&autoTarget<=5000;
++  const autoBlocked=busy||dirty||!!active||pendingReview||!modelReady;
++  const autoProcess=tr('每章依次拟大纲、写正文、检查并修订，自动保存。','Each chapter is outlined, written, reviewed, revised and saved automatically.','每章依序擬大綱、寫正文、檢查並修訂，自動儲存。');
++  const autopilot = work ? <details className="novel-autopilot" open={pipelineRunning||autoOpen||undefined}>
++    <summary className="novel-autopilot-head">
++      <Sparkles size={16} aria-hidden="true"/><strong>{tr('自动写作','Auto writing','自動寫作')}</strong>
++      <span className={!pipeline&&!autoOpen?'novel-auto-caption':undefined}>{pipelineRunning&&pipeline?runStepLabels[pipeline.step||'outline']+' · '+pipeline.completedRounds+'/'+pipeline.rounds
++        :autoOpen?tr('待确认','Confirm cost','待確認'):pipeline?runStatusText(pipeline):tr('按章连写','Write chapters','按章連寫')}</span>
++    </summary>
++    <div className="novel-auto-body">
++      {pipeline?.status==='running'?<>
++        <p role="status">{pipelineChapter||tr('第 ','Chapter ','第 ')+Math.min(pipeline.completedRounds+1,pipeline.rounds)+tr(' 章','',' 章')} · {runStepLabels[pipeline.step||'outline']}</p>
++        <p>{tr('已用','Used','已用')} {pipeline.spentEnergy.toFixed(1)} {tr('元气','energy','元氣')}</p>
++        {pipelineTask?.previewText&&<p className="novel-autopilot-preview">{pipelineTask.previewText.slice(-240)}</p>}
++        <div className="novel-autopilot-actions">
++          <button disabled={busy||pipeline.stopRequested} onClick={()=>void stopAuto()}>{pipeline.stopRequested?tr('正在停止…','Stopping…','正在停止…'):tr('本步完成后停止','Stop after this step','本步完成後停止')}</button>
++        </div>
++        <small>{tr('结束后正文自动刷新。','The manuscript refreshes when finished.','結束後正文自動更新。')}</small>
++      </>:autoOpen&&autoEstimate?<div className="novel-auto-confirm" ref={autoConfirmRef}>
++        <div className="novel-budget-line"><span>{tr('预计最多','Estimated max','預計最多')}</span><strong>{autoEstimate.totalMax} {tr('元气','energy','元氣')}</strong></div>
++        <p>{modelName(modelId)} · {autoEstimate.rounds} {tr('章','chapters','章')} · {tr('每章约 ','About ','每章約 ')}{autoEstimate.target} {tr('字','characters each','字')}</p>
++        <p>{autoEstimate.willCreateChapter?tr('本章已有正文，从新章节开始。','This chapter has prose. Writing starts in a new chapter.','本章已有正文，從新章節開始。'):tr('从《'+autoEstimate.startChapterTitle+'》开始。','Starts at “'+autoEstimate.startChapterTitle+'”.','從《'+autoEstimate.startChapterTitle+'》開始。')}</p>
++        <p>{autoProcess}</p>
++        <p>{tr('按实际用量结算，余额不足时自动停止。','Billed by usage. Writing stops if energy runs out.','按實際用量結算，餘額不足時自動停止。')}</p>
++        <div className="novel-confirm-actions">
++          <button disabled={busy} onClick={()=>{setAutoEstimate(null);setAutoOpen(false);}}>{tr('取消','Cancel','取消')}</button>
++          <button className="primary" disabled={autoBlocked} onClick={()=>void startAuto()}>{tr('确认开始','Confirm and start','確認開始')}</button>
++        </div>
++      </div>:<>
++        <p>{autoProcess}{' '}{tr('只写空章节，已有正文会另起新章。','Only empty chapters are used. Existing prose is left intact.','只寫空章節，已有正文會另起新章。')}</p>
++        <div className="novel-autopilot-actions novel-auto-fields">
++          <label>{tr('章数','Chapters','章數')}
++            <select value={autoRounds} disabled={busy} onChange={e=>setAutoRounds(Number(e.target.value))}>
++              {Array.from({length:10},(_,i)=><option value={i+1} key={i}>{i+1}</option>)}
++            </select>
++          </label>
++          <label>{tr('每章字数','Chars per chapter','每章字數')}
++            <input type="number" inputMode="numeric" min={500} max={5000} step={1} value={autoTarget} aria-invalid={!validAutoTarget} disabled={busy}
++              onChange={e=>setAutoTarget(e.target.value===''?'':Number(e.target.value))}/>
++          </label>
++        </div>
++        {!validAutoTarget&&<p role="status">{tr('每章可填 500 到 5000 字的整数。','Enter 500 to 5,000 characters per chapter.','每章可填 500 到 5000 字的整數。')}</p>}
++        {modelPicker}
++        {dirty&&<small>{tr('请先保存当前修改。','Save your changes first.','請先儲存目前修改。')}</small>}
++        {pendingTask&&<button className="novel-open-result" onClick={()=>viewResult(pendingTask)}>{tr('先查看待处理的结果','Review the pending result','先查看待處理的結果')}</button>}
++        <div className="novel-autopilot-actions">
++          <button className="primary" disabled={autoBlocked||!validAutoTarget} onClick={()=>void estimateAuto()}>{tr('预估消耗','Estimate cost','預估消耗')}</button>
++          <small>{tr('确认后才开始。','Starts after confirmation.','確認後才開始。')}</small>
++        </div>
++        {pipeline&&<small>{tr('上次','Last run','上次')} · {runStatusText(pipeline)} · {pipeline.completedRounds}/{pipeline.rounds} {tr('章','chapters','章')}{pipeline.note?' · '+errorText(pipeline.note):''}{pipeline.error?' · '+errorText(pipeline.error):''}</small>}
++      </>}
++    </div>
++  </details> : null;
++  const betaHelp = <details className="novel-help novel-panel">
++    <summary><Info size={17} aria-hidden="true"/><span>{tr('使用与费用','How it works and costs','使用與費用')}</span></summary>
++    <p>{tr('作品默认私密，可恢复旧版本。支持粘贴或导入 TXT，导出 TXT、JSON。暂不支持 DOCX、PDF。','Works are private by default. You can restore versions, paste or import TXT, and export TXT or JSON. DOCX and PDF are not supported.','作品預設私密，可還原舊版本。支援貼上或匯入 TXT，匯出 TXT、JSON。暫不支援 DOCX、PDF。')}</p>
++    <p>{tr('AI 按所选模型报价，确认后才开始。自动写作会先显示预计费用上限，确认后可连续写多章。','Confirm the quote for your chosen model before writing. Auto writing can run for several chapters after you confirm its estimated maximum cost.','AI 依所選模型報價，確認後才開始。自動寫作會先顯示預估費用上限，確認後可連續寫多章。')}</p>
++    <p>{tr('每次能参考的内容取决于账号容量。记忆需手动整理，暂不支持全书语义检索。','How much text the model can use depends on your account. Update memories manually. Full-book semantic search is unavailable.','每次能參考的內容取決於帳號容量。記憶需手動整理，暫不支援全書語意檢索。')}</p>
++  </details>;
+   function rememberReadingPosition(){
+     readingPosition.current=null;
+     if(view!=='write'||!reading||inlineTools||reviewTask)return;
+     const top=(document.querySelector('.novel-header')?.getBoundingClientRect().bottom||0)+8;
+     const bottom=document.querySelector('.novel-reading-tools')?.getBoundingClientRect().top||window.innerHeight;
+-    const visible=Array.from(document.querySelectorAll<HTMLElement>('[data-novel-paragraph-text]')).filter(el=>{const box=el.getBoundingClientRect();return box.bottom>top&&box.top<bottom;});
+-    const paragraph=visible.find(el=>el.getBoundingClientRect().top>=top)||visible[0];
++    let paragraph:HTMLElement|undefined;
++    for(const el of document.querySelectorAll<HTMLElement>('[data-novel-paragraph-text]')){
++      const box=el.getBoundingClientRect();
++      if(box.top>=bottom)break;
++      if(box.bottom<=top)continue;
++      paragraph=el;
++      if(box.top>=top)break;
++    }
+     if(paragraph)readingPosition.current={start:paragraph.dataset.novelParagraphText!,top:paragraph.getBoundingClientRect().top};
+   }
+-  function beginSelection(){rememberReadingPosition();setAppliedReview(undefined);setAction('rewrite');setQuote(null);setSelection(undefined);setAnchor(null);setReading(true);setInlineTools(false);setView('write');setReviewId('');setPicking(true);}
+-  function openTool(id:NovelAction){if(id==='rewrite'){beginSelection();return;}setPicking(false);setAppliedReview(undefined);setAction(id);setQuote(null);setView('write');setInlineTools(true);}
++  function resumeSelection(){
++    if(selection)readingPosition.current={start:String(selection.start),top:78};
++    setInlineTools(false);setReading(true);setPicking(true);
++  }
++  function beginSelection(){
++    if(view==='write'&&!inlineTools)toolOrigin.current=window.scrollY;
++    rememberReadingPosition();
++    if(selection&&inlineTools)readingPosition.current={start:String(selection.start),top:78};
++    setAppliedReview(undefined);setAction('rewrite');setQuote(null);setSelection(undefined);setAnchor(null);setReading(true);setInlineTools(false);setView('write');setReviewId('');setPicking(true);}
++  function openTool(id:NovelAction){if(view==='write'&&!inlineTools)toolOrigin.current=window.scrollY;if(id==='rewrite'){beginSelection();return;}setPicking(false);setAppliedReview(undefined);setAction(id);setQuote(null);setView('write');setInlineTools(true);}
+   function applyInstruction(source:NovelTaskUpdate,mode:'extend'|'revise'){
+     if(source.action==='outline')return mode==='revise'
+       ?tr('按已保存的大纲改写本章，保留原有情节骨架。','Revise this chapter to follow the saved outline, keeping its existing plot.','按已儲存的大綱改寫本章，保留原有情節主線。')
+@@ -357,11 +720,14 @@ export default function NovelPage() {
+   }
+   async function openNextChapter(w:NovelWork,nextId:string){
+     if(owner.current!==token)return;
+-    skipChapterReset.current=true;
++    const next=w.chapters.find(c=>c.id===nextId);
++    if(!next)return;
++    const planNext=!novelText(next).trim();
++    skipChapterReset.current=planNext;
++    setInstructions({});setAppliedReview(undefined);setFollowPlan(false);
+     install(w,nextId);
+     setView('write');
+-    const next=w.chapters.find(c=>c.id===nextId);
+-    if(!next||novelText(next).trim())return;
++    if(!planNext)return;
+     const note=tr('根据已经写好的章节，规划本章要发生的事。','Plan this chapter from the chapters already written.','根據已經寫好的章節，規劃本章要發生的事。');
+     const q=await request<NovelTask>('/'+w.id+'/quote',{chapterId:nextId,action:'outline',instruction:note,modelId});
+     if(owner.current!==token)return;
+@@ -397,9 +763,11 @@ export default function NovelPage() {
+       if(owner.current===token)install(w);
+     });
+   }
+-  async function deleteChapter(c:NovelChapter){
+-    if(!work||work.chapters.length<=1)return;
+-    if(!window.confirm(tr('删除《'+c.title+'》？这一章的正文和所有版本会永久删除，生成记录和账单保留。','Delete “'+c.title+'”? Its text and revisions are permanently removed; generation records and receipts remain.','刪除《'+c.title+'》？這一章的正文和所有版本會永久刪除，生成紀錄和帳單保留。')))return;
++  async function deleteChapter(c:NovelChapter, revision:number){
++    const live = workRef.current;
++    if(!work||!live||work.id!==live.id||owner.current!==token||busy||dirty||reviewTask||pipelineRunning)return;
++    if(live.chapters.length<=1||work.revision!==revision||live.revision!==revision)return;
++    if(!live.chapters.some(chapter=>chapter.id===c.id&&chapter.current===c.current))return;
+     const index=work.chapters.findIndex(x=>x.id===c.id);
+     await perform(async()=>{
+       const w=await request<NovelWork>('/'+work.id,{expectedRevision:work.revision,deleteChapterId:c.id},'PATCH');
+@@ -410,14 +778,14 @@ export default function NovelPage() {
+     });
+   }
+   async function estimateAuto(){
+-    if(!work)return;
++    if(!work||!validAutoTarget||autoBlocked)return;
+     await perform(async()=>{
+       const e=await request<NovelPipelineEstimate>('/'+work.id+'/pipeline/estimate',{chapterId,rounds:autoRounds,target:autoTarget,followPlan:false,modelId});
+       if(owner.current===token){setAutoEstimate(e);setAutoOpen(true);}
+     });
+   }
+   async function startAuto(){
+-    if(!work)return;
++    if(!work||!autoEstimate||!validAutoTarget||autoBlocked)return;
+     await perform(async()=>{
+       const r=await request<NovelRun>('/'+work.id+'/pipeline/start',{chapterId,rounds:autoRounds,target:autoTarget,followPlan:false,modelId});
+       if(owner.current!==token)return;
+@@ -460,7 +828,7 @@ export default function NovelPage() {
+         if ((!newTitle && !uploadText) || confirmDiscard()) setCreateOpen(false);
+         break;
+       case 'trash': setShowTrash(false); break;
+-      case 'write': setView('write'); window.scrollTo({ top: 0 }); break;
++      case 'write': showPanel('write'); break;
+       case 'review': setReviewId(''); break;
+       case 'selection':
+         rememberReadingPosition();
+@@ -468,50 +836,216 @@ export default function NovelPage() {
+         break;
+       case 'estimate': setAutoEstimate(null); setAutoOpen(false); break;
+       case 'quote': setQuote(null); break;
+-      case 'resume-selection': setInlineTools(false); setReading(true); setPicking(true); break;
+-      case 'tools': setInlineTools(false); break;
+-      case 'focus': setFocus(false); break;
++      case 'resume-selection': resumeSelection(); break;
++      case 'tools': closeTools(); break;
++      case 'focus': rememberReadingPosition(); setFocus(false); break;
+       case 'shelf':
+-        // The library may still contain an unimported preview behind the manuscript tab.
+-        if (!dirty && uploadOpen && uploadText && !confirmDiscard()) return true;
+-        goShelf(); // Handles the manuscript's unsaved-changes check.
++        goShelf();
+         break;
+     }
+     return true; // A declined discard also consumes this Back.
+   }, -10));
+-  return <main className={`novel-page ${work?'has-work':''} ${focus?'is-focused':''} ${reviewTask?'has-review':''} ${inlineTools?'has-inline-tools':''} ${picking?'is-picking':''}`} data-view={view}>
++  return <main className={`novel-page ${work?'has-work':''} ${focus?'is-focused':''} ${reviewTask?'has-review':''} ${inlineTools?'has-inline-tools':''} ${picking?'is-picking':''}`} data-view={view} data-keyboard={keyboard}
++    onFocusCapture={e=>setFieldFocused(e.target.matches('input,textarea'))}
++    onBlurCapture={()=>setFieldFocused(false)}>
+     <header className="novel-header">
+-      <div className="novel-brand"><Link className="novel-back" aria-label={tr('返回小愈','Back to Xiaoyu')} to="/" onClick={e=>{if(!allowLeave())e.preventDefault();}}><ArrowLeft size={19}/></Link><Feather className="novel-brand-icon" size={23} aria-hidden="true"/><h1>{tr('小说共写','Novel co-writing','小說共寫')}</h1><span className="novel-beta">{tr('测试版','Beta','測試版')}</span></div>
+-      <div className="novel-header-actions">{work&&<><button className="novel-shelf-back" disabled={busy} onClick={goShelf}><FolderOpen size={16}/>{tr('作品','Works','作品')}</button><span className="novel-save-state">{dirty?tr('未保存','Unsaved','未儲存'):tr('已保存','Saved','已儲存')}</span>{saveButton}<button className="novel-focus" aria-pressed={focus} onClick={()=>{setFocus(!focus);setView('write');}}>{focus?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>} {focus?tr('退出专注','Exit focus','退出專注'):tr('专注写作','Focus','專注寫作')}</button></>}<details className="novel-language"><summary aria-label={tr('语言','Language','語言')}>{lang==='en'?'EN':lang==='zh-TW'?'繁':'简'}</summary><LangSwitch onChange={()=>redraw(n=>n+1)}/></details></div>
++      <div className="novel-brand">
++        {work ? <>
++          <button className="novel-shelf-back" disabled={busy} onClick={goShelf} title={tr('返回书架','Back to bookshelf','返回書架')} aria-label={tr('返回书架','Back to bookshelf','返回書架')}><ArrowLeft size={19}/></button>
++          <h1 title={draft.title}>{draft.title || tr('未命名作品','Untitled','未命名作品')}</h1>
++          <ShieldCheck size={14} aria-label={tr('仅自己可见','Private','僅自己可見')}/>
++        </> : <>
++          <Link className="novel-back" aria-label={tr('返回小愈','Back to Xiaoyu')} to="/" onClick={e=>{if(!allowLeave())e.preventDefault();}}><ArrowLeft size={19}/></Link>
++          <Feather className="novel-brand-icon" size={20} aria-hidden="true"/>
++          <h1>{tr('小说共写','Novel co-writing','小說共寫')}</h1>
++          <span className="novel-beta">{tr('测试版','Beta','測試版')}</span>
++        </>}
++      </div>
++      <div className="novel-header-actions">
++        {work&&<>
++          {saveButton}
++          <button className="novel-focus" aria-pressed={focus} aria-label={focus?tr('退出专注','Exit focus','退出專注'):tr('专注写作','Focus mode','專注寫作')}
++            onClick={()=>{rememberReadingPosition();setFocus(!focus);showPanel('write');}}>
++            {focus?<Minimize2 size={17}/>:<Maximize2 size={17}/>}
++            <span>{focus?tr('退出专注','Exit focus','退出專注'):tr('专注写作','Focus','專注寫作')}</span>
++          </button>
++        </>}
++        <LangSwitch variant="icon" className="novel-lang-button" onChange={()=>redraw(n=>n+1)}/>
++      </div>
+     </header>
+-    {!work&&<p className="novel-intro">{tr('故事由你决定，每一章都慢慢写好。','Your story, your direction. One chapter at a time.','故事由你決定，每一章都慢慢寫好。')}</p>}
+ 
+     {error&&(!reviewTask||view!=='write')&&<div role="alert" className="novel-error">{errorText(error)}</div>}
+     <p role="status" className={`novel-status ${busy||notice?'is-visible':''}`}>{busy?tr('处理中…','Working…','處理中…'):notice}</p>
+-    {!token?<section className="novel-empty"><h2>{tr('从你的故事开始','Start with your story','從你的故事開始')}</h2><p>{tr('登录后创建私密作品，保存到自己的账号。','Sign in to create and save a private work.','登入後建立私密作品，儲存到自己的帳號。')}</p><button className="primary" onClick={()=>setAuth(true)}>{tr('登录并开始','Sign in','登入並開始')}</button></section>:<>
++    {!token?<section className="novel-empty"><BookOpen size={32} aria-hidden="true"/><h2>{tr('从你的故事开始','Start with your story','從你的故事開始')}</h2><p>{tr('登录后创建私密作品，保存到自己的账号。','Sign in to create and save a private work.','登入後建立私密作品，儲存到自己的帳號。')}</p><button className="primary" onClick={()=>setAuth(true)}>{tr('登录并开始','Sign in','登入並開始')}</button></section>:<>
++
++    {!work?shelf:<><nav className="novel-mobile-nav" aria-label={tr('工作区','Workspace','工作區')}>{([['library',Files,tr('目录','Library','目錄')],['write',Feather,tr('正文','Write')],['assistant',Sparkles,tr('助手','Assistant')]] as const).map(([id,Icon,label])=><button key={id} aria-pressed={view===id} onClick={()=>{showPanel(id);}}><Icon size={19} aria-hidden="true"/>{label}{id==='assistant'&&tasks.some(t=>t.chapterId===chapterId&&t.status==='ready')&&<i aria-label={tr('有新候选','New candidate','有新候選')}/>}</button>)}</nav><div className="novel-workspace">
++      <aside className="novel-navigation" aria-label={tr('作品与章节','Works and chapters','作品與章節')}>
++        {library}
++        <NovelLibrary key={work.id} work={work} current={current} visible={view==='library'} busy={busy} dirty={dirty}
++          pipelineRunning={pipelineRunning} reviewing={!!reviewTask} chapterTitle={draft.chapterTitle} chapterText={draft.text}
++          onOpen={id=>{
++            if(id===chapterId){showPanel('write');return;}
++            if(dirty&&!confirmDiscard())return;
++            install(work,id);setView('write');
++          }}
++          onAdd={()=>void perform(async()=>{
++            const w=await request<NovelWork>('/'+work.id,{expectedRevision:work.revision,addChapter:true},'PATCH');
++            if(owner.current!==token)return;
++            install(w,w.chapters[w.chapters.length-1].id);setView('write');
++          })}
++          onDelete={(chapter,revision)=>void deleteChapter(chapter,revision)}
++          onRestore={(id,versionId,revision)=>{
++            if(workRef.current?.id!==work.id||workRef.current.revision!==revision||owner.current!==token||id!==chapterId||busy||dirty)return;
++            void perform(async()=>{
++              const w=await request<NovelWork>('/'+work.id,{expectedRevision:revision,chapterId:id,restoreRevision:versionId},'PATCH');
++              if(owner.current!==token)return;
++              install(w,id);setNotice(tr('已恢复此版本','Version restored','已恢復此版本'));
++            });
++          }}
++          exports={<>
++            <button type="button" onClick={()=>download(draft.title+'-draft.json',JSON.stringify({workId:work.id,chapterId,draft},null,2),'application/json')}>
++              <PencilLine size={16} aria-hidden="true"/><span>{tr('当前草稿','Current draft','目前草稿')}</span><b>JSON</b>
++            </button>
++            <button type="button" disabled={busy} onClick={()=>void perform(async()=>{
++              const r=await fetch('/api/novels/'+work.id+'/export',{headers:{Authorization:'Bearer '+getToken()}});
++              if(!r.ok)throw Error('NOVEL_REQUEST_FAILED');download(work.title+'.txt',await r.text());
++            })}>
++              <Download size={16} aria-hidden="true"/><span>{tr('已保存全文','Saved manuscript','已儲存全文')}</span><b>TXT</b>
++            </button>
++            <button type="button" onClick={()=>download(work.title+'.json',JSON.stringify(work,null,2),'application/json')}>
++              <Files size={16} aria-hidden="true"/><span>{tr('已保存作品备份','Saved work backup','已儲存作品備份')}</span><b>JSON</b>
++            </button>
++          </>}>
++          <details className="novel-settings novel-panel">
++            <summary><ListTree size={17} aria-hidden="true"/><span>{tr('作品设定与大纲','Settings & outline','作品設定與大綱')}</span></summary>
++            <label>{tr('人物、世界观与写作规则','Characters, world and writing rules','人物、世界觀與寫作規則')}
++              <textarea disabled={busy} rows={4} maxLength={100000} value={draft.settings} onChange={e=>edit('settings',e.target.value)}/>
++              <small>{draft.settings.length.toLocaleString()} / 100,000</small>
++            </label>
++            <label>{tr('大纲 · 未来计划','Outline · future events','大綱 · 未來計畫')}
++              <textarea disabled={busy} rows={4} maxLength={100000} value={draft.outline} onChange={e=>edit('outline',e.target.value)}/>
++              <small>{draft.outline.length.toLocaleString()} / 100,000</small>
++            </label>
++          </details>
++        </NovelLibrary>
++      </aside>
++      <section className="novel-manuscript"><div className="novel-paper">
++        {!reviewTask&&<div className="novel-document-meta">
++          <span className="novel-progress">
++            <span>{tr('第 ','Chapter ','第 ')}{(work.chapters.findIndex(c=>c.id===chapterId)+1)}{tr(' 章','',' 章')}</span>
++            <span>{draft.text.length.toLocaleString(lang)} {tr('字','chars','字')}</span>
++          </span>
++          {!picking&&<div className="novel-reading-switch" role="group" aria-label={tr('正文模式','Manuscript mode','正文模式')}>
++            <button aria-pressed={reading} onClick={()=>setReading(true)}><BookOpen size={14}/>{tr('阅读','Read','閱讀')}</button>
++            <button aria-pressed={!reading} onClick={()=>{setReading(false);requestAnimationFrame(()=>editor.current?.focus({preventScroll:true}));}}><PencilLine size={14}/>{tr('编辑','Edit','編輯')}</button>
++          </div>}
++        </div>}
++        <div className="novel-save">
++          <label>
++            <span className="novel-sr-only">{tr('章节标题','Chapter title','章節標題')}</span>
++            <textarea ref={titleField} rows={1} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.blur();}}}
++              disabled={busy||!!reviewTask||pipelineRunning} value={draft.chapterTitle} maxLength={100}
++              placeholder={tr('输入章节标题','Chapter title','輸入章節標題')} onChange={e=>edit('chapterTitle',e.target.value.replace(/[\r\n]+/g,' '))}/>
++            {!reviewTask&&<PencilLine size={15} aria-hidden="true"/>}
++          </label>
++        </div>
++        {!reviewTask&&!picking&&!inlineTools&&workflowStep!==3&&
++          <div className="novel-chapter-actions">{workflowStep===1&&<>
++            <button className="primary" disabled={locked} onClick={()=>void startTool('outline')}><ListTree size={15}/>{tr('拟本章大纲','Plan this chapter','擬本章大綱')}</button>
++            <button disabled={busy||pipelineRunning} onClick={()=>{setInlineTools(false);setReading(false);requestAnimationFrame(()=>editor.current?.focus());}}>{tr('自己写','Write myself','自己寫')}</button>
++          </>}
++          {workflowStep===2&&<>
++            <button className="primary" disabled={locked} onClick={()=>void startTool('prose',true)}>{tr('按大纲写正文','Write from outline','按大綱寫正文')}</button>
++            <button disabled={locked} onClick={()=>void startTool('outline')}>{tr('重新拟大纲','Re-plan','重新擬大綱')}</button>
++          </>}
++          {workflowStep===4&&<>
++            <button className="primary" disabled={locked} onClick={()=>void startNextChapter()}>{tr('写下一章','Next chapter','寫下一章')}</button>
++            <button disabled={locked} onClick={()=>void reopenChapter()}>{tr('重新打开本章','Reopen chapter','重新開啟本章')}</button>
++          </>}</div>}
++        {!reviewTask&&!picking&&autopilot}
+ 
+-    {!work?shelf:<><nav className="novel-mobile-nav" aria-label={tr('工作区','Workspace','工作區')}>{([['library',Files,tr('作品与设定','Library','作品與設定')],['write',Feather,tr('正文','Write')],['assistant',Sparkles,tr('助手','Assistant')]] as const).map(([id,Icon,label])=><button key={id} aria-pressed={view===id} onClick={()=>{setView(id);window.scrollTo({top:0});}}><Icon size={19} aria-hidden="true"/>{label}{id==='assistant'&&tasks.some(t=>t.chapterId===chapterId&&t.status==='ready')&&<i aria-label={tr('有新候选','New candidate','有新候選')}/>}</button>)}</nav><div className="novel-workspace">
+-      <aside className="novel-navigation" aria-label={tr('作品与章节','Works and chapters','作品與章節')}>{library}
+-      <div className="novel-section-heading"><h2>{tr('章节目录','Chapters','章節目錄')}</h2><span>{work.chapters.length}</span></div>
+-      <div className="novel-chapters">{work.chapters.map((c,index)=><div className="novel-chapter-row" key={c.id}><button className="novel-chapter-open" aria-current={chapterId===c.id?'page':undefined} disabled={busy||pipelineRunning} onClick={()=>{if(allowLeave()){install(work,c.id);setView('write');}}}><span className="novel-chapter-number">{String(index+1).padStart(2,'0')}</span><span><strong>{c.title}</strong><small>{novelText(c).length.toLocaleString()} {tr('字','characters')}{c.completedAt?' · '+tr('已完成','Done','已完成'):''}</small></span></button><button className="novel-chapter-delete" disabled={busy||pipelineRunning||dirty||!!reviewTask||work.chapters.length<=1} title={work.chapters.length<=1?tr('至少要保留一章','At least one chapter must remain','至少要保留一章'):tr('删除本章','Delete chapter','刪除本章')} aria-label={tr('删除《'+c.title+'》','Delete “'+c.title+'”','刪除《'+c.title+'》')} onClick={()=>void deleteChapter(c)}><Trash2 size={14} aria-hidden="true"/></button></div>)}</div>
+-      <button disabled={busy||dirty||pipelineRunning} onClick={()=>void perform(async()=>{const w=await request<NovelWork>('/'+work.id,{expectedRevision:work.revision,addChapter:true},'PATCH');install(w,w.chapters[w.chapters.length-1].id);setView('write');})}><Plus size={15} aria-hidden="true"/>{tr('添加章节','Add chapter','新增章節')}</button>
+-      <details className="novel-settings novel-panel"><summary><ListTree size={17} aria-hidden="true"/><span>{tr('作品设定、导入与大纲','Settings, import & outline','作品設定、匯入與大綱')}{dirty?' *':''}</span></summary><label>{tr('人物、世界观与写作规则','Characters, world and writing rules','人物、世界觀與寫作規則')}<textarea disabled={busy} rows={4} maxLength={100000} value={draft.settings} onChange={e=>edit('settings',e.target.value)}/></label><label>{tr('大纲与未来计划（不代表已发生）','Outline and future plans (not past facts)','大綱與未來計畫（不代表已發生）')}<textarea disabled={busy} rows={4} maxLength={100000} value={draft.outline} onChange={e=>edit('outline',e.target.value)}/></label></details>
+-      <details className="novel-export novel-panel"><summary><Download size={17} aria-hidden="true"/><span>{tr('导出与版本恢复','Export & restore','匯出與版本恢復')}</span></summary><label>{tr('恢复已保存版本','Restore saved revision','恢復已儲存版本')}<select value="" disabled={busy||dirty} onChange={e=>{const id=e.target.value;if(id)void perform(async()=>{install(await request<NovelWork>('/'+work.id,{expectedRevision:work.revision,chapterId,restoreRevision:id},'PATCH'));});}}><option value="">{tr('选择版本','Choose a revision','選擇版本')}</option>{current?.revisions.slice().reverse().map((r,i)=><option key={r.id} value={r.id}>{new Date(r.at).toLocaleString()} · {r.text.length} · {i===0?tr('最新','Latest'):''}</option>)}</select></label><div className="novel-export-actions"><button onClick={()=>download(draft.title+'-draft.json',JSON.stringify({workId:work.id,chapterId,draft},null,2),'application/json')}><PencilLine size={16} aria-hidden="true"/>{tr('导出当前草稿','Export current draft','匯出目前草稿')}</button><button disabled={busy} onClick={()=>void perform(async()=>{const r=await fetch('/api/novels/'+work.id+'/export',{headers:{Authorization:'Bearer '+getToken()}});if(!r.ok)throw Error('NOVEL_REQUEST_FAILED');download(work.title+'.txt',await r.text());})}><Download size={16} aria-hidden="true"/>{tr('导出已保存全文 TXT','Export saved manuscript TXT','匯出已儲存全文 TXT')}</button><button onClick={()=>download(work.title+'.json',JSON.stringify(work,null,2),'application/json')}><Files size={16} aria-hidden="true"/>{tr('备份已保存作品 JSON','Back up saved work JSON','備份已儲存作品 JSON')}</button></div></details></aside>
+-      <section className="novel-manuscript"><div className="novel-paper"><div className="novel-document-meta"><span className="novel-document-work" title={draft.title}><Feather size={15} aria-hidden="true"/><span>{draft.title}</span></span><span><ShieldCheck size={14} aria-hidden="true"/>{tr('仅自己可见','Private','僅自己可見')}</span></div><div className="novel-save"><label>{tr('章节标题','Chapter title','章節標題')}<input disabled={busy||!!reviewTask} value={draft.chapterTitle} maxLength={100} onChange={e=>edit('chapterTitle',e.target.value)}/></label></div><p className="novel-hint">{dirty?tr('有未保存修改，请保存后再使用 AI。','Unsaved changes. Save before using AI.','有未儲存修改，請儲存後再使用 AI。'):tr('已保存到账号','Saved to your account','已儲存到帳號')} · {draft.text.length} {tr('字／字符','characters','字／字元')}</p>{!reviewTask&&!picking&&!inlineTools&&<div className="novel-workflow"><p className="novel-workflow-steps" aria-hidden="true">{[tr('大纲','Outline'),tr('正文','Text'),tr('检查修改','Review'),tr('下一章','Next')].map((s,i)=><i key={s} data-active={workflowStep===i+1} data-done={workflowStep>i+1}>{s}</i>)}</p><p className="novel-workflow-hint">{workflowStep===1?tr('本章还没有内容。先拟大纲，会参考此前所有有内容的章节。','No text yet. Plan this chapter from every earlier chapter that has content.','本章還沒有內容。先擬大綱，會參考此前所有有內容的章節。'):workflowStep===2?tr('大纲已保存。按它写下本章内容。','The outline is saved. Write this chapter from it.','大綱已儲存。按它寫下本章內容。'):workflowStep===3?tr('正文已有。检查一下再收尾，或直接完成本章。','Text is ready. Review it, or finish the chapter directly.','正文已有。檢查一下再收尾，或直接完成本章。'):tr('本章已完成。写下一章，或重新打开继续修改。','Chapter completed. Start the next one, or reopen this chapter.','本章已完成。寫下一章，或重新開啟繼續修改。')}</p><div className="novel-workflow-actions">{workflowStep===1&&<><button className="primary" disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void startTool('outline')}>{tr('拟本章大纲','Plan this chapter','擬本章大綱')}</button><button disabled={busy} onClick={()=>{setInlineTools(false);setReading(false);}}>{tr('自己写','Write myself','自己寫')}</button></>}{workflowStep===2&&<><button className="primary" disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void startTool('prose',true)}>{tr('按大纲写正文','Write from outline','按大綱寫正文')}</button><button disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void startTool('outline')}>{tr('重新拟大纲','Re-plan','重新擬大綱')}</button></>}{workflowStep===3&&<><button className="primary" disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void startTool('check')}>{tr('检查本章','Review chapter','檢查本章')}</button><button disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void startTool('prose')}>{tr('接着写','Continue','接著寫')}</button><button disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void finishChapter()}>{tr('完成本章','Finish chapter','完成本章')}</button></>}{workflowStep===4&&<><button className="primary" disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void startNextChapter()}>{tr('写下一章','Next chapter','寫下一章')}</button><button disabled={busy||!!active||pendingReview||dirty||pipelineRunning} onClick={()=>void reopenChapter()}>{tr('重新打开本章','Reopen this chapter','重新開啟本章')}</button></>}</div></div>}{!reviewTask&&!picking&&autopilot}{!reviewTask&&!picking&&<div className="novel-reading-switch" role="group" aria-label={tr('正文模式','Manuscript mode','正文模式')}><button aria-pressed={!reading} onClick={()=>setReading(false)}>{tr('手动编辑','Edit text','手動編輯')}</button><button aria-pressed={reading} onClick={()=>setReading(true)}>{tr('阅读正文','Read','閱讀正文')}</button></div>}{reviewTask?<NovelInlineReview key={reviewTask.id} task={reviewTask} work={work} busy={busy} dirty={dirty} connected={streamConnected} error={view==='write'&&error?errorText(error):undefined} onBack={()=>setReviewId('')} onApplyOutline={()=>void applyReview('extend')} onApplyCheck={mode=>void applyReview(mode)} onKeep={()=>void perform(async()=>{
++        {reviewTask?<NovelInlineReview key={reviewTask.id} task={reviewTask} work={work} busy={busy} dirty={dirty} connected={streamConnected} error={view==='write'&&error?errorText(error):undefined} onBack={()=>setReviewId('')} onApplyOutline={()=>void applyReview('extend')} onApplyCheck={mode=>void applyReview(mode)} onKeep={()=>void perform(async()=>{
+         const w=await request<NovelWork>('/tasks/'+reviewTask.id+'/adopt',{});if(owner.current!==token)return;
+         install(w);setTasks(old=>old.map(t=>t.id===reviewTask.id?{...t,status:'adopted'}:t));setReviewId('');setNotice(tr('修改已保留并保存','Changes kept and saved','修改已保留並儲存'));
+       })} onDismiss={()=>void perform(async()=>{
+         const task=await request<NovelTask>('/tasks/'+reviewTask.id+'/dismiss',{});if(owner.current!==token)return;
+         setTasks(old=>old.map(t=>t.id===task.id?task:t));setReviewId('');setNotice(task.action==='check'?tr('已完成查看，可在生成记录中再次打开','Review completed; reopen it from history','已完成查看，可在生成記錄中再次開啟'):tr('未采用此次内容，原稿保留','Content discarded; original retained','未採用此次內容，原稿保留'));
+-      })}/>:<>{reading?<div className="novel-reader">{picking&&<div className="novel-pick-guide" ref={pickerRef} tabIndex={-1}><strong>{tr('第 1 步：点选要改写的段落','Step 1: choose paragraphs','第 1 步：點選要改寫的段落')}</strong><p>{tr("点方框或段落选中，无需长按；选首尾段可连选中间段落。","Tap a box or paragraph to select; no long press needed. Select the first and last paragraphs to include those between.","點方框或段落選取，無需長按；選首尾段可連選中間段落。")}</p><small>{tr('点已选段可清除重选；选好后点底部「下一步」。','Tap a selected paragraph to clear the range, then use Next when ready.','點已選段可清除重選；選好後點底部「下一步」。')}</small></div>}{paragraphs.length?paragraphs.map((p,index)=>{const selected=!!selection&&p.start>=selection.start&&p.end<=selection.end;return picking?<label className="novel-paragraph" key={p.start} data-selected={selected}><input type="checkbox" checked={selected} aria-label={tr('选择第','Select paragraph ','選擇第')+(index+1)+tr('段','','段')} onChange={()=>{if(selected){setSelection(undefined);setAnchor(null);}else{const next=anchor===null||selected?p:novelParagraphRange(draft.text,paragraphs[anchor],p);setAnchor(anchor===null||selected?index:anchor);setSelection(next);}setQuote(null);}}/><span><small>{tr('第','Paragraph ','第')+(index+1)+tr('段','','段')}</small><span className="novel-paragraph-body" data-novel-paragraph-text={p.start}>{p.text}</span></span></label>:<p className="novel-reading-paragraph" key={p.start} data-novel-paragraph-text={p.start}>{p.text}</p>}):<p>{tr('还没有正文。点「接着写」让助手起草，或点「手动编辑」自己写。','No text yet. Choose Continue for a draft, or Edit text to write yourself.','還沒有正文。點「接著寫」讓助手起草，或點「手動編輯」自己寫。')}</p>}</div>:<label className="novel-editor-label"><span className="novel-sr-only">{tr('正文','Manuscript')}</span><textarea ref={editor} disabled={busy||pipelineRunning} className="novel-editor" value={draft.text} maxLength={200000} onChange={e=>edit('text',e.target.value)} placeholder={tr('可以自己写，也可以让助手先起草一段。','Write here, or ask the assistant for a first passage.','可以自己寫，也可以讓助手先起草一段。')}/></label>}{tasks.some(t=>t.chapterId===chapterId&&['running','ready'].includes(t.status))&&<button className="novel-return-review" onClick={()=>setReviewId(null)}>{tr('查看本次生成','View current generation','查看本次生成')}</button>}</>}
+-      {!reviewTask&&<><div className="novel-reading-tools">{picking?<><div className="novel-selection-status" aria-live="polite">{selection?<><span>{tr('已选','Selected','已選')} {paragraphs.filter(p=>p.start>=selection.start&&p.end<=selection.end).length} {tr('段','paragraph(s)')} · {selection.text.length} {tr('字','characters')}</span><button onClick={()=>{setSelection(undefined);setAnchor(null);setQuote(null);}}>{tr('清除重选','Clear selection','清除重選')}</button></>:<span>{tr('还没选段落，请点正文前的方框','Tap a checkbox to select a paragraph','還沒選段落，請點正文前的方框')}</span>}</div><div className="novel-pick-actions"><button onClick={()=>{rememberReadingPosition();setPicking(false);setSelection(undefined);setAnchor(null);setQuote(null);}}>{tr('取消选段','Cancel selection','取消選段')}</button><button className="primary" disabled={!selection} onClick={()=>{setPicking(false);setInlineTools(true);}}>{tr('下一步：填写要求','Next: instructions','下一步：填寫要求')}</button></div></>:<><p className="novel-tool-caption">{tr('创作工具','Writing tools','創作工具')}</p><div className="novel-reader-actions" role="group" aria-label={tr('创作工具','Writing tools','創作工具')}>{actions.map(([id,label])=>{const Icon=toolIcons[id];return <button key={id} disabled={busy||!!active||pendingReview||pipelineRunning||(needsText(id)&&!draft.text.trim())} onClick={()=>openTool(id)}><Icon size={16} aria-hidden="true"/>{label}</button>})}</div>{!paragraphs.length&&<small>{tr('有正文后，就能改写、检查和整理记忆。设定与导入在底部「作品与设定」。','Add prose to enable rewriting, review and memory. Find settings and import in Library.','有正文後，就能改寫、檢查和整理記憶。設定與匯入在底部「作品與設定」。')}</small>}{pendingReview&&<small>{tr('先查看本次结果并完成处理，再继续。','Finish reviewing the current result first.','先查看本次結果並完成處理，再繼續。')}</small>}</>}</div>{inlineTools&&<div className="novel-inline-composer" ref={composerRef}><div className="novel-section-heading"><h2>{action==='rewrite'?tr('第 2 步：告诉我怎么改','Step 2: describe your changes','第 2 步：告訴我怎麼改'):actions.find(a=>a[0]===action)?.[1]}</h2><button onClick={()=>setInlineTools(false)}>{tr('收起','Close','收起')}</button></div>{composer}</div>}</>}
+-      </div><details className="novel-memory novel-panel"><summary><NotebookPen size={17} aria-hidden="true"/><span>{tr('本章记忆（作者确认）','Chapter memory (author-confirmed)','本章記憶（作者確認）')}{current?.memory&&current.memory.revision!==current.current?' · '+tr('需复核','Needs review','需複核'):''}</span></summary><p className="novel-hint">{tr("仅记录本章已发生事件。改正文后旧记忆失效，需编辑保存或重新整理后才供后续参考。","Records only this chapter’s events. Text edits invalidate old memory; edit and save it or summarize again before future use.","僅記錄本章已發生事件。改正文後舊記憶失效，需編輯儲存或重新整理後才供後續參考。")}</p><label>{tr('记忆内容','Memory','記憶內容')}<textarea disabled={busy} rows={3} maxLength={20000} value={draft.memory} onChange={e=>edit('memory',e.target.value)}/></label></details>{betaHelp}</section>
+-      <aside className="novel-assistant"><div className="novel-assistant-heading"><Sparkles size={20} aria-hidden="true"/><h2>{tr('作者助手','Author assistant')}</h2><span>AI</span></div>{!inlineTools?composer:<button onClick={()=>{setView('write');composerRef.current?.scrollIntoView({block:'center'});}}>{tr('在正文中继续操作','Continue in manuscript','在正文中繼續操作')}</button>}
+-      {active&&<p role="status">{tr('正在正文编辑区生成，可随时返回查看。','Generating in the editor. Return there to follow the draft.','正在正文編輯區生成，可隨時返回查看。')}</p>}
+-      <div className="novel-candidates"><div className="novel-section-heading"><h3>{tr('生成记录','Generation history','生成記錄')}</h3></div><p className="novel-hint">{tr('查看、确认或导出本章的生成结果。','Review, keep or export this chapter’s results.','查看、確認或匯出本章的生成結果。')}</p>
+-      {tasks.filter(t=>t.chapterId===chapterId).slice().sort((a,b)=>b.createdAt-a.createdAt).map(t=><div className="novel-task-row" key={t.id}><div><strong>{actions.find(a=>a[0]===t.action)?.[1]}</strong><small>{models.find(m=>m.id===t.modelId)?.name||t.model}</small><small>{t.status==='running'?tr('生成中','Generating'):t.status==='ready'?(t.action==='check'?tr('待查看','To read','待查看'):tr('待确认','Review','待確認')):t.status==='adopted'?tr('已保留','Kept'):t.status==='dismissed'?(t.action==='check'?tr('已查看','Viewed','已查看'):tr('未采用','Not kept','未採用')):tr('未完成','Failed')}</small></div><button onClick={()=>{setReviewId(t.id);setView('write');window.scrollTo({top:0});}}>{tr('查看','View')}</button>{t.text&&<button onClick={()=>download(draft.title+'-candidate.txt',t.text!)}>{tr('导出','Export','匯出')}</button>}{t.error&&<p role="alert">{errorText(t.error)}</p>}</div>)}</div><details className="novel-audit novel-panel"><summary><NotebookPen size={17} aria-hidden="true"/><span>{tr('审查：AI 大纲与建议','Review: AI outlines & notes','審查：AI 大綱與建議')}</span></summary><p className="novel-hint">{tr('每次生成的原稿都保留在这里，包括已删除的章节。','Every generated original is kept here, including deleted chapters.','每次生成的原稿都保留在這裡，包括已刪除的章節。')}</p>{auditGroups.length?auditGroups.map(g=><section className="novel-audit-group" key={g.chapterId}><h4>{g.title}</h4>{g.tasks.map(t=><details className="novel-audit-item" key={t.id}><summary><strong>{auditActionLabel(t)}</strong><small>{auditStatusLabel(t)} · {new Date(t.createdAt).toLocaleString(lang==='en'?'en-US':lang==='zh-TW'?'zh-TW':'zh-CN')}</small></summary><pre className="novel-audit-text">{t.text||tr('这次没有可查看的文本。','No readable text for this run.','這次沒有可查看的文字。')}</pre></details>)}</section>):<p className="novel-hint">{tr('还没有生成记录。','No generations yet.','還沒有生成記錄。')}</p>}</details></aside>
++      })}/>:<>{reading?<div className="novel-reader">{picking&&<div className="novel-pick-guide" ref={pickerRef} tabIndex={-1}><strong>{tr('选择改写段落','Select paragraphs','選擇改寫段落')}</strong><p>{tr('点首尾段落可连续选择，再点已选段即可清除。','Tap the first and last paragraphs for a range. Tap a selected paragraph to clear.','點首尾段落可連續選擇，再點已選段即可清除。')}</p></div>}{paragraphs.length?paragraphs.map((p,index)=>{const selected=!!selection&&p.start>=selection.start&&p.end<=selection.end;return picking?<label className="novel-paragraph" key={p.start} data-selected={selected}><input type="checkbox" checked={selected} aria-label={tr('选择第','Select paragraph ','選擇第')+(index+1)+tr('段','','段')} onChange={()=>{if(selected){setSelection(undefined);setAnchor(null);}else{const next=anchor===null||selected?p:novelParagraphRange(draft.text,paragraphs[anchor],p);setAnchor(anchor===null||selected?index:anchor);setSelection(next);}setQuote(null);}}/><span><small>{tr('第','Paragraph ','第')+(index+1)+tr('段','','段')}</small><span className="novel-paragraph-body" data-novel-paragraph-text={p.start}>{p.text}</span></span></label>:<p className="novel-reading-paragraph" key={p.start} data-novel-paragraph-text={p.start}>{p.text}</p>}):<p>{tr('点「编辑」开始写作，或用「续写」起草。','Choose Edit to write or Write for an AI draft.','點「編輯」開始寫作，或用「續寫」起草。')}</p>}</div>:<label className="novel-editor-label"><span className="novel-sr-only">{tr('正文','Manuscript')}</span><textarea ref={editor} disabled={busy||pipelineRunning} className="novel-editor" style={keyboard?{height:Math.max(108,viewport.height-94)}:undefined} value={draft.text} maxLength={200000} onChange={e=>edit('text',e.target.value)} placeholder={tr('可以自己写，也可以让助手先起草一段。','Write here, or ask the assistant for a first passage.','可以自己寫，也可以讓助手先起草一段。')}/></label>}{tasks.some(t=>t.chapterId===chapterId&&['running','ready'].includes(t.status))&&<button className="novel-return-review" onClick={()=>setReviewId(null)}>{tr('查看本次生成','View current generation','查看本次生成')}</button>}</>}
++      {!reviewTask&&<>
++        {!picking&&!inlineTools&&workflowStep===3&&<div className="novel-chapter-actions novel-chapter-end">
++          <button disabled={locked} onClick={()=>void startTool('check')}>{tr('检查预算','Review cost','檢查預算')}</button>
++          <button disabled={locked} onClick={()=>void startTool('prose')}>{tr('续写预算','Writing cost','續寫預算')}</button>
++          <button disabled={locked} onClick={()=>void finishChapter()}>{tr('完成本章','Finish','完成本章')}<ArrowRight size={14}/></button>
++        </div>}
++        <div className="novel-reading-tools">
++          {picking?<><div className="novel-selection-status" aria-live="polite">
++            {selection?<><span>{tr('已选 ','','已選 ')}{paragraphs.filter(p=>p.start>=selection.start&&p.end<=selection.end).length} {tr('段','selected')} · {selection.text.length} {tr('字','chars')}</span>
++              <button onClick={()=>{setSelection(undefined);setAnchor(null);setQuote(null);}}>{tr('重选','Clear','重選')}</button></>:<span>{tr('点选起止段落，可连续选择','Tap the first and last paragraphs','點選起止段落，可連續選擇')}</span>}
++          </div><div className="novel-pick-actions">
++            <button onClick={()=>{rememberReadingPosition();setPicking(false);setSelection(undefined);setAnchor(null);setQuote(null);}}>{tr('取消','Cancel','取消')}</button>
++            <button className="primary" disabled={!selection} onClick={()=>{setPicking(false);setInlineTools(true);}}>{tr('下一步','Next','下一步')}<ArrowRight size={15}/></button>
++          </div></>:<>
++            <div className="novel-reader-actions" role="group" aria-label={tr('创作工具','Writing tools','創作工具')}>
++              {actions.map(([id,label])=>{const Icon=toolIcons[id];return <button key={id} data-tool={id} aria-label={label} title={label}
++                disabled={busy||!!active||pendingReview||pipelineRunning||(needsText(id)&&!draft.text.trim())}
++                onClick={()=>openTool(id)}><Icon size={17} aria-hidden="true"/>{shortActions[id]}</button>})}
++            </div>
++            {pendingReview&&<small>{tr('先处理待确认的结果','Review your pending draft first','先處理待確認的結果')}</small>}
++          </>}
++        </div>
++        {inlineTools&&<div className="novel-inline-composer" ref={composerRef}>
++          <div className="novel-section-heading"><h2>{action==='rewrite'?tr('改写选段','Rewrite selection','改寫選段'):actions.find(a=>a[0]===action)?.[1]}</h2>
++            <button disabled={busy} onClick={closeTools}>{tr('收起','Close','收起')}</button>
++          </div>{composer}
++        </div>}
++      </>}
++      </div><details className="novel-memory novel-panel">
++        <summary><NotebookPen size={17} aria-hidden="true"/><span>{tr('本章记忆','Chapter memory','本章記憶')}</span>
++          {current?.memory&&(current.memory.revision!==current.current||draft.text!==novelText(current))&&<b>{tr('需复核','Review needed','需複核')}</b>}
++        </summary>
++        <p className="novel-hint">{tr('只记录已发生的事。正文改动后，请修改并保存记忆，或重新整理后确认，供后续章节参考。','Record past events only. After editing the chapter, update and save its memory or approve a new summary for later chapters.','只記錄已發生的事。正文改動後，請修改並儲存記憶，或重新整理後確認，供後續章節參考。')}</p>
++        <label><span className="sr-only">{tr('记忆内容','Memory','記憶內容')}</span>
++          <textarea disabled={busy} rows={3} maxLength={20000} value={draft.memory} placeholder={tr('记录已确认的事件和线索','Add confirmed events and clues','記錄已確認的事件與線索')} onChange={e=>edit('memory',e.target.value)}/>
++          <small>{draft.memory.length.toLocaleString()} / 20,000</small>
++        </label>
++      </details>{betaHelp}</section>
++      <aside className="novel-assistant">
++        <div className="novel-assistant-heading"><Sparkles size={19} aria-hidden="true"/><h2>{tr('作者助手','Author assistant')}</h2><span>AI</span></div>
++        {!inlineTools?composer:<button className="novel-open-result" onClick={()=>{
++          setView('write');requestAnimationFrame(()=>(quoteRef.current||composerRef.current)?.scrollIntoView({block:'center'}));
++        }}>{tr('回到正文继续','Continue in manuscript','回到正文繼續')}<ArrowUpRight size={16}/></button>}
++        {active&&<p role="status">{tr('生成中，可回正文查看。','Open the manuscript to follow generation.','生成中，可回正文查看。')}</p>}
++        <div className="novel-candidates">
++          <div className="novel-section-heading"><h3>{tr('本章生成记录','Chapter history','本章生成記錄')}</h3><span>{chapterTasks.length}</span></div>
++          {!chapterTasks.length&&<p className="novel-hint">{tr('还没有生成记录。','No generations yet.','還沒有生成記錄。')}</p>}
++          {chapterTasks.slice(0,historyExpanded?undefined:3).map(t=><div className="novel-task-row" key={t.id}>
++            <div>
++              <strong>{auditActionLabel(t)}<span data-state={t.status}>{auditStatusLabel(t)}</span></strong>
++              <small>{new Date(t.createdAt).toLocaleString(lang==='en'?'en-US':lang==='zh-TW'?'zh-TW':'zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} · {modelName(t.modelId,t.model)}</small>
++              {t.chargedEnergy!==undefined&&<small>{tr('已用','Used','已用')} {t.chargedEnergy} {tr('元气','energy','元氣')}</small>}
++            </div>
++            <button onClick={()=>viewResult(t)}>{tr('查看','View')}</button>
++            {t.text&&<button title={tr('导出','Export','匯出')} aria-label={tr('导出','Export','匯出')+' · '+auditActionLabel(t)} onClick={()=>download(draft.title+'-candidate.txt',t.text!)}><Download size={16} aria-hidden="true"/></button>}
++            {t.error&&<p role="alert">{errorText(t.error)}</p>}
++          </div>)}
++          {chapterTasks.length>3&&<button aria-expanded={historyExpanded} onClick={()=>setHistoryExpanded(v=>!v)}>
++            {historyExpanded?tr('收起记录','Show fewer','收起記錄'):tr('查看全部记录','Show all','查看全部記錄')+' ('+chapterTasks.length+')'}
++          </button>}
++        </div>
++        <details className="novel-audit novel-panel">
++          <summary><NotebookPen size={17} aria-hidden="true"/><span>{tr('全书生成原稿','All generated drafts','全書生成原稿')}</span></summary>
++          <p className="novel-hint">{tr('含已删除章节的生成记录。','Includes deleted chapters.','含已刪除章節的生成記錄。')}</p>
++          {auditGroups.length?auditGroups.map(g=><section className="novel-audit-group" key={g.chapterId}>
++            <h4>{g.title}</h4>
++            {g.tasks.map(t=><details className="novel-audit-item" key={t.id}>
++              <summary><strong>{auditActionLabel(t)}</strong><small>{auditStatusLabel(t)} · {new Date(t.createdAt).toLocaleString(lang==='en'?'en-US':lang==='zh-TW'?'zh-TW':'zh-CN')}</small></summary>
++              <pre className="novel-audit-text">{t.text||tr('这次没有可查看的文本。','No text for this run.','這次沒有可查看的文字。')}</pre>
++            </details>)}
++          </section>):<p className="novel-hint">{tr('还没有生成记录。','No generations yet.','還沒有生成記錄。')}</p>}
++        </details>
++      </aside>
+     </div></>}</>}
+-    {!work&&betaHelp}
++    {!work&&<div className="novel-shelf-help">{betaHelp}</div>}
+     <Suspense fallback={null}>{auth&&<AuthModal open onClose={()=>setAuth(false)} onLoginSuccess={()=>{setToken(getToken());setAuth(false);}} googleClientId={quota?.googleClientId} smsEnabled={quota?.smsEnabled}/ >}{pay&&<PayModal open focus="credit" onClose={()=>setPay(false)}/>}</Suspense>
+   </main>;
+ }
+diff --git a/src/pages/novel-assistant.css b/src/pages/novel-assistant.css
+new file mode 100644
+index 00000000..4066026f
+--- /dev/null
++++ b/src/pages/novel-assistant.css
+@@ -0,0 +1,159 @@
++/* Controls stay on the same paper as the draft. The inset tints mark the
++   active tool, costs awaiting consent and the passage under review. */
++.novel-page {
++  --novel-assist-tint: var(--color-primary-lighter);
++  --novel-assist-note: var(--color-muted-fg, var(--novel-muted));
++}
++@supports (color:color-mix(in srgb,red,white)) {
++  .novel-page {
++    --novel-assist-tint: color-mix(in srgb,var(--novel-accent) 8%,var(--novel-paper));
++    --novel-assist-note: color-mix(in srgb,var(--color-fg) 78%,var(--novel-paper));
++  }
++}
++.novel-page .novel-assistant,
++.novel-page .novel-inline-review,
++.novel-page .novel-autopilot,
++.novel-page .novel-brief {
++  overflow-wrap:anywhere;
++}
++.novel-page .novel-assistant-heading { gap:8px; margin-bottom:10px; }
++.novel-page .novel-assistant-heading h2 { font-size:17px; }
++.novel-page .novel-assistant-heading > span {
++  margin-inline-start:0; background:var(--novel-assist-tint); border:0;
++  font-size:11px; font-weight:650; color:var(--novel-accent);
++}
++.novel-page .novel-brief { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
++.novel-page .novel-brief .novel-action-choices {
++  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px;
++  padding:3px; border-radius:15px; background:var(--novel-assist-tint); border:0;
++}
++.novel-page .novel-brief .novel-action-choices > button {
++  min-height:54px; padding:6px 0; gap:4px; line-height:1.35;
++  font-size:13px; border:0; border-radius:12px; overflow-wrap:anywhere; color:var(--novel-assist-note);
++}
++.novel-page .novel-brief .novel-action-choices > button[aria-pressed=true] {
++  background:var(--novel-paper); color:var(--novel-accent);
++  box-shadow:0 1px 5px #0000000e,inset 0 0 0 1px var(--novel-line);
++}
++html[lang=en] .novel-page .novel-brief .novel-action-choices > button { font-size:12px; }
++.novel-page .novel-brief .novel-tool-purpose,.novel-page .novel-brief .novel-save-reminder,
++.novel-page .novel-brief .novel-unsaved-brief p,.novel-page .novel-assistant > p,
++.novel-page .novel-model-picker p,.novel-page .novel-auto-body p {
++  margin:0; font-size:13px; line-height:1.55; color:var(--novel-assist-note);
++}
++.novel-page .novel-brief label,.novel-page .novel-auto-body label {
++  display:grid; grid-template-columns:minmax(0,1fr); gap:4px; margin:0;
++  font-size:13px; font-weight:600; line-height:1.45;
++}
++.novel-page .novel-brief-field > span,.novel-page .novel-budget-line {
++  display:flex; align-items:baseline; justify-content:space-between; gap:5px 8px; flex-wrap:wrap;
++}
++.novel-page .novel-brief-field small,.novel-page .novel-estimate-action small,
++.novel-page .novel-auto-body small { color:var(--novel-assist-note); font-size:12px; line-height:1.55; font-weight:400; }
++.novel-page .novel-brief textarea,.novel-page .novel-brief select,
++.novel-page .novel-auto-body select,.novel-page .novel-auto-body input {
++  margin:0; width:100%; min-width:0; font-size:16px; font-weight:400;
++  min-height:44px; padding:8px 10px; line-height:1.45; border-radius:12px;
++  color:var(--color-fg); border:1px solid var(--novel-line); background:var(--novel-paper);
++}
++.novel-page .novel-brief textarea { min-height:82px; resize:vertical; line-height:1.55; }
++.novel-page .novel-brief textarea::placeholder { color:var(--novel-assist-note); }
++.novel-page .novel-brief select,.novel-page .novel-auto-body select { text-overflow:ellipsis; }
++.novel-page .novel-model-row { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:end; }
++.novel-page .novel-model-row .novel-model-refresh { background:var(--novel-assist-tint); color:var(--novel-accent); border:0; }
++.novel-page .novel-brief .novel-selected-passage,
++.novel-page .novel-brief .novel-apply-context,
++.novel-page .novel-brief .novel-unsaved-brief {
++  margin:0; display:flex; flex-wrap:wrap; gap:5px; justify-content:space-between; align-items:baseline;
++  font-size:13px; padding:6px 10px; border-radius:12px; background:var(--novel-assist-tint);
++}
++.novel-page .novel-selected-passage details[open] { width:100%; }
++.novel-page .novel-selected-passage details p { max-height:10em; overflow-y:auto; white-space:pre-wrap; margin:4px 0; }
++.novel-page .novel-selected-passage button,.novel-page .novel-apply-context button {
++  color:var(--novel-accent); font-weight:600; border:none; padding-inline:6px; background:transparent;
++}
++.novel-page .novel-estimate-action { display:grid; gap:6px; text-align:center; }
++.novel-page .novel-brief .novel-preview { min-height:46px; margin:0; font-size:15px; }
++.novel-page .novel-open-result { width:100%; color:var(--novel-accent); background:var(--novel-assist-tint); }
++
++/* The confirmation stays above the context disclosure, even with a long omission list. */
++.novel-page .novel-brief .novel-quote,.novel-page .novel-auto-confirm {
++  display:grid; gap:7px; background:var(--novel-assist-tint); border-radius:16px;
++  border:1px solid var(--novel-line); margin:0; padding:12px; scroll-margin-block:76px;
++}
++.novel-page .novel-budget-line { font-size:14px; font-weight:600; }
++.novel-page .novel-budget-line strong { font-size:19px; line-height:1.35; color:var(--novel-accent); font-variant-numeric:tabular-nums; }
++.novel-page .novel-quote p,.novel-page .novel-auto-confirm p { margin:0; line-height:1.5; font-size:13px; }
++.novel-page .novel-quote .novel-context-warning { font-weight:600; }
++.novel-page .novel-quote summary,.novel-page .novel-selected-passage summary,
++.novel-page .novel-original-passage summary {
++  font-size:13px; font-weight:550; min-height:42px; line-height:1.5; padding-block:11px;
++  color:var(--novel-accent); cursor:pointer;
++}
++.novel-page .novel-quote details { border-top:1px solid var(--novel-line); }
++.novel-page .novel-quote details p+p { margin-top:6px; }
++.novel-page .novel-confirm-actions { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px; }
++.novel-page .novel-confirm-actions button { padding:8px 10px; font-size:14px; min-height:44px; }
++
++.novel-page .novel-autopilot {
++  display:block; padding:0; background:var(--novel-assist-tint); margin:0 0 10px; border-radius:14px;
++}
++.novel-page .novel-autopilot summary { cursor:pointer; padding:9px 12px; min-height:46px; justify-content:flex-start; color:var(--novel-accent); }
++.novel-page .novel-autopilot summary::-webkit-details-marker { display:none; }
++.novel-page .novel-autopilot summary::after {
++  content:""; flex:none; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0;
++  transform:rotate(45deg); margin:0 2px 4px;
++}
++.novel-page .novel-autopilot[open] summary::after { transform:rotate(225deg); margin-block:4px 0; }
++.novel-page .novel-autopilot-head > strong { font-size:14px; }
++.novel-page .novel-autopilot-head > span { margin-inline-start:auto; text-align:end; color:var(--novel-assist-note); }
++.novel-page .novel-auto-body { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:0 12px 12px; }
++.novel-page .novel-auto-confirm { padding:0; border:0; background:transparent; }
++.novel-page .novel-autopilot-actions { align-items:center; }
++.novel-page .novel-autopilot-actions button { min-height:44px; font-size:14px; }
++.novel-page .novel-auto-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); align-items:end; }
++.novel-page .novel-autopilot-preview { max-height:8em; overflow-y:auto; padding:8px; border-radius:9px; background:var(--novel-paper); }
++
++.novel-page .novel-candidates { margin-top:18px; }
++.novel-page .novel-candidates .novel-section-heading { margin:14px 0 4px; }
++.novel-page .novel-candidates .novel-task-row { display:grid; grid-template-columns:minmax(0,1fr) auto 44px; align-items:center; gap:4px; padding:11px 0; }
++.novel-page .novel-task-row strong { display:flex; flex-wrap:wrap; gap:4px 7px; align-items:center; font-weight:600; }
++.novel-page .novel-task-row [data-state] { font-size:12px; font-weight:500; color:var(--novel-assist-note); }
++.novel-page .novel-task-row [data-state=ready] { color:var(--novel-accent); font-weight:650; }
++.novel-page .novel-task-row small { margin-top:3px; font-size:12px; line-height:1.4; color:var(--novel-assist-note); }
++.novel-page .novel-task-row p { grid-column:1/-1; margin:0; }
++.novel-page .novel-task-row button { min-height:44px; min-width:44px; margin:0; padding-inline:8px; font-size:13px; }
++.novel-page .novel-task-row button[title] { background:transparent; color:var(--novel-accent); border-color:transparent; }
++.novel-page .novel-candidates > button { width:100%; font-size:13px; margin:6px 0; }
++.novel-page .novel-assistant .novel-audit-text { white-space:pre-wrap; overflow-wrap:anywhere; }
++
++.novel-page .novel-review-heading,.novel-page .novel-review-switch {
++  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; margin-bottom:4px;
++}
++.novel-page .novel-review-heading button,.novel-page .novel-review-context {
++  padding:6px 9px; font-size:13px; font-weight:550; color:var(--novel-accent);
++}
++.novel-page .novel-review-context { background:var(--novel-assist-tint); border:0; }
++.novel-page .novel-review-switch { color:var(--novel-assist-note); font-size:12px; }
++.novel-page .novel-review-legend { margin:6px 0 10px; line-height:1.55; color:var(--novel-assist-note); font-size:13px; }
++.novel-page .novel-proposal-text { min-height:0; padding-bottom:0; line-height:1.9; }
++.novel-page .novel-inserted { background:var(--novel-assist-tint); color:var(--color-fg); border-bottom:1px solid var(--novel-accent); }
++.novel-page .novel-original-passage {
++  padding-inline:10px; margin:6px 0 12px; font:14px/1.7 system-ui,sans-serif;
++  white-space:normal; border-radius:12px; border:1px solid var(--novel-line);
++}
++.novel-page .novel-original-passage .novel-deleted { display:block; margin:0; padding:3px 0 10px; white-space:pre-wrap; background:none; color:var(--novel-assist-note); text-decoration:none; }
++.novel-page .novel-review-controls { position:static; padding:10px; margin-top:14px; background:var(--novel-assist-tint); box-shadow:none; }
++.novel-page .novel-review-controls > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr)); gap:6px; }
++.novel-page .novel-review-controls > .novel-review-trio { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); }
++.novel-page .novel-review-controls .novel-review-trio button:last-child { grid-column:1/-1; }
++.novel-page .novel-review-controls button { min-height:44px; padding:7px 6px; gap:4px; }
++.novel-page .novel-review-controls small { display:block; font-size:12px; line-height:1.55; margin-top:7px; color:var(--novel-assist-note); }
++.novel-page .novel-review-warning,.novel-page .novel-review-controls .novel-review-error {
++  color:var(--color-fg); background:var(--novel-assist-tint); border-inline-start:3px solid var(--novel-accent);
++}
++@media(max-width:360px) {
++  .novel-page .novel-brief .novel-action-choices > button { font-size:12px; }
++  html[lang=en] .novel-page .novel-brief .novel-action-choices > button { font-size:11px; }
++  .novel-page .novel-review-controls button svg { display:none; }
++}
+diff --git a/src/pages/novel-library.css b/src/pages/novel-library.css
+new file mode 100644
+index 00000000..3fb89f56
+--- /dev/null
++++ b/src/pages/novel-library.css
+@@ -0,0 +1,118 @@
++/* Work library. Keep every action usable in both a narrow desktop rail and the mobile tab. */
++.novel-navigation, .novel-memory {overflow-wrap:anywhere}
++.novel-navigation .novel-title-label, .novel-index-heading h2,
++.novel-navigation .novel-preview-label, .novel-chapters small span {
++  display:flex; align-items:center; gap:5px;
++}
++.novel-navigation .novel-title-label svg, .novel-navigation .novel-add-chapter,
++.novel-navigation .novel-index-heading span, .novel-navigation .novel-export-actions svg,
++.novel-navigation .novel-preview-label, .novel-navigation .novel-chapters small b,
++.novel-navigation .novel-chapters small span, .novel-version-list b {color:var(--novel-accent)}
++.novel-navigation .novel-current-work>label {margin-top:0!important}
++.novel-navigation .novel-library-actions, .novel-navigation .novel-import-actions, .novel-library-confirm footer {
++  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px
++}
++.novel-navigation .novel-library-actions button, .novel-navigation .novel-import-actions button,
++.novel-navigation .novel-library-confirm button {font-size:14px; padding:8px 6px; gap:5px; white-space:normal}
++.novel-navigation .novel-library-actions [aria-expanded=true] {color:var(--novel-accent); border-color:currentColor}
++.novel-navigation .novel-import-panel {margin-top:12px; padding-top:12px; border-top:1px solid var(--novel-line)}
++.novel-navigation .novel-upload-fields label + p, .novel-navigation .novel-upload-fields label + label,
++.novel-navigation .novel-upload-fields p + label {margin-block:9px}
++.novel-navigation .novel-upload-fields .novel-file {
++  position:relative; display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer;
++  min-height:46px; padding:7px; color:var(--novel-accent); border:1px dashed currentColor; border-radius:10px
++}
++.novel-navigation .novel-file input[type=file] {position:absolute; inset:0; margin:0; height:100%; opacity:0; cursor:pointer}
++.novel-navigation .novel-file:focus-within {outline:2px solid var(--novel-accent); outline-offset:2px}
++.novel-navigation .novel-picked-file, .novel-navigation .novel-upload-fields p,
++.novel-page .novel-memory .novel-hint, .novel-navigation .novel-revisions p {
++  color:var(--novel-muted); font-size:13px; line-height:1.6; font-weight:400
++}
++.novel-navigation .novel-upload-count strong {display:block; color:var(--novel-accent)}
++.novel-navigation .novel-upload-fields textarea[aria-invalid=true] {border-color:var(--novel-accent)}
++.novel-navigation .novel-index-heading {margin:14px 0 8px; flex-wrap:wrap}
++.novel-navigation .novel-index-heading h2 {font-size:15px; color:inherit; flex-wrap:wrap}
++.novel-navigation .novel-add-chapter {font-size:14px; padding:8px 10px; margin-inline-start:auto; gap:4px}
++.novel-navigation .novel-index-search {position:relative; display:flex; align-items:center; margin-bottom:8px}
++.novel-navigation .novel-index-search svg {color:var(--novel-muted)}
++.novel-navigation .novel-index-search>svg {position:absolute; left:12px; pointer-events:none}
++.novel-navigation .novel-index-search input {padding:9px 42px 9px 36px}
++.novel-navigation .novel-index-search input:placeholder-shown {padding-right:9px}
++.novel-navigation .novel-index-search input::-webkit-search-cancel-button {display:none}
++.novel-navigation .novel-index-search button {position:absolute; right:0; width:44px; padding:0; background:transparent; border-color:transparent}
++
++.novel-navigation .novel-chapters, .novel-navigation .novel-version-list {
++  max-height:min(44vh,28rem); overflow:auto; overscroll-behavior:contain; margin:0 0 12px; gap:6px
++}
++.novel-navigation .novel-chapter-row {
++  flex:none; align-items:center; background:var(--novel-paper); gap:0;
++  border:1px solid var(--novel-line); border-radius:12px
++}
++.novel-navigation .novel-chapter-row[data-current=true], .novel-navigation .novel-version-list [aria-current] {
++  background:color-mix(in srgb,var(--novel-accent) 7%,var(--novel-paper)); border-color:var(--novel-accent);
++  box-shadow:inset 3px 0 var(--novel-accent); opacity:1
++}
++.novel-navigation .novel-chapters .novel-chapter-open {
++  padding:9px 5px 9px 11px; gap:9px; border:0; box-shadow:none; background:transparent
++}
++.novel-navigation .novel-chapter-number {flex:none; font-size:12px; padding:0 4px; min-width:26px}
++.novel-navigation .novel-chapters strong {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-size:15px; line-height:1.45}
++.novel-navigation .novel-chapters small {display:flex; flex-wrap:wrap; align-items:center; gap:0 7px; margin-top:3px}
++.novel-navigation .novel-chapters small span {gap:2px}
++.novel-navigation .novel-chapter-delete {
++  flex:0 0 44px; padding:0; background:transparent; border-color:transparent; opacity:.8; color:var(--novel-muted)
++}
++.novel-navigation .novel-chapter-delete:disabled {opacity:.35}
++.novel-navigation .novel-chapters button:focus-visible, .novel-navigation .novel-version-list button:focus-visible {outline-offset:-3px}
++
++.novel-page .novel-memory summary b, .novel-navigation .novel-export-actions b,
++.novel-navigation .novel-revisions summary small {
++  padding:2px 6px; border-radius:6px; background:var(--color-bg); color:var(--novel-accent);
++  font-weight:600; font-size:12px; line-height:1.5; max-width:48%
++}
++.novel-page .novel-memory label small, .novel-navigation .novel-settings label small {
++  display:block; text-align:end; margin-top:4px; font-weight:400; color:var(--novel-muted); font-size:12px
++}
++.novel-navigation .novel-export-actions {grid-template-columns:minmax(0,1fr)}
++.novel-navigation .novel-export-actions>button {
++  display:grid; grid-template-columns:16px minmax(0,1fr) auto; gap:8px; align-items:center;
++  min-height:48px; padding:8px 10px; text-align:start; font-size:14px; background:transparent
++}
++.novel-navigation .novel-export-actions b {max-width:none}
++.novel-navigation .novel-revisions h3, .novel-library-confirm .novel-confirm-body h3 {font-size:15px; line-height:1.55; font-weight:600; margin:0 0 6px}
++.novel-navigation .novel-version-list {display:grid; grid-template-columns:minmax(0,1fr); margin:0}
++.novel-navigation .novel-version-list button {
++  margin:0; text-align:start; justify-content:space-between; padding:10px; font-size:13px; flex-wrap:wrap
++}
++.novel-navigation .novel-version-list small {display:block; margin-top:4px; color:var(--novel-muted); font-size:12px}
++.novel-navigation .novel-library-confirm {
++  background:var(--novel-paper); color:var(--color-fg,#243b2e); font-size:14px; overflow-wrap:anywhere
++}
++.novel-library-confirm .novel-confirm-title {padding-inline-end:0; flex:none}
++.novel-library-confirm .novel-confirm-title h2 {color:inherit; font-size:18px}
++.novel-library-confirm .novel-confirm-body {min-height:0; overflow:auto; overscroll-behavior:contain}
++.novel-library-confirm .novel-confirm-body small {font-size:13px; color:var(--novel-muted)}
++.novel-library-confirm .novel-confirm-body p {margin:6px 0; line-height:1.65}
++.novel-library-confirm .novel-version-preview {white-space:pre-wrap; font-size:16px; line-height:1.85; padding-top:10px; margin-top:12px; border-top:1px solid var(--novel-line)}
++.novel-library-confirm footer {flex:none; margin-top:12px; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
++.novel-library-confirm footer button:only-child {grid-column:1/-1}
++.novel-library-confirm footer .novel-delete-confirm {background:#ad313c; border-color:transparent; color:#fff; font-weight:600}
++@media (max-width:319px), (min-width:981px) {
++  .novel-navigation .novel-add-chapter span span {display:none}
++}
++@media (min-width:981px) {
++  .novel-navigation .novel-library-actions, .novel-navigation .novel-import-actions {grid-template-columns:minmax(0,1fr); gap:5px}
++  .novel-navigation .novel-library-actions button {min-height:40px}
++  .novel-navigation .novel-index-heading h2 {font-size:14px}
++  .novel-navigation .novel-add-chapter {padding-inline:7px}
++  .novel-navigation .novel-chapters .novel-chapter-open {display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 6px; padding-inline:10px 0}
++  .novel-navigation .novel-chapter-open>span:last-child {display:contents}
++  .novel-navigation .novel-chapters small {grid-column:1/-1}
++  .novel-navigation .novel-chapters strong {font-size:14px}
++  .novel-navigation .novel-export-actions>button {gap:6px; padding-inline:5px; font-size:13px}
++}
++@media (max-width:340px) {
++  .novel-navigation .novel-library-actions button {font-size:13px}
++  .novel-navigation .novel-chapters .novel-chapter-open {gap:6px; padding-inline:8px 2px}
++  .novel-navigation .novel-add-chapter {padding-inline:7px}
++}
+diff --git a/src/pages/novel-reading.css b/src/pages/novel-reading.css
+new file mode 100644
+index 00000000..e09f8b5c
+--- /dev/null
++++ b/src/pages/novel-reading.css
+@@ -0,0 +1,198 @@
++/* Manuscript, mode switch and shared workspace frame. */
++.novel-page {
++  --novel-dock: 0px;
++  --novel-serif: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
++  --novel-ink-soft: var(--novel-assist-note);
++  --novel-tint: var(--novel-assist-tint);
++}
++.novel-page .novel-header {
++  flex-wrap: nowrap;
++  gap: 10px;
++  padding-block: 5px;
++  z-index: 26;
++}
++.novel-header .novel-brand { gap: 7px; flex: 1; }
++.novel-header .novel-brand h1 {
++  overflow: hidden;
++  white-space: nowrap;
++  text-overflow: ellipsis;
++  letter-spacing: .01em;
++}
++.novel-header .novel-brand > svg { color: var(--novel-accent); }
++.novel-header .novel-header-actions { flex: none; gap: 6px; }
++.novel-header .novel-back,
++.novel-header .novel-shelf-back,
++.novel-header .novel-lang-button > button,
++.novel-header .novel-focus {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 42px;
++  height: 44px;
++  flex: none;
++  border-color: transparent;
++  padding: 0;
++  background: transparent;
++}
++.novel-header .novel-focus { display: inline-flex !important; width: auto; padding-inline: 10px; }
++.novel-header .novel-focus[aria-pressed=true] { color: var(--novel-accent); background: var(--novel-tint); }
++.novel-header .novel-save-button { gap: 4px; font-size: 13px; }
++.novel-header .novel-save-button.is-saved {
++  background: transparent;
++  border-color: transparent;
++  opacity: 1;
++  color: var(--novel-ink-soft);
++}
++.novel-header .novel-save-button svg { display: block; }
++.novel-header .novel-save-button.is-saved svg { color: var(--novel-accent); }
++.novel-page .novel-status.is-visible { top: 62px; width: max-content; max-width: 90%; overflow-wrap: anywhere; text-align: center; }
++.novel-page .novel-empty > svg { margin: 0 auto 12px; color: var(--novel-accent); }
++.novel-shelf-help { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
++.novel-page .novel-shelf-help .novel-panel { max-width: none; }
++.novel-page .novel-help p { margin-block: 0 10px; line-height: 1.7; }
++.novel-page .novel-paper { min-width: 0; padding-top: 16px; }
++.novel-page .novel-document-meta { gap: 6px; margin-bottom: 6px; font-size: 12px; letter-spacing: 0; }
++.novel-document-meta .novel-progress {
++  flex-wrap: wrap;
++  gap: 0 8px;
++  color: var(--novel-ink-soft);
++  font-variant-numeric: tabular-nums;
++}
++.novel-progress > span:first-child { font-weight: 650; color: var(--novel-accent); }
++.novel-page .novel-reading-switch {
++  flex: none;
++  display: flex;
++  margin: 0;
++  padding: 2px;
++  border: 0;
++  background: var(--novel-tint);
++  gap: 1px;
++}
++.novel-page .novel-reading-switch button {
++  gap: 4px;
++  min-height: 36px;
++  font-size: 13px;
++  padding: 4px 9px;
++  border-radius: 10px;
++  color: var(--novel-ink-soft);
++}
++.novel-page .novel-reading-switch button[aria-pressed=true] { color: var(--novel-accent); font-weight: 650; }
++.novel-page .novel-save label { position: relative; margin: 0 0 9px; }
++.novel-page .novel-save textarea:not(:focus) { max-height: calc(2.8em + 15px); }
++.novel-page .novel-save textarea {
++  display: block;
++  resize: none;
++  border: 0;
++  border-radius: 0;
++  border-bottom: 1px solid var(--novel-line);
++  margin: 0;
++  padding: 4px 26px 9px 0;
++  overflow: hidden;
++  background: transparent;
++  color: inherit;
++  font: 650 clamp(21px, 3.5vw, 27px)/1.4 var(--novel-serif);
++  overflow-wrap: anywhere;
++}
++.novel-save textarea:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
++.novel-save label > svg { position: absolute; right: 4px; top: 12px; color: var(--novel-ink-soft); pointer-events: none; }
++.novel-page .novel-editor { height: 45vh; height: 45dvh; margin-top: 0; overflow-wrap: anywhere; scroll-margin-top: 70px; }
++.novel-page .novel-reader { overflow-wrap: anywhere; }
++.novel-reading-paragraph:last-child { margin-bottom: 0; }
++.novel-page .novel-chapter-actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 6px;
++  margin: 0 0 12px;
++}
++.novel-page .novel-chapter-actions > button { flex: 1 1 auto; padding: 7px; font-size: 13px; line-height: 1.4; }
++.novel-page .novel-chapter-end { margin: 18px 0 0; border-top: 1px solid var(--novel-line); padding-top: 10px; gap: 2px; }
++.novel-page .novel-chapter-end > button { border-color: transparent; padding: 6px 2px; gap: 3px; }
++.novel-page .novel-chapter-end > button:last-child { background: var(--novel-tint); color: var(--novel-accent); font-weight: 650; }
++.novel-page .novel-reading-tools {
++  position: sticky;
++  bottom: calc(var(--novel-dock) + 6px);
++  margin: 10px 0 0;
++  padding: 4px;
++  background: var(--novel-paper);
++  box-shadow: 0 4px 20px #1a252214;
++}
++.novel-page .novel-reader-actions { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 2px; }
++.novel-page .novel-reader-actions > button {
++  font-size: 12px;
++  min-height: 49px;
++  gap: 4px;
++  padding: 5px 0;
++  background: transparent;
++  overflow-wrap: anywhere;
++}
++.novel-reader-actions > button svg { color: var(--novel-accent); }
++.novel-page .novel-reader-actions > button:first-child { background: var(--novel-tint); color: var(--novel-accent); }
++.novel-page .novel-reading-tools .novel-selection-status { font-size: 13px; color: inherit; padding: 0 7px; }
++.novel-page .novel-selection-status button { color: var(--novel-accent); min-height: 38px; flex-shrink: 0; }
++.novel-page .novel-pick-actions { margin-top: 3px; }
++.novel-page .novel-pick-actions button { font-size: 14px; }
++.novel-page .novel-pick-guide { border-color: var(--novel-line); background: var(--novel-tint); scroll-margin-top: 64px; }
++.novel-page .novel-pick-guide p { margin-bottom: 0; }
++.novel-page .novel-reader label.novel-paragraph { scroll-margin-block: 70px calc(var(--novel-dock) + 110px); }
++.novel-page .novel-inline-composer { margin-inline: 0; scroll-margin-block: 68px calc(var(--novel-dock) + 14px); }
++.novel-page .novel-quote { scroll-margin-block: 66px calc(var(--novel-dock) + 14px); }
++.novel-page.is-focused { --novel-dock: env(safe-area-inset-bottom,0px); }
++.novel-page.is-focused .novel-mobile-nav,
++.novel-page.is-focused .novel-memory,
++.novel-page.is-focused .novel-manuscript > .novel-help,
++.novel-page.is-focused .novel-autopilot:not([open]),
++.novel-page.is-focused:not(.is-picking) .novel-reading-tools,
++.novel-page.is-focused .novel-chapter-actions { display: none; }
++@media (max-width:980px) {
++  .novel-page.has-work:not(.is-focused) { --novel-dock: calc(53px + env(safe-area-inset-bottom,0px)); }
++  .novel-page.has-work, .novel-page.has-review[data-view=write] { padding-bottom: calc(var(--novel-dock) + 10px); }
++  .novel-shelf-help { padding-inline: 16px; }
++  /* Mask text in the gap above the dock without covering the rounded border. */
++  .novel-page:not(.is-focused) .novel-reading-tools {
++    box-shadow: 0 8px 0 var(--novel-paper), 0 4px 20px #1a252214;
++  }
++  .novel-page .novel-mobile-nav { padding: 4px 8px calc(4px + env(safe-area-inset-bottom,0px)); gap: 2px; }
++  .novel-page .novel-mobile-nav button { flex-direction: row; gap: 6px; min-height: 44px; white-space: normal; padding: 5px 2px; }
++  .novel-page .novel-mobile-nav button[aria-pressed=true] { background: var(--novel-tint); }
++  .novel-page .novel-mobile-nav i { inset-inline-end: 5px; }
++  .novel-header .novel-focus { width: 40px; padding-inline: 0; }
++  .novel-header .novel-focus span { display: none; }
++  .novel-page .novel-manuscript { max-width: 780px; margin: 0 auto; }
++  .novel-page .novel-paper { padding-top: 12px; }
++  .novel-page .novel-reader label.novel-paragraph { font-size: 16px; line-height: 1.85; padding-block: 10px; gap: 9px; margin-bottom: 10px; }
++}
++@media (max-width:540px) {
++  .novel-shelf-help { padding-inline: 12px; }
++  .novel-page .novel-header { gap: 2px; padding: 4px 7px; }
++  .novel-header .novel-brand { gap: 4px; }
++  .novel-header .novel-header-actions { gap: 1px; }
++  .novel-header .novel-save-button { font-size: 13px !important; padding: 6px !important; }
++  .novel-page .novel-paper { padding: 10px 14px 14px; border-radius: 16px; }
++  .novel-page .novel-reading-paragraph, .novel-page .novel-editor { font-size: 16px; line-height: 1.9; }
++  .novel-page .novel-reading-switch button { padding-inline: 7px; }
++  .novel-page .novel-inline-composer { padding: 8px; }
++}
++@media (max-width:360px) {
++  .novel-page .novel-manuscript { padding: 8px; }
++  .novel-page .novel-paper { padding-inline: 10px; }
++  .novel-header .novel-brand > svg, .novel-header .novel-save-button.is-saved svg { display: none; }
++  .novel-page .novel-autopilot-head .novel-auto-caption { display: none; }
++  .novel-page .novel-autopilot-head strong { margin-inline-end: auto; }
++  .novel-page .novel-reading-switch button { padding-inline: 6px; }
++  .novel-reading-switch button svg { display: none; }
++  .novel-page .novel-mobile-nav button { gap: 3px; }
++}
++@media (max-height:560px) {
++  .novel-page:not(.is-picking) .novel-reading-tools { position: static; }
++  .novel-page .novel-inline-composer { scroll-margin-top: 8px; }
++}
++
++/* Respect explicit font preferences and keep the writing area above a software keyboard. */
++html[style*="--skin-display-font:"] .novel-page .novel-save textarea { font-family: var(--skin-display-font); }
++html[style*="font-family:"] .novel-page :is(.novel-reading-paragraph, .novel-editor, .novel-paragraph) {
++  font-family: var(--skin-display-font, var(--novel-serif));
++}
++.novel-page[data-keyboard=true] .novel-mobile-nav { display: none; }
++.novel-page[data-keyboard=true] .novel-reading-tools { position: static; }
++.novel-page[data-keyboard=true] .novel-editor { min-height: 108px !important; }
++.novel-page .novel-editor:focus-visible { border-radius: 6px; outline-width: 1px; }
+diff --git a/src/pages/novel-shelf.css b/src/pages/novel-shelf.css
+index 04586ebc..6ca0fdf3 100644
+--- a/src/pages/novel-shelf.css
++++ b/src/pages/novel-shelf.css
+@@ -1,3 +1,32 @@
++.novel-shelf .novel-shelf-heading { margin-block-end: 10px; }
++.novel-shelf .novel-shelf-heading h2 {
++  display: flex;
++  align-items: center;
++  gap: 9px;
++  margin: 0;
++  font-size: clamp(21px, 5.5vw, 26px);
++}
++.novel-shelf-heading h2 small {
++  min-width: 1.85em;
++  padding: 2px 7px;
++  border: 1px solid var(--novel-line);
++  border-radius: 20px;
++  background: var(--novel-paper);
++  font: 600 13px/1.4 system-ui, sans-serif;
++  font-variant-numeric: tabular-nums;
++  color: var(--novel-accent);
++  text-align: center;
++}
++.novel-shelf .novel-shelf-heading button {
++  border-color: transparent;
++  padding-inline: 6px;
++  color: var(--novel-accent);
++  background: none;
++  font-size: 14px;
++  gap: 5px;
++}
++.novel-shelf .novel-shelf-actions { margin-bottom: 13px; }
++.novel-shelf .novel-shelf-actions [aria-pressed=true] { border-color: var(--novel-accent); color: var(--novel-accent); }
+ .novel-shelf .novel-work-grid { align-items: start; }
+ .novel-shelf .novel-work-card {
+   position: relative;
+@@ -10,22 +39,23 @@
+ .novel-shelf .novel-work-card .novel-work-open {
+   color: inherit;
+   padding: 16px 14px;
+-  padding-inline-end: 52px;
+   gap: 16px;
+   align-items: center;
+ }
+ .novel-shelf .novel-work-card .novel-work-open:focus-visible { outline: 2px solid var(--wallet-permanent); outline-offset: -4px; }
+-.novel-shelf .novel-work-card .novel-work-open:not(:disabled):hover { background: var(--wallet-panel); }
+-.novel-shelf .novel-work-cover {
++.novel-shelf .novel-work-card button.novel-work-open:not(:disabled):hover { background: var(--wallet-panel); }
++:is(.novel-shelf, .novel-trash-dialog) .novel-work-cover {
+   position: relative;
+   display: grid;
+   align-items: center;
+   flex: none;
+-  width: clamp(68px, 20vw, 84px);
++  width: clamp(59px, 18vw, 77px);
+   min-height: 0;
+   padding: 2px 2px 4px 9px;
+   color: #fff0be;
+-  background: linear-gradient(120deg, #29564e, #153732);
++  --cover-light: #29564e;
++  --cover-dark: #153732;
++  background: linear-gradient(120deg, var(--cover-light), var(--cover-dark));
+   border: none;
+   border-radius: 4px 8px 6px 3px;
+   box-shadow: 0 1px 0 #fff9df, 0 3px 0 #d1b993, 0 5px 0 #503426, 1px 9px 12px #23130830;
+@@ -48,17 +78,39 @@
+   border-block: 4px double #fdd38a;
+ }
+ .novel-work-cover > svg { display: block; width: 100%; height: auto; }
+-.novel-shelf .novel-work-cover[data-binding="1"] { background: linear-gradient(120deg, #9d4959, #5d1832); }
+-.novel-shelf .novel-work-cover[data-binding="2"] { background: linear-gradient(120deg, #345281, #172141); }
+-.novel-shelf .novel-work-cover[data-binding="3"] { background: linear-gradient(120deg, #a2552a, #572718); }
+-.novel-shelf .novel-work-info { min-width: 0; gap: 5px; }
+-.novel-shelf .novel-work-info strong { font-size: 19px; color: inherit; }
+-.novel-shelf .novel-work-info > small { color: var(--wallet-muted, var(--novel-muted)); font-variant-numeric: tabular-nums; }
++.novel-work-cover[data-binding="1"] { --cover-light: #9d4959; --cover-dark: #5d1832; }
++.novel-work-cover[data-binding="2"] { --cover-light: #345281; --cover-dark: #172141; }
++.novel-work-cover[data-binding="3"] { --cover-light: #a2552a; --cover-dark: #572718; }
++@supports (color: color-mix(in srgb, white, black)) {
++  :is(.novel-shelf, .novel-trash-dialog) .novel-work-cover {
++    background: linear-gradient(120deg, color-mix(in srgb, var(--cover-light) 80%, var(--color-primary-text)), var(--cover-dark));
++  }
++}
++.novel-shelf .novel-work-info { min-width: 0; gap: 6px; }
++.novel-shelf .novel-work-info strong {
++  display: -webkit-box;
++  -webkit-box-orient: vertical;
++  -webkit-line-clamp: 2;
++  overflow: hidden;
++  font-size: 19px;
++  color: inherit;
++  line-height: 1.4;
++}
++.novel-shelf button.novel-work-open strong { padding-inline-end: 36px; }
++.novel-shelf .novel-work-info > small {
++  display: flex;
++  align-items: center;
++  gap: 2px 10px;
++  flex-wrap: wrap;
++  color: var(--wallet-muted, var(--novel-muted));
++  font-variant-numeric: tabular-nums;
++}
++.novel-work-info > small span + span { border-inline-start: 1px solid var(--wallet-line); padding-inline-start: 10px; }
+ .novel-shelf .novel-work-info > span { color: var(--wallet-permanent, var(--novel-accent)); font-weight: 650; }
+ .novel-shelf .novel-work-card .novel-work-options {
+   position: absolute;
+-  inset-block-start: 9px;
+-  inset-inline-end: 8px;
++  inset-block-start: 4px;
++  inset-inline-end: 4px;
+   width: 44px;
+   min-height: 44px;
+   padding: 0;
+@@ -66,18 +118,32 @@
+   background: transparent;
+   color: var(--wallet-ink, var(--color-fg));
+ }
+-.novel-shelf .novel-work-card .novel-work-options:is(:hover, [data-state=open]) { background: var(--wallet-panel); }
++.novel-shelf .novel-work-card .novel-work-options:is(:hover, [data-state=open]) { background: var(--wallet-control); }
++.novel-shelf .novel-work-card .novel-work-options:focus-visible { outline-color: var(--wallet-permanent); outline-offset: -3px; }
+ .novel-work-menu {
+   z-index: 100;
+   padding: 5px;
+   min-width: 146px;
+-  max-width: calc(100vw - 24px);
++  max-width: min(240px, calc(100vw - 24px));
++  max-height: var(--radix-dropdown-menu-content-available-height);
++  overflow-y: auto;
++  overscroll-behavior: contain;
+   background: var(--wallet-paper, var(--color-surface));
+   border: 1px solid var(--wallet-line, var(--color-border));
+   border-radius: 16px;
+   box-shadow: 0 10px 30px #15152226, 0 2px 4px #15152210;
+   color: var(--wallet-ink, var(--color-fg));
+ }
++.novel-work-menu > :first-child {
++  display: -webkit-box;
++  -webkit-line-clamp: 2;
++  -webkit-box-orient: vertical;
++  overflow: hidden;
++  overflow-wrap: anywhere;
++  color: var(--wallet-muted);
++  padding: 6px 12px;
++  font-size: 13px;
++}
+ .novel-work-menu [role=menuitem] {
+   min-height: 44px;
+   padding: 8px 12px;
+@@ -90,12 +156,96 @@
+ }
+ .novel-work-menu [data-highlighted] { background: var(--wallet-panel); outline: 2px solid var(--wallet-permanent); outline-offset: -2px; }
+ .novel-work-menu [role=menuitem]:last-child { color: var(--wallet-limited, var(--color-primary-text)); }
+-.novel-shelf :is(.novel-work-manage, .novel-rename-form) { background: var(--novel-paper); color: var(--color-fg); }
+-@media (max-width: 430px) {
+-  .novel-shelf .novel-shelf-actions { display: grid; grid-template-columns: 1.1fr 1.25fr .9fr; }
++.novel-shelf .novel-work-manage { background: var(--wallet-control); border-color: var(--wallet-line); color: var(--wallet-permanent); }
++.novel-shelf .novel-rename-form {
++  display: grid;
++  grid-template-columns: 1fr 1.4fr;
++  gap: 12px 8px;
++  background: var(--novel-paper);
++  color: var(--color-fg);
++}
++.novel-shelf .novel-rename-form > label { grid-column: 1 / -1; margin: 0; }
++.novel-shelf .novel-rename-form > button { margin: 0; padding-inline: 6px; font-size: 14px; }
++.novel-shelf .novel-create-form { margin-inline: auto; border-color: var(--novel-line); border-radius: 18px; }
++.novel-shelf .novel-create-form > .novel-section-heading {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  padding-bottom: 6px;
++  margin: 0 0 10px;
++  border-bottom: 1px solid var(--novel-line);
++}
++.novel-shelf .novel-section-heading > button { color: var(--novel-accent); border-color: transparent; padding-inline: 8px; }
++.novel-shelf :is(.novel-create-form, .novel-rename-form) :is(input, select, textarea) {
++  min-height: 44px;
++  font-size: 16px;
++  max-width: 100%;
++  scroll-margin-block: 72px;
++}
++.novel-shelf .novel-file {
++  position: relative;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  min-height: 46px;
++  border-radius: 10px;
++  border: 1px dashed var(--novel-accent);
++  background: var(--color-bg);
++  color: var(--novel-accent);
++  font-weight: 600;
++}
++.novel-shelf .novel-file:focus-within { outline: 2px solid var(--novel-accent); outline-offset: 2px; }
++.novel-shelf .novel-file > input {
++  position: absolute;
++  inset: 0;
++  margin: 0;
++  height: 100%;
++  opacity: 0;
++  cursor: pointer;
++}
++.novel-shelf .novel-upload-count { margin-block: 0; font-variant-numeric: tabular-nums; text-align: end; }
++.novel-shelf .novel-upload-count strong { display: block; }
++.novel-shelf .novel-upload-fields textarea[aria-invalid=true] { border: 2px solid var(--novel-accent); }
++.novel-shelf .novel-picked-file { font-size: 13px; overflow-wrap: anywhere; }
++.novel-shelf .novel-upload-shortcut { font-size: 14px !important; color: var(--novel-accent); }
++.novel-shelf-empty h3 { color: var(--color-fg); }
++.novel-shelf-empty p { max-width: 23em; margin-inline: auto; text-wrap: balance; }
++.novel-shelf-books { display: flex; align-items: flex-end; justify-content: center; padding: 14px 0 22px; }
++.novel-shelf-books .novel-work-cover:first-child { transform: translate(20%, 9%) rotate(-14deg); }
++.novel-shelf-books .novel-work-cover:nth-child(2) { z-index: 1; }
++.novel-shelf-books .novel-work-cover:last-child { transform: translate(-20%, 9%) rotate(14deg); }
++.novel-trash-dialog.skin-scene {
++  border: 1px solid var(--wallet-line);
++  color: var(--wallet-ink);
++  background: var(--wallet-paper);
++  overflow-wrap: anywhere;
++}
++.novel-trash-dialog .novel-trash-heading { padding-inline: 0; }
++.novel-trash-dialog .novel-trash-heading h2 { color: inherit; }
++.novel-trash-work { display: flex; align-items: center; gap: 14px; padding: 12px 12px 16px; border-radius: 12px; background: var(--wallet-panel); }
++.novel-trash-work strong { min-width: 0; font: 600 17px/1.45 Georgia, 'Songti SC', serif; }
++.novel-trash-dialog .novel-trash-work .novel-work-cover { width: 49px; }
++.novel-trash-dialog p { margin-block: 12px 16px; font-size: 14px; line-height: 1.6; color: var(--wallet-muted); }
++.novel-trash-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
++.novel-trash-actions button {
++  min-height: 44px;
++  padding: 7px 5px;
++  color: inherit;
++  border-radius: 10px;
++  border: 1px solid var(--wallet-outline);
++  font-size: 14px;
++}
++.novel-trash-actions button + button { background: var(--wallet-action); color: var(--wallet-action-ink); border-color: transparent; font-weight: 600; }
++.novel-trash-actions button:focus-visible { outline: 2px solid var(--wallet-permanent); outline-offset: 2px; }
++@media (max-width: 540px) {
++  .novel-shelf .novel-shelf-actions { display: grid; grid-template-columns: 1.12fr 1.24fr .9fr; }
+   .novel-shelf .novel-shelf-actions > button { padding: 6px 4px; gap: 4px; font-size: 13px; margin-inline: 0; }
+ }
+ @media (max-width: 359px) {
++  .novel-shelf .novel-shelf-heading { gap: 5px; }
++  .novel-shelf .novel-shelf-heading h2 { font-size: 19px; gap: 6px; }
++  .novel-shelf .novel-shelf-heading button { padding-inline: 2px; font-size: 13px; }
++  .novel-shelf .novel-shelf-actions > button > svg { display: none; }
+   .novel-shelf .novel-work-card .novel-work-open { padding-inline-start: 11px; gap: 11px; }
+   .novel-shelf .novel-work-info strong { font-size: 17px; }
+ }
