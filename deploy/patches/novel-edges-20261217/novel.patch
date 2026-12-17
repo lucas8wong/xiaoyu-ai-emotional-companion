@@ -1,0 +1,579 @@
+diff --git a/src/components/NovelBookplate.tsx b/src/components/NovelBookplate.tsx
+index fa7631a2..9da4873e 100644
+--- a/src/components/NovelBookplate.tsx
++++ b/src/components/NovelBookplate.tsx
+@@ -72,7 +72,7 @@ export function NovelWorkMenu({ workId, title, label, rename, remove, question,
+       </DropdownMenu.Portal>
+     </DropdownMenu.Root>
+     {confirming && createPortal(
+-      <Modal title={question} panelRef={panel} showClose={false} width="max-w-sm" padding="p-4" onClose={dismiss}
++      <Modal title={question} panelRef={panel} showClose={false} width="max-w-sm" padding="p-3 sm:p-4" onClose={dismiss}
+         panelClassName="novel-trash-dialog skin-scene" headerClassName="novel-trash-heading">
+         <div className="novel-trash-work"><NovelBookplate workId={workId}/><strong>{title}</strong></div>
+         <p>{explanation}</p>
+diff --git a/src/components/novel-review.css b/src/components/novel-review.css
+index 9d4cb2b3..120fc897 100644
+--- a/src/components/novel-review.css
++++ b/src/components/novel-review.css
+@@ -1,20 +1,22 @@
+ .novel-page .novel-inline-review {
+   --review-header: 55px;
++  --review-header: max(55px, calc(34px + 1.05rem));
+   overflow-wrap: anywhere;
+ }
+ .novel-page .novel-inline-review .novel-review-switch[data-long=true] {
+   position: sticky;
+   top: var(--review-header);
+   z-index: 8;
+-  display: grid;
+-  grid-auto-columns: minmax(0,1fr);
+-  grid-auto-flow: column;
++  display: flex;
++  flex-wrap: nowrap;
++  align-items: stretch;
+   gap: 4px;
+   padding: 4px 0;
+   background: var(--novel-paper);
+   border-bottom: 1px solid var(--novel-line);
+ }
+ .novel-page .novel-inline-review .novel-review-switch button {
++  flex: 1 1 auto;
+   padding: 6px 3px;
+   min-height: 44px;
+   font-weight: 550;
+@@ -34,17 +36,46 @@
+ .novel-page .novel-inline-review :is(.novel-original-passage,.novel-review-controls,.novel-review-error) {
+   scroll-margin-block: calc(var(--review-header) + 64px) calc(var(--novel-dock, 0px) + 14px);
+ }
+-.novel-page .novel-inline-review .novel-review-count { float: right; color: var(--novel-assist-note); font-size: 12px; margin-inline-start: 8px; }
++.novel-page .novel-inline-review .novel-review-count { float: right; color: var(--novel-assist-note); font-size: 12px; margin-inline-start: 8px; line-height: 1.45; }
++.novel-page .novel-inline-review .novel-review-controls > p { margin: 0 0 7px; line-height: 1.45; font-size: 13px; }
++.novel-page .novel-inline-review .novel-review-controls > [role=status] { overflow-wrap: normal; }
++.novel-page .novel-inline-review .novel-review-controls .novel-review-warning {
++  clear: both; font-weight: 400; padding: 5px 8px; font-size: 12px;
++}
+ .novel-page .novel-inline-review .novel-review-controls > div { clear: both; }
+-.novel-page .novel-inline-review .novel-review-controls small { clear: both; margin: 0 0 8px; }
++.novel-page .novel-inline-review .novel-review-controls small { clear: both; margin: 0 0 8px; line-height: 1.4; }
++.novel-page .novel-inline-review .novel-review-controls button { padding: 6px 4px; font-size: 13px; line-height: 1.3; }
+ .novel-page .novel-inline-review .novel-original-passage p { white-space: pre-wrap; }
+ .novel-page .novel-inline-review .novel-inserted { border-bottom: none; }
+ @media (max-width:540px) {
+-  .novel-page .novel-inline-review { --review-header: 53px; }
++  .novel-page .novel-inline-review { --review-header: 53px; --review-header: max(53px, calc(32px + 1.05rem)); }
+ }
+ @media (max-height:560px) {
+   .novel-page .novel-inline-review { --review-header: 0px; }
+ }
+-@media (max-width:319px) {
++@media (max-width:360px) {
+   .novel-page .novel-inline-review .novel-review-switch button { padding-inline: 1px; font-size: 12px; }
++  .novel-page .novel-inline-review .novel-review-controls { padding: 8px; }
++  .novel-page .novel-inline-review .novel-review-controls button { font-size: 12px; padding-inline: 3px; }
++}
++@media (min-width:520px) {
++  .novel-page .novel-inline-review .novel-review-controls .novel-review-trio {
++    grid-template-columns: minmax(0,.85fr) minmax(0,1.1fr) minmax(0,1.4fr);
++  }
++  .novel-page .novel-inline-review .novel-review-controls .novel-review-trio button:last-child { grid-column: auto; }
++}
++/* On a landscape phone the jump target must include the price and buttons above the dock. */
++@media (max-height:445px) {
++  .novel-page .novel-inline-review .novel-review-controls {
++    display: grid;
++    grid-template-columns: minmax(0,1fr) auto;
++    padding: 7px 9px;
++    gap: 5px 8px;
++    scroll-margin-top: 57px;
++  }
++  .novel-page .novel-inline-review .novel-review-controls > * { grid-column: 1/-1; }
++  .novel-page .novel-inline-review .novel-review-controls > [role=status] { grid-column: 1; grid-row: 1; }
++  .novel-page .novel-inline-review .novel-review-controls .novel-review-count { grid-column: 2; grid-row: 1; margin: 0; }
++  .novel-page .novel-inline-review .novel-review-controls > :is(p,small) { margin: 0; }
++  .novel-page .novel-inline-review .novel-review-controls .novel-review-warning { order: 1; }
+ }
+diff --git a/src/pages/NovelArchive.tsx b/src/pages/NovelArchive.tsx
+index a262c0ec..f97eb654 100644
+--- a/src/pages/NovelArchive.tsx
++++ b/src/pages/NovelArchive.tsx
+@@ -17,7 +17,7 @@ function ReadingDialog({title,children,close,footer,panelClass='' }:{
+   const panel=useRef<HTMLDivElement>(null);
+   useDialogFocus(true,panel,close);
+   return createPortal(<Modal title={title} panelRef={panel} onClose={close} layout="flex" width="max-w-xl"
+-    overflow="overflow-hidden" panelClassName={'novel-reading-dialog '+panelClass} closeLabel={tr('关闭','Close','關閉')}>
++    headerClassName="novel-dialog-title" padding="novel-dialog-padding" overflow="overflow-hidden" panelClassName={'novel-reading-dialog '+panelClass} closeLabel={tr('关闭','Close','關閉')}>
+     <div tabIndex={0} className="novel-dialog-content">{children}</div>
+     {footer&&<div className="novel-dialog-foot">{footer}</div>}
+   </Modal>,document.body);
+diff --git a/src/pages/NovelLibrary.tsx b/src/pages/NovelLibrary.tsx
+index 69c99384..dd10aad9 100644
+--- a/src/pages/NovelLibrary.tsx
++++ b/src/pages/NovelLibrary.tsx
+@@ -139,7 +139,7 @@ export default function NovelLibrary({ work, current, visible, busy, dirty, revi
+       </>}
+     </details>
+     {change && <Modal panelRef={panel} onClose={close} title={dialogTitle} showClose={false} layout="flex" overflow="overflow-hidden"
+-      surface={version ? 'novel-library-confirm novel-version-reader' : 'novel-library-confirm'} padding="p-4" headerClassName="novel-confirm-title">
++      surface={version ? 'novel-library-confirm novel-version-reader' : 'novel-library-confirm'} padding="p-3 sm:p-4" headerClassName="novel-confirm-title">
+       {valid && version && chosen ? <VersionReader chapter={chosen} version={version}
+         onClose={close} disabled={restoreLocked} dirty={dirty} onRestore={accept}
+         onVersion={id => setChange({...change, restoreId:id})}/> : <>
+@@ -328,7 +328,7 @@ export function NovelImportActions({ disabled, busy, replace, target, onImport,
+         onClick={() => replace ? setConfirming(true) : onImport()}>{tr('导入草稿','Import draft','匯入草稿')}</button>
+     </div>
+     {confirming && <Modal panelRef={panel} onClose={close} title={tr('替换草稿内容？','Replace draft text?','取代草稿內容？')}
+-      showClose={false} layout="flex" overflow="overflow-hidden" surface="novel-library-confirm" padding="p-4" headerClassName="novel-confirm-title">
++      showClose={false} layout="flex" overflow="overflow-hidden" surface="novel-library-confirm" padding="p-3 sm:p-4" headerClassName="novel-confirm-title">
+       <div className="novel-confirm-body">
+         <h3>{target}</h3>
+         <p>{tr('导入会替换这里的草稿内容，保存后才会更新作品。','This replaces the draft text here. Save to update your work.','匯入會取代這裡的草稿內容，儲存後才會更新作品。')}</p>
+diff --git a/src/pages/NovelPage.tsx b/src/pages/NovelPage.tsx
+index 8c51e3f9..934625e5 100644
+--- a/src/pages/NovelPage.tsx
++++ b/src/pages/NovelPage.tsx
+@@ -89,19 +89,21 @@ export default function NovelPage() {
+   const [fieldFocused,setFieldFocused]=useState(false);
+   const viewport=useVisualViewport();
+   const keyboard=useKeyboardVisible(viewport.height,viewport.inset,fieldFocused);
+-  const titleField=useRef<HTMLTextAreaElement>(null);
++  // Reserve the actual dock height, including safe-area and enlarged system text.
++  const mobileNav=useRef<HTMLElement>(null);
+   useLayoutEffect(()=>{
+-    const field=titleField.current;
+-    if(!field)return;
+-    const fit=()=>{field.style.height='auto';field.style.height=field.scrollHeight+2+'px';};
+-    fit();
+-    window.addEventListener('resize',fit);
+-    document.fonts?.addEventListener?.('loadingdone',fit);
++    const nav=mobileNav.current;
++    const root=nav?.parentElement;
++    if(!nav||!root)return;
++    const measure=()=>{if(nav.offsetHeight)root.style.setProperty('--novel-nav-height',nav.offsetHeight+'px');};
++    measure();
++    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
++    observer?.observe(nav);
+     return ()=>{
+-      window.removeEventListener('resize',fit);
+-      document.fonts?.removeEventListener?.('loadingdone',fit);
++      observer?.disconnect();
++      root.style.removeProperty('--novel-nav-height');
+     };
+-  },[draft.chapterTitle,view,focus]);
++  },[work?.id]);
+   const scrollMarks=useRef({write:0,library:0,assistant:0});
+   const toolOrigin=useRef<number|null>(null);
+   function showPanel(next:typeof view){
+@@ -948,7 +950,7 @@ export default function NovelPage() {
+     }
+     return true; // A declined discard also consumes this Back.
+   }, -10));
+-  return <main className={`novel-page ${work?'has-work':''} ${focus?'is-focused':''} ${reviewTask?'has-review':''} ${inlineTools?'has-inline-tools':''} ${picking?'is-picking':''}`} data-view={view} data-keyboard={keyboard}
++  return <main className={`novel-page ${work?'has-work':''} ${focus?'is-focused':''} ${reviewTask?'has-review':''} ${inlineTools?'has-inline-tools':''} ${picking?'is-picking':''}`} data-view={view} data-keyboard={keyboard} data-lang={lang}
+     onFocusCapture={e=>setFieldFocused(e.target.matches('input,textarea'))}
+     onBlurCapture={()=>setFieldFocused(false)}>
+     <header className="novel-header">
+@@ -990,7 +992,7 @@ export default function NovelPage() {
+     <p role="status" className={`novel-status ${busy||notice?'is-visible':''}`}>{busy?tr('处理中…','Working…','處理中…'):notice}</p>
+     {!token?<section className="novel-empty"><BookOpen size={32} aria-hidden="true"/><h2>{tr('从你的故事开始','Start with your story','從你的故事開始')}</h2><p>{tr('登录后创建私密作品，保存到自己的账号。','Sign in to create and save a private work.','登入後建立私密作品，儲存到自己的帳號。')}</p><button className="primary" onClick={()=>setAuth(true)}>{tr('登录并开始','Sign in','登入並開始')}</button></section>:<>
+ 
+-    {!work?shelf:<><nav className="novel-mobile-nav" aria-label={tr('工作区','Workspace','工作區')}>{([['library',Files,tr('目录','Library','目錄')],['write',Feather,tr('正文','Write')],['assistant',Sparkles,tr('助手','Assistant')]] as const).map(([id,Icon,label])=><button key={id} aria-pressed={view===id} onClick={()=>{showPanel(id);}}><Icon size={19} aria-hidden="true"/>{label}{id==='assistant'&&tasks.some(t=>t.chapterId===chapterId&&t.status==='ready')&&<i aria-label={tr('有新候选','New candidate','有新候選')}/>}</button>)}</nav><div className="novel-workspace">
++    {!work?shelf:<><nav ref={mobileNav} className="novel-mobile-nav" aria-label={tr('工作区','Workspace','工作區')}>{([['library',Files,tr('目录','Library','目錄')],['write',Feather,tr('正文','Write')],['assistant',Sparkles,tr('助手','Assistant')]] as const).map(([id,Icon,label])=><button key={id} aria-pressed={view===id} onClick={()=>{showPanel(id);}}><Icon size={19} aria-hidden="true"/>{label}{id==='assistant'&&tasks.some(t=>t.chapterId===chapterId&&t.status==='ready')&&<i aria-label={tr('有新候选','New candidate','有新候選')}/>}</button>)}</nav><div className="novel-workspace">
+       <aside className="novel-navigation" aria-label={tr('作品与章节','Works and chapters','作品與章節')}>
+         {library}
+         <NovelLibrary key={work.id} work={work} current={current} visible={view==='library'} busy={busy} dirty={dirty}
+@@ -1054,10 +1056,11 @@ export default function NovelPage() {
+         <div className="novel-save">
+           <label>
+             <span className="novel-sr-only">{tr('章节标题','Chapter title','章節標題')}</span>
+-            <textarea ref={titleField} rows={1} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.blur();}}}
++            <span className="novel-title-copy" data-empty={!draft.chapterTitle} aria-hidden="true"><span>{draft.chapterTitle || tr('输入章节标题','Chapter title','輸入章節標題')}</span></span>
++            <textarea rows={1} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.blur();}}}
+               disabled={busy||!!reviewTask||pipelineRunning} value={draft.chapterTitle} maxLength={100}
+               placeholder={tr('输入章节标题','Chapter title','輸入章節標題')} onChange={e=>edit('chapterTitle',e.target.value.replace(/[\r\n]+/g,' '))}/>
+-            {!reviewTask&&<PencilLine size={15} aria-hidden="true"/>}
++            {!reviewTask&&!pipelineRunning&&<PencilLine size={15} aria-hidden="true"/>}
+           </label>
+         </div>
+         {!reviewTask&&!picking&&!inlineTools&&workflowStep!==3&&
+diff --git a/src/pages/novel-archive.css b/src/pages/novel-archive.css
+index fa6dd825..f644d399 100644
+--- a/src/pages/novel-archive.css
++++ b/src/pages/novel-archive.css
+@@ -24,9 +24,13 @@
+ .novel-reading-dialog {
+   background:var(--color-surface); color:var(--color-fg); font-size:14px; line-height:1.6; overflow-wrap:anywhere; text-align:start;
+ }
+-.novel-reading-dialog>div>h2 { font-size:17px; color:var(--color-fg); line-height:1.4; }
++.novel-reading-dialog.novel-dialog-padding { padding:8px 14px 14px; }
++.novel-reading-dialog>.novel-dialog-title {
++  display:flex; align-items:center; min-height:44px; flex:none; padding-right:44px; margin-bottom:4px;
++}
++.novel-reading-dialog>.novel-dialog-title>h2 { margin:0; font-size:17px; color:var(--color-fg); line-height:1.4; }
+ .novel-reading-dialog>.novel-dialog-content {
+-  overflow-y:auto; min-height:0; overscroll-behavior:contain; padding:3px 4px 8px;
++  overflow-y:auto; min-height:0; overscroll-behavior:contain; padding:3px 0 8px;
+   scroll-padding-block:12px; border-block:1px solid var(--color-border);
+ }
+ .novel-reading-dialog h3 { font-size:15px; line-height:1.5; margin:8px 0 4px; font-weight:650; }
+@@ -34,10 +38,10 @@
+ .novel-archive-body {
+   margin:14px 0; font:16px/1.92 Georgia,"Noto Serif SC","Songti SC",serif; overflow-wrap:anywhere; white-space:pre-wrap; user-select:text;
+ }
+-.novel-dialog-foot { display:flex; flex:none; flex-wrap:wrap; gap:8px; padding-top:10px; }
++.novel-dialog-foot { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); flex:none; gap:8px; padding-top:10px; }
+ .novel-reading-dialog .novel-dialog-foot button {
+-  display:flex; align-items:center; justify-content:center; gap:6px; padding:6px 10px;
+-  flex:1 1 auto; min-height:44px; font-size:14px; border-radius:11px;
++  display:flex; align-items:center; justify-content:center; gap:5px; padding:6px;
++  min-width:0; min-height:44px; line-height:1.35; font-size:14px; border-radius:11px;
+   color:var(--color-fg); border:1px solid var(--color-border); background:var(--color-bg);
+ }
+ .novel-reading-dialog .novel-dialog-foot button.primary { background:var(--color-primary-text); color:var(--color-surface); border-color:transparent; }
+@@ -56,10 +60,20 @@
+ 
+ .novel-reading-dialog .novel-dialog-foot button.primary { font-weight:650; }
+ .novel-reading-dialog .novel-dialog-foot button:disabled { opacity:.6; }
+-.novel-reading-dialog>button[aria-label] { background:transparent; color:var(--color-muted-fg); }
++.novel-reading-dialog>button[aria-label] { top:8px; right:7px; width:44px; height:44px; background:transparent; color:var(--color-muted-fg); }
+ .novel-reading-dialog .novel-dialog-foot button:focus-visible { outline:2px solid var(--color-primary-text); outline-offset:1px; }
+-.novel-leave .novel-dialog-foot button.primary { flex-basis:100%; }
+-.novel-leave .novel-dialog-content p { margin:12px 0 4px; }
++.novel-dialog-foot button:only-child, .novel-leave .novel-dialog-foot button.primary { grid-column:1/-1; }
++.novel-dialog-foot button svg { flex:none; }
++@media(max-height:420px) {
++  .novel-reading-dialog.novel-dialog-padding { padding-block:4px 8px; }
++  .novel-reading-dialog>.novel-dialog-title { margin-bottom:0; }
++  .novel-reading-dialog>button[aria-label] { top:4px; }
++}
++@media(max-height:420px) and (min-width:510px) {
++  .novel-leave .novel-dialog-foot { grid-template-columns:1.5fr 1fr .85fr; }
++  .novel-leave .novel-dialog-foot button.primary { grid-column:auto; }
++}
++.novel-leave .novel-dialog-content p { margin:10px 0; }
+ .novel-leave .novel-dialog-foot button.novel-discard { background:transparent; }
+ .novel-leave .novel-dialog-content [role=alert] { font-weight:600; color:var(--color-primary-text); }
+ .novel-page .novel-request-error {
+diff --git a/src/pages/novel-assistant.css b/src/pages/novel-assistant.css
+index 4066026f..cc3ab2f9 100644
+--- a/src/pages/novel-assistant.css
++++ b/src/pages/novel-assistant.css
+@@ -61,6 +61,11 @@ html[lang=en] .novel-page .novel-brief .novel-action-choices > button { font-siz
+ .novel-page .novel-brief select,.novel-page .novel-auto-body select { text-overflow:ellipsis; }
+ .novel-page .novel-model-row { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:end; }
+ .novel-page .novel-model-row .novel-model-refresh { background:var(--novel-assist-tint); color:var(--novel-accent); border:0; }
++.novel-page .novel-model-row select,
++.novel-page .novel-model-row .novel-model-refresh {
++  height: max(44px, 2.9rem);
++  padding-block: 4px;
++}
+ .novel-page .novel-brief .novel-selected-passage,
+ .novel-page .novel-brief .novel-apply-context,
+ .novel-page .novel-brief .novel-unsaved-brief {
+@@ -81,6 +86,12 @@ html[lang=en] .novel-page .novel-brief .novel-action-choices > button { font-siz
+   display:grid; gap:7px; background:var(--novel-assist-tint); border-radius:16px;
+   border:1px solid var(--novel-line); margin:0; padding:12px; scroll-margin-block:76px;
+ }
++.novel-page .novel-brief .novel-quote {
++  grid-template-columns:minmax(0,1fr);
++  scroll-margin-block:58px calc(var(--novel-dock,0px) + 88px);
++}
++.novel-page .novel-brief .novel-quote .novel-reference-open strong { font-size:inherit; }
++.novel-page .novel-brief .novel-quote .novel-budget-line strong { max-width:100%; }
+ .novel-page .novel-budget-line { font-size:14px; font-weight:600; }
+ .novel-page .novel-budget-line strong { font-size:19px; line-height:1.35; color:var(--novel-accent); font-variant-numeric:tabular-nums; }
+ .novel-page .novel-quote p,.novel-page .novel-auto-confirm p { margin:0; line-height:1.5; font-size:13px; }
+@@ -116,7 +127,7 @@ html[lang=en] .novel-page .novel-brief .novel-action-choices > button { font-siz
+ 
+ .novel-page .novel-candidates { margin-top:18px; }
+ .novel-page .novel-candidates .novel-section-heading { margin:14px 0 4px; }
+-.novel-page .novel-candidates .novel-task-row { display:grid; grid-template-columns:minmax(0,1fr) auto 44px; align-items:center; gap:4px; padding:11px 0; }
++.novel-page .novel-candidates .novel-task-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:4px; padding:11px 0; }
+ .novel-page .novel-task-row strong { display:flex; flex-wrap:wrap; gap:4px 7px; align-items:center; font-weight:600; }
+ .novel-page .novel-task-row [data-state] { font-size:12px; font-weight:500; color:var(--novel-assist-note); }
+ .novel-page .novel-task-row [data-state=ready] { color:var(--novel-accent); font-weight:650; }
+@@ -156,4 +167,24 @@ html[lang=en] .novel-page .novel-brief .novel-action-choices > button { font-siz
+   .novel-page .novel-brief .novel-action-choices > button { font-size:12px; }
+   html[lang=en] .novel-page .novel-brief .novel-action-choices > button { font-size:11px; }
+   .novel-page .novel-review-controls button svg { display:none; }
++  .novel-page .novel-brief .novel-quote { padding:9px; gap:6px; }
++  .novel-page .novel-brief .novel-quote .novel-budget-line strong { font-size:16px; }
++  .novel-page .novel-brief .novel-confirm-actions button { padding-inline:6px; }
++  .novel-page .novel-candidates .novel-task-row > div { display:contents; }
++  .novel-page .novel-candidates .novel-task-row strong { grid-column:1; grid-row:1; }
++  .novel-page .novel-candidates .novel-task-row > button { grid-row:1; }
++  .novel-page .novel-candidates .novel-task-row small { grid-column:1/-1; margin:0; line-height:1.45; }
++}
++@media(min-width:540px) and (max-height:560px) {
++  .novel-page .novel-brief .novel-quote {
++    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
++    gap:5px 12px;
++    padding:8px 10px;
++    align-items:center;
++    scroll-margin-block:0 calc(var(--novel-dock,0px) + 36px);
++  }
++  .novel-page .novel-brief .novel-quote > :is(.novel-budget-line,p) { grid-column:1; }
++  .novel-page .novel-brief .novel-quote > .novel-reference-open { grid-column:2; grid-row:1; }
++  .novel-page .novel-brief .novel-quote > .novel-confirm-actions { grid-column:2; grid-row:2; }
++  .novel-page .novel-brief .novel-quote .novel-budget-line strong { font-size:16px; }
+ }
+diff --git a/src/pages/novel-auto.css b/src/pages/novel-auto.css
+index ad058b50..d2583913 100644
+--- a/src/pages/novel-auto.css
++++ b/src/pages/novel-auto.css
+@@ -78,3 +78,22 @@
+   line-height: 1.75;
+   overscroll-behavior: contain;
+ }
++@media(max-width:360px) {
++  .novel-page .novel-autopilot .novel-auto-confirm {
++    gap:6px;
++    scroll-margin-block:54px calc(var(--novel-dock,0px) + 158px);
++  }
++  .novel-page .novel-autopilot .novel-budget-line strong { font-size:16px; }
++  .novel-page .novel-autopilot .novel-auto-read { font-size:13px; text-align:start; }
++}
++@media(min-width:540px) and (max-height:560px) {
++  .novel-page .novel-autopilot .novel-auto-confirm {
++    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
++    gap:5px 12px;
++    align-items:start;
++    scroll-margin-block:0 calc(var(--novel-dock,0px) + 48px);
++  }
++  .novel-page .novel-auto-confirm > .novel-auto-source { grid-column:2; grid-row:1 / span 2; }
++  .novel-page .novel-auto-confirm > .novel-confirm-actions { grid-column:2; grid-row:3; }
++  .novel-page .novel-autopilot .novel-budget-line strong { font-size:16px; }
++}
+diff --git a/src/pages/novel-library.css b/src/pages/novel-library.css
+index 14b3465d..ae6bcd9b 100644
+--- a/src/pages/novel-library.css
++++ b/src/pages/novel-library.css
+@@ -198,3 +198,60 @@
+   color:var(--novel-ink-soft); background:var(--novel-tint); font-size:15px; line-height:1.75;
+   padding:10px 12px; border-left:3px solid var(--novel-accent); margin-top:4px; border-radius:6px
+ }
++
++/* Tall type and short viewports must leave a reading area and both confirmation actions. */
++.novel-navigation .novel-picked-file {
++  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.5;
++  overflow:hidden; word-break:break-all; margin:4px 0
++}
++.novel-library-confirm .novel-confirm-title h2 {line-height:1.35}
++.novel-library-confirm footer button {overflow-wrap:normal; word-break:normal}
++.novel-library-confirm:not(.novel-version-reader) .novel-confirm-body h3 {
++  max-height:min(5em,26vh); max-height:3lh; overflow:auto; line-height:1.35
++}
++.novel-version-reader .novel-version-scroll h3 {
++  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin:0
++}
++.novel-navigation .novel-version-reader .novel-version-choice>span {overflow-wrap:normal}
++.novel-navigation .novel-version-reader .novel-version-choice time {overflow-wrap:anywhere}
++.novel-navigation .novel-version-reader .novel-confirm-title h2 {line-height:1.3}
++@media (max-width:340px) {
++  .novel-navigation .novel-library-confirm footer {grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:6px}
++  .novel-navigation .novel-library-confirm footer button {font-size:13px; padding-inline:3px}
++  .novel-navigation .novel-library-confirm footer .novel-delete-confirm svg {display:none}
++  .novel-navigation .novel-version-controls {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
++  .novel-navigation .novel-version-controls .novel-version-choice {padding:4px 6px; font-size:13px}
++  .novel-navigation .novel-version-controls .novel-version-diff {padding:4px; font-size:12px}
++  .novel-navigation .novel-version-tabs button {padding:3px; font-size:12px}
++  .novel-navigation .novel-version-note {font-size:12px; line-height:1.35}
++  .novel-navigation .novel-version-reader .novel-confirm-title h2 {font-size:15px}
++}
++@media (max-width:319px) and (max-height:580px), (max-width:469px) and (max-height:510px) {
++  .novel-navigation .novel-version-reader .novel-confirm-title {display:none}
++  .novel-navigation .novel-version-reader {overflow-y:auto}
++  .novel-navigation .novel-version-reader .novel-version-scroll {min-height:92px}
++  .novel-navigation .novel-version-reader .novel-version-scroll h3 {-webkit-line-clamp:1}
++  .novel-library-confirm:not(.novel-version-reader) .novel-confirm-body h3 {font-size:14px; max-height:2lh}
++  .novel-library-confirm:not(.novel-version-reader) .novel-confirm-body p {font-size:13px; line-height:1.45}
++}
++@media (max-height:470px) and (min-width:470px) {
++  .novel-navigation .novel-version-reader {
++    height:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
++    grid-template-rows:auto minmax(0,1fr) auto; gap:6px 10px
++  }
++  .novel-navigation .novel-version-reader .novel-confirm-title {display:none}
++  .novel-navigation .novel-version-reader .novel-version-choice time {display:none}
++  .novel-navigation .novel-version-reader .novel-version-controls {grid-template-columns:1fr 1.3fr}
++  .novel-navigation .novel-version-reader .novel-version-controls button,
++  .novel-navigation .novel-version-reader .novel-version-tabs button {font-size:12px; padding:3px 4px}
++  .novel-navigation .novel-version-reader .novel-version-tabs {margin:0}
++  .novel-navigation .novel-version-reader .novel-version-scroll {
++    grid-column:1/-1; min-height:0; border-block:1px solid var(--novel-line); padding-block:8px
++  }
++  .novel-navigation .novel-version-reader .novel-version-note {
++    align-self:center; padding:0; border:0; font-size:12px; line-height:1.35
++  }
++  .novel-navigation .novel-version-reader footer {margin:0; align-self:center; gap:5px; grid-template-columns:1fr 1.4fr}
++  .novel-navigation .novel-version-reader footer button {font-size:13px; padding:4px}
++  .novel-navigation .novel-version-reader footer svg {display:none}
++}
+diff --git a/src/pages/novel-reading.css b/src/pages/novel-reading.css
+index e09f8b5c..841233c5 100644
+--- a/src/pages/novel-reading.css
++++ b/src/pages/novel-reading.css
+@@ -78,22 +78,41 @@
+ }
+ .novel-page .novel-reading-switch button[aria-pressed=true] { color: var(--novel-accent); font-weight: 650; }
+ .novel-page .novel-save label { position: relative; margin: 0 0 9px; }
+-.novel-page .novel-save textarea:not(:focus) { max-height: calc(2.8em + 15px); }
++/* Let real line boxes size the field. A fixed em cap can slice a line when phones enlarge text. */
++.novel-page .novel-save .novel-title-copy,
+ .novel-page .novel-save textarea {
+   display: block;
+-  resize: none;
++  min-height: 44px;
+   border: 0;
+   border-radius: 0;
+   border-bottom: 1px solid var(--novel-line);
+   margin: 0;
+   padding: 4px 26px 9px 0;
+-  overflow: hidden;
+   background: transparent;
+   color: inherit;
+   font: 650 clamp(21px, 3.5vw, 27px)/1.4 var(--novel-serif);
++  white-space: pre-wrap;
+   overflow-wrap: anywhere;
+ }
+-.novel-save textarea:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
++.novel-title-copy > span {
++  display: -webkit-box;
++  -webkit-box-orient: vertical;
++  -webkit-line-clamp: 2;
++  overflow: hidden;
++}
++.novel-page .novel-save textarea {
++  position: absolute;
++  inset: 0;
++  top: 0;
++  left: 0;
++  height: 100%;
++  resize: none;
++  overflow-y: auto;
++}
++.novel-page .novel-save textarea:not(:focus) { opacity: 0; }
++.novel-save label:focus-within .novel-title-copy { visibility: hidden; }
++.novel-page .novel-save .novel-title-copy[data-empty=true] { color: var(--novel-ink-soft); }
++.novel-save label:focus-within .novel-title-copy > span { display: block; max-height: 34vh; max-height: 34dvh; }
+ .novel-save label > svg { position: absolute; right: 4px; top: 12px; color: var(--novel-ink-soft); pointer-events: none; }
+ .novel-page .novel-editor { height: 45vh; height: 45dvh; margin-top: 0; overflow-wrap: anywhere; scroll-margin-top: 70px; }
+ .novel-page .novel-reader { overflow-wrap: anywhere; }
+@@ -106,7 +125,7 @@
+ }
+ .novel-page .novel-chapter-actions > button { flex: 1 1 auto; padding: 7px; font-size: 13px; line-height: 1.4; }
+ .novel-page .novel-chapter-end { margin: 18px 0 0; border-top: 1px solid var(--novel-line); padding-top: 10px; gap: 2px; }
+-.novel-page .novel-chapter-end > button { border-color: transparent; padding: 6px 2px; gap: 3px; }
++.novel-page .novel-chapter-end > button { flex: 1 0 max-content; max-width: 100%; border-color: transparent; padding: 6px 2px; gap: 3px; }
+ .novel-page .novel-chapter-end > button:last-child { background: var(--novel-tint); color: var(--novel-accent); font-weight: 650; }
+ .novel-page .novel-reading-tools {
+   position: sticky;
+@@ -134,6 +153,9 @@
+ .novel-page .novel-pick-guide { border-color: var(--novel-line); background: var(--novel-tint); scroll-margin-top: 64px; }
+ .novel-page .novel-pick-guide p { margin-bottom: 0; }
+ .novel-page .novel-reader label.novel-paragraph { scroll-margin-block: 70px calc(var(--novel-dock) + 110px); }
++.novel-page .novel-reader label.novel-paragraph input { margin-top: 0; }
++.novel-page .novel-reader label.novel-paragraph small { display: flex; align-items: center; min-height: 22px; margin-bottom: 3px; color: var(--novel-ink-soft); }
++.novel-page .novel-reader label.novel-paragraph[data-selected=true] small { color: var(--novel-accent); }
+ .novel-page .novel-inline-composer { margin-inline: 0; scroll-margin-block: 68px calc(var(--novel-dock) + 14px); }
+ .novel-page .novel-quote { scroll-margin-block: 66px calc(var(--novel-dock) + 14px); }
+ .novel-page.is-focused { --novel-dock: env(safe-area-inset-bottom,0px); }
+@@ -144,19 +166,23 @@
+ .novel-page.is-focused:not(.is-picking) .novel-reading-tools,
+ .novel-page.is-focused .novel-chapter-actions { display: none; }
+ @media (max-width:980px) {
+-  .novel-page.has-work:not(.is-focused) { --novel-dock: calc(53px + env(safe-area-inset-bottom,0px)); }
++  .novel-page.has-work:not(.is-focused) { --novel-dock: var(--novel-nav-height, calc(53px + env(safe-area-inset-bottom,0px))); }
+   .novel-page.has-work, .novel-page.has-review[data-view=write] { padding-bottom: calc(var(--novel-dock) + 10px); }
+   .novel-shelf-help { padding-inline: 16px; }
+   /* Mask text in the gap above the dock without covering the rounded border. */
+   .novel-page:not(.is-focused) .novel-reading-tools {
+-    box-shadow: 0 8px 0 var(--novel-paper), 0 4px 20px #1a252214;
++    box-shadow: 0 10px 0 4px var(--novel-paper), 0 4px 20px #1a252214;
+   }
+   .novel-page .novel-mobile-nav { padding: 4px 8px calc(4px + env(safe-area-inset-bottom,0px)); gap: 2px; }
+-  .novel-page .novel-mobile-nav button { flex-direction: row; gap: 6px; min-height: 44px; white-space: normal; padding: 5px 2px; }
++  .novel-page .novel-mobile-nav button { min-width: min-content; flex-direction: row; gap: 6px; min-height: 44px; white-space: normal; padding: 5px 2px; }
+   .novel-page .novel-mobile-nav button[aria-pressed=true] { background: var(--novel-tint); }
+   .novel-page .novel-mobile-nav i { inset-inline-end: 5px; }
+   .novel-header .novel-focus { width: 40px; padding-inline: 0; }
+   .novel-header .novel-focus span { display: none; }
++  .novel-page .novel-header, .novel-page .novel-mobile-nav, .novel-page .novel-workspace {
++    border-left: env(safe-area-inset-left,0px) solid transparent;
++    border-right: env(safe-area-inset-right,0px) solid transparent;
++  }
+   .novel-page .novel-manuscript { max-width: 780px; margin: 0 auto; }
+   .novel-page .novel-paper { padding-top: 12px; }
+   .novel-page .novel-reader label.novel-paragraph { font-size: 16px; line-height: 1.85; padding-block: 10px; gap: 9px; margin-bottom: 10px; }
+@@ -181,6 +207,12 @@
+   .novel-page .novel-reading-switch button { padding-inline: 6px; }
+   .novel-reading-switch button svg { display: none; }
+   .novel-page .novel-mobile-nav button { gap: 3px; }
++  .novel-page[data-lang=en] .novel-mobile-nav button { flex-direction: column; gap: 1px; padding-block: 2px; }
++  .novel-page[data-lang=en] .novel-reader-actions { display: flex; flex-wrap: wrap; gap: 1px; }
++  .novel-page[data-lang=en] .novel-reader-actions > button { flex: 1 0 auto; min-width: 40px; font-size: clamp(11px,3.55vw,12px); border: 0; overflow-wrap: normal; }
++}
++@media (max-width:310px) {
++  .novel-page[data-lang=en] .novel-reader-actions > button { font-weight: 500; letter-spacing: -.025em; }
+ }
+ @media (max-height:560px) {
+   .novel-page:not(.is-picking) .novel-reading-tools { position: static; }
+@@ -188,7 +220,7 @@
+ }
+ 
+ /* Respect explicit font preferences and keep the writing area above a software keyboard. */
+-html[style*="--skin-display-font:"] .novel-page .novel-save textarea { font-family: var(--skin-display-font); }
++html[style*="--skin-display-font:"] .novel-page .novel-save :is(textarea, .novel-title-copy) { font-family: var(--skin-display-font); }
+ html[style*="font-family:"] .novel-page :is(.novel-reading-paragraph, .novel-editor, .novel-paragraph) {
+   font-family: var(--skin-display-font, var(--novel-serif));
+ }
+diff --git a/src/pages/novel-shelf.css b/src/pages/novel-shelf.css
+index 6ca0fdf3..89e89119 100644
+--- a/src/pages/novel-shelf.css
++++ b/src/pages/novel-shelf.css
+@@ -249,3 +249,46 @@
+   .novel-shelf .novel-work-card .novel-work-open { padding-inline-start: 11px; gap: 11px; }
+   .novel-shelf .novel-work-info strong { font-size: 17px; }
+ }
++
++/* Keep the work count, menu and actions inside their own column at enlarged text sizes. */
++.novel-shelf .novel-shelf-heading h2, .novel-shelf .novel-shelf-heading h2 small {flex:none}
++.novel-shelf .novel-shelf-heading {flex-wrap:wrap}
++.novel-shelf .novel-shelf-heading button {margin-left:auto; white-space:normal}
++.novel-shelf .novel-work-info > small span + span {border-inline-start:0; padding-inline-start:0}
++.novel-shelf .novel-work-card button.novel-work-open strong {padding-inline-end:38px}
++.novel-shelf .novel-upload-fields .novel-picked-file {
++  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
++  line-height:1.5; overflow:hidden; word-break:break-all; margin:4px 0;
++  color:var(--novel-muted); font-size:13px
++}
++.novel-trash-dialog .novel-trash-heading {flex:none; margin-bottom:10px}
++.novel-trash-dialog .novel-trash-heading h2 {font-size:18px; line-height:1.35}
++.novel-trash-dialog.skin-scene {display:flex; flex-direction:column; overflow:auto}
++.novel-trash-dialog .novel-trash-work {min-height:72px; gap:10px; padding:8px 9px 12px}
++.novel-trash-dialog .novel-trash-work strong {
++  display:block; max-height:min(7.25em,32vh); max-height:min(4lh,32dvh);
++  overflow:auto; overscroll-behavior:contain; font-size:16px; line-height:1.45
++}
++.novel-trash-dialog p {margin-block:9px 12px; line-height:1.45}
++.novel-trash-dialog .novel-trash-actions {flex:none; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
++.novel-trash-dialog .novel-trash-actions button {overflow-wrap:normal; line-height:1.35}
++@media (max-width:359px) {
++  .novel-shelf .novel-shelf-heading {gap:4px; flex-wrap:nowrap}
++  .novel-shelf .novel-shelf-heading h2 {font-size:17px; gap:4px}
++  .novel-shelf .novel-shelf-heading h2 small {font-size:12px; padding-inline:5px; min-width:1.7em}
++  .novel-shelf .novel-shelf-heading button {font-size:12px}
++  .novel-shelf .novel-shelf-heading button svg {display:none}
++  .novel-shelf .novel-work-info > span {font-size:13px; gap:2px}
++  .novel-shelf .novel-work-info > small {font-size:12px}
++  .novel-trash-dialog .novel-trash-actions button {font-size:13px}
++  .novel-trash-dialog .novel-trash-work .novel-work-cover {width:40px}
++  .novel-trash-dialog .novel-trash-work strong {max-height:3lh}
++}
++@media (max-height:470px) {
++  .novel-trash-dialog.skin-scene {display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto minmax(0,1fr) auto; gap:7px 12px}
++  .novel-trash-dialog .novel-trash-heading, .novel-trash-dialog .novel-trash-actions {grid-column:1/-1; margin:0}
++  .novel-trash-dialog p {margin:0; font-size:13px; min-height:0; overflow:auto; align-self:center; max-height:100%}
++  .novel-trash-dialog .novel-trash-work {min-height:0; overflow:auto; padding:6px 8px}
++  .novel-trash-dialog .novel-trash-work strong {max-height:100%; font-size:15px}
++  .novel-trash-dialog .novel-trash-work .novel-work-cover {display:none}
++}
