@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 17, 11:23 | [**Badge rewards.**](deploy/patches/badge-rewards-20261217/) Each badge unlocks a stamp. Earn skin trials, permanent skins and seven-day energy separately in Stories and Small WeChat. Previously earned badges count. |
 | Dec 15, 18:26 | [**Membership options.**](deploy/patches/retire-premium-20261215/) Plus, Pro and Max remain on sale. Prestige and Sovereign are closed to new purchases. Current benefits are preserved. |
 | Dec 13, 21:53 | [**Story friends and Home.**](deploy/patches/story-friends-20261213/) Add the lead after editing a story or adding a supporting character. Go home in one tap from Small WeChat or the story details. |
 | Dec 13, 21:24 | [**Dou Dizhu.**](deploy/patches/dou-dizhu-20261213/) Slide across cards to select them, cycle through hints, check the combined remaining ranks of the other two hands and review public plays. |
@@ -29,6 +30,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 17 日 11:23 | [**徽章奖励**](deploy/patches/badge-rewards-20261217/)每枚徽章解锁一枚印章。剧情和小微信可分别领取皮肤试用、永久皮肤和七天有效的元气。以前获得的徽章也可以补领。 |
 | 12 月 15 日 18:26 | [**会员方案**](deploy/patches/retire-premium-20261215/)新购保留 Plus、Pro 和 Max。尊享和至尊已停售，已购权益不变。 |
 | 12 月 13 日 21:53 | [**剧情好友与回首页**](deploy/patches/story-friends-20261213/)修改私人设定或先加配角后，仍能添加萧晏等主角。退出聊天后，可从小微信底栏或剧情详情页顶栏一键回首页。 |
 | 12 月 13 日 21:24 | [**斗地主**](deploy/patches/dou-dizhu-20261213/)换上江南暮色牌桌，支持横滑选牌、切换提示、查看另两家的合计剩牌和公开出牌记录。 |
