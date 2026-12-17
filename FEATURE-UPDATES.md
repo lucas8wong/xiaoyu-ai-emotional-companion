@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 17, 10:30 | [**Revising a novel on mobile**](deploy/patches/novel-deep-20261217/) adds searchable drafts, revision comparison and context details. |
 | Dec 17, 09:50 | [**Novel co-writing on mobile**](deploy/patches/novel-mobile-20261217/) gives the manuscript more room and keeps revision tools within reach. |
 | Dec 16, 23:47 | [**Play Together on mobile**](deploy/patches/games-edges-20261216/) improves mobile game screens, voting, logs and dialogs across six games. |
 | Dec 16, 23:08 | [**Small WeChat on mobile**](deploy/patches/wechat-edges-20261216/) aligns private and group messages, media, actions and mobile panels across themes. |
@@ -52,6 +53,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 17 日 10:30 | [**小说共写与旧稿对照**](deploy/patches/novel-deep-20261217/) 支持原稿检索、旧版差异定位、参考范围与连写进度查看。 |
 | 12 月 17 日 09:50 | [**小说共写手机布局**](deploy/patches/novel-mobile-20261217/) 提前显示正文，支持专注阅读和选段改写，优化书架、目录与版本预览。 |
 | 12 月 16 日 23:47 | [**一起玩手机布局**](deploy/patches/games-edges-20261216/) 优化六个玩法的局内界面、投票、记录和弹窗。 |
 | 12 月 16 日 23:08 | [**小微信手机布局**](deploy/patches/wechat-edges-20261216/) 对齐私聊与群聊的消息、贴图和操作条，优化窄屏输入与弹窗。 |
