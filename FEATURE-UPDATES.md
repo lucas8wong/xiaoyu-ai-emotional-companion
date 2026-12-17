@@ -6,6 +6,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | Released | What changed for players |
 |---|---|
+| Dec 17, 12:06 | [**Language and fonts**](deploy/patches/font-panel-20261217/) adds script-specific samples, safer switching and a reading font toggle. |
 | Dec 17, 11:15 | [**Novel writing on narrow screens**](deploy/patches/novel-edges-20261217/) keeps chapter titles readable and writing controls clear of the bottom bar. |
 | Dec 17, 10:30 | [**Revising a novel on mobile**](deploy/patches/novel-deep-20261217/) adds searchable drafts, revision comparison and context details. |
 | Dec 17, 09:50 | [**Novel co-writing on mobile**](deploy/patches/novel-mobile-20261217/) gives the manuscript more room and keeps revision tools within reach. |
@@ -54,6 +55,7 @@ The December 10 reply update is available as a [source patch for the matching pr
 
 | 上线时间 | 玩家可以体验到的变化 |
 |---|---|
+| 12 月 17 日 12:06 | [**语言与字体**](deploy/patches/font-panel-20261217/) 按语言预览字体，保留上次选择，切换失败可重试。 |
 | 12 月 17 日 11:15 | [**小说共写手机布局**](deploy/patches/novel-edges-20261217/) 调整章节标题、写作工具与版本对照，横屏时更容易点到确认按钮。 |
 | 12 月 17 日 10:30 | [**小说共写与旧稿对照**](deploy/patches/novel-deep-20261217/) 支持原稿检索、旧版差异定位、参考范围与连写进度查看。 |
 | 12 月 17 日 09:50 | [**小说共写手机布局**](deploy/patches/novel-mobile-20261217/) 提前显示正文，支持专注阅读和选段改写，优化书架、目录与版本预览。 |
